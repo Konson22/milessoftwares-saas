@@ -2,6 +2,7 @@
 
 namespace App\Logbook;
 
+use App\Logbook\Models\AssetRequest;
 use App\Logbook\Models\AssetTemplate;
 use App\Logbook\Models\AuditEvent;
 use App\Logbook\Models\Dispatch;
@@ -9,9 +10,14 @@ use App\Logbook\Models\Entry;
 use App\Logbook\Models\Investigation;
 use App\Logbook\Models\Location;
 use App\Logbook\Models\Logbook;
+use App\Logbook\Models\LogCategory;
 use App\Logbook\Models\LogException;
 use App\Logbook\Models\LogResource;
 use App\Logbook\Models\LogSheet;
+use App\Logbook\Models\Maintenance;
+use App\Logbook\Models\Person;
+use App\Logbook\Models\RentalAgreement;
+use App\Logbook\Models\RentalParty;
 use App\Logbook\Models\ResourceCategory;
 use App\Logbook\Models\Schedule;
 use App\Logbook\Models\ScheduleOccurrence;
@@ -19,6 +25,7 @@ use App\Logbook\Models\Shift;
 use App\Logbook\Models\Task;
 use App\Logbook\Models\TaskSeries;
 use App\Logbook\Models\Track;
+use App\Logbook\Models\Verification;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use InvalidArgumentException;
@@ -53,7 +60,14 @@ final class AuditTrail
             $subject instanceof Shift => ['shift', $subject->label(), $subject->logbook_id],
             $subject instanceof Investigation => ['investigation', $subject->reference.' · '.$subject->title, $subject->logbook_id],
             $subject instanceof Dispatch => ['dispatch', 'Trip · '.$subject->resource->code.' · '.$subject->planned_on->toDateString(), $subject->logbook_id],
+            $subject instanceof Person => ['person', 'Person · '.$subject->name, null],
+            $subject instanceof Maintenance => ['maintenance', $subject->reference.' · '.$subject->title, null],
+            $subject instanceof Verification => ['verification', $subject->reference.' · '.$subject->title, null],
+            $subject instanceof RentalAgreement => ['rental', 'Rental '.$subject->reference, null],
+            $subject instanceof RentalParty => ['rental_party', 'Rental party · '.$subject->name, null],
+            $subject instanceof AssetRequest => ['asset_request', $subject->reference.' · '.$subject->purpose, null],
             $subject instanceof Track => ['track', 'Route · '.$subject->user->name.' · '.$subject->started_at->format('Y-m-d H:i'), $subject->logbook_id],
+            $subject instanceof LogCategory => ['log_category', 'Logbook category · '.$subject->name, null],
             default => throw new InvalidArgumentException('Logbook does not audit '.$subject::class),
         };
 

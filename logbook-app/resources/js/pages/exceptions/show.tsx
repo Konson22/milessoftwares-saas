@@ -32,12 +32,20 @@ import type {
 import { show as entry } from '@/routes/entries';
 import {
     assign,
+    awaitingParts,
+    clear,
     close,
+    defer,
+    duplicate,
     index,
     reopen,
     resolve,
     start,
 } from '@/routes/exceptions';
+import { show as maintenanceShow } from '@/routes/maintenance';
+import { show as resourceShow } from '@/routes/resources';
+import type { IssueLabels } from './index';
+import { RequestMaintenanceForm } from '@/components/maintenance';
 import * as files from '@/routes/exceptions/files';
 
 type Props = {
@@ -54,7 +62,24 @@ type Props = {
         closedBy: string | null;
         entry: { id: string; reference: string; sheet: string } | null;
         files: WorkFile[];
+        resourceId: string | null;
+        impact: string | null;
+        restriction: string;
+        isRestricting: boolean;
+        clearedAt: string | null;
+        clearedBy: string | null;
+        clearanceNote: string | null;
+        deferredUntil: string | null;
+        duplicateOf: { id: string; reference: string; title: string } | null;
     };
+    labels: IssueLabels;
+    duplicateOptions: Option[];
+    maintenance: {
+        id: string;
+        reference: string;
+        title: string;
+        status: string;
+    }[];
     tasks: TaskRow[];
     history: HistoryEvent[];
     can: {
@@ -65,6 +90,11 @@ type Props = {
         close: boolean;
         reopen: boolean;
         task: boolean;
+        awaitParts: boolean;
+        defer: boolean;
+        duplicate: boolean;
+        clear: boolean;
+        requestMaintenance: boolean;
     };
     members: Option[];
     taskOptions: TaskOptions | null;
@@ -77,6 +107,9 @@ export default function ExceptionPage({
     can,
     members,
     taskOptions,
+    labels,
+    maintenance,
+    duplicateOptions,
 }: Props) {
     const errors = usePage().props.errors as Record<string, string>;
     const rev = { revision: x.revision };
@@ -107,11 +140,34 @@ export default function ExceptionPage({
                                 'stale',
                                 'status',
                                 'assignee_id',
+                                'deferred_until',
+                                'duplicate_of_id',
+                                'clearance_note',
                             ].includes(k),
                         ),
                     )}
                 />
             </div>
+            {x.isRestricting && (
+                <div className="mb-4 rounded-md border border-[#f3c2c2] bg-[#fdecec] p-3 text-sm text-[#8f1d1d]">
+                    {x.restriction === 'out_of_service'
+                        ? 'The asset is out of service because of this issue.'
+                        : 'The asset is restricted because of this issue.'}{' '}
+                    It returns to use when someone clears it after the fix.
+                </div>
+            )}
+            {x.duplicateOf && (
+                <div className="mb-4 rounded-md border p-3 text-sm">
+                    Same problem as{' '}
+                    <Link
+                        href={`./${x.duplicateOf.id}`}
+                        className="font-medium hover:underline"
+                    >
+                        {x.duplicateOf.reference} · {x.duplicateOf.title}
+                    </Link>
+                    .
+                </div>
+            )}
             <div className="grid gap-6 lg:grid-cols-3">
                 <div className="grid content-start gap-6 lg:col-span-2">
                     <Panel>
@@ -142,7 +198,36 @@ export default function ExceptionPage({
                                     {x.recordedValue}
                                 </Detail>
                                 <Detail label="Expected">{x.expected}</Detail>
-                                <Detail label="Resource">{x.resource}</Detail>
+                                <Detail label="Asset">
+                                    {x.resourceId && x.resource ? (
+                                        <Link
+                                            href={resourceShow(x.resourceId)}
+                                            className="hover:underline"
+                                        >
+                                            {x.resource}
+                                        </Link>
+                                    ) : (
+                                        x.resource
+                                    )}
+                                </Detail>
+                                <Detail label="Category">
+                                    {x.category
+                                        ? labels.categories[x.category]
+                                        : null}
+                                </Detail>
+                                <Detail label="Effect on the asset">
+                                    {x.impact ? labels.impacts[x.impact] : null}
+                                </Detail>
+                                <Detail label="Safety restriction">
+                                    {labels.restrictions[x.restriction]}
+                                    {x.clearedAt &&
+                                        ` · cleared by ${x.clearedBy}, ${formatDateTime(x.clearedAt)}`}
+                                </Detail>
+                                {x.deferredUntil && (
+                                    <Detail label="Deferred until">
+                                        {x.deferredUntil}
+                                    </Detail>
+                                )}
                                 <Detail label="Logbook">{x.logbook}</Detail>
                                 <Detail label="Assigned to">
                                     {x.assignee?.name ?? 'Nobody yet'}
@@ -189,6 +274,54 @@ export default function ExceptionPage({
                     </Panel>
 
                     <Panel>
+                        <PanelHeader
+                            title={`Maintenance (${maintenance.length})`}
+                        />
+                        <PanelBody className="grid gap-3">
+                            {maintenance.length === 0 && (
+                                <p className="text-sm text-muted-foreground">
+                                    No maintenance covers this issue yet.
+                                </p>
+                            )}
+                            {maintenance.map((m) => (
+                                <Link
+                                    key={m.id}
+                                    href={maintenanceShow(m.id)}
+                                    className="flex items-center justify-between rounded-md border p-2 text-sm hover:bg-muted"
+                                >
+                                    <span>
+                                        {m.reference} · {m.title}
+                                    </span>
+                                    <span className="text-muted-foreground">
+                                        {m.status}
+                                    </span>
+                                </Link>
+                            ))}
+                            {can.requestMaintenance && x.resourceId && (
+                                <div>
+                                    <Toggle
+                                        label="Request maintenance"
+                                        variant="outline"
+                                    >
+                                        {(done) => (
+                                            <RequestMaintenanceForm
+                                                resourceId={x.resourceId!}
+                                                issueIds={[x.id]}
+                                                initialTitle={`Repair: ${x.title}`}
+                                                outOfService={
+                                                    x.restriction ===
+                                                    'out_of_service'
+                                                }
+                                                onDone={done}
+                                            />
+                                        )}
+                                    </Toggle>
+                                </div>
+                            )}
+                        </PanelBody>
+                    </Panel>
+
+                    <Panel>
                         <PanelHeader title="Resolution" />
                         <PanelBody className="grid gap-4">
                             {x.resolutionNotes && (
@@ -217,14 +350,30 @@ export default function ExceptionPage({
                                 canAdd={can.work}
                                 canRemove={can.work}
                             />
-                            {can.start && (
-                                <div>
-                                    <ActionButton
-                                        url={start(x.id).url}
-                                        label="Start work"
-                                        variant="outline"
-                                        data={rev}
-                                    />
+                            {(can.start || can.awaitParts) && (
+                                <div className="flex flex-wrap gap-2">
+                                    {can.start && (
+                                        <ActionButton
+                                            url={start(x.id).url}
+                                            label={
+                                                x.status === 'open'
+                                                    ? 'Start work'
+                                                    : 'Resume work'
+                                            }
+                                            variant="outline"
+                                            data={rev}
+                                        />
+                                    )}
+                                    {can.awaitParts && (
+                                        <ActionButton
+                                            url={awaitingParts(x.id).url}
+                                            label="Waiting for parts"
+                                            reason="Which parts, and when are they expected?"
+                                            reasonOptional
+                                            variant="outline"
+                                            data={rev}
+                                        />
+                                    )}
                                 </div>
                             )}
                             {can.work && (
@@ -235,6 +384,35 @@ export default function ExceptionPage({
                 </div>
 
                 <div className="grid content-start gap-6">
+                    {(x.isRestricting || x.clearanceNote) && (
+                        <Panel>
+                            <PanelHeader title="Safe to use again" />
+                            <PanelBody className="grid gap-3 text-sm">
+                                {x.clearanceNote ? (
+                                    <Detail label={`Cleared by ${x.clearedBy}`}>
+                                        {x.clearanceNote}
+                                    </Detail>
+                                ) : (
+                                    <p className="text-muted-foreground">
+                                        After the fix, someone checks the asset
+                                        and clears it for use.
+                                        {x.restriction === 'out_of_service' &&
+                                            ' Not the person who resolved the issue.'}
+                                    </p>
+                                )}
+                                {can.clear && (
+                                    <div>
+                                        <ActionButton
+                                            url={clear(x.id).url}
+                                            label="Clear for use"
+                                            reason="What did you check?"
+                                            data={rev}
+                                        />
+                                    </div>
+                                )}
+                            </PanelBody>
+                        </Panel>
+                    )}
                     {can.manage && (
                         <Panel>
                             <PanelHeader title="Follow up" />
@@ -265,6 +443,33 @@ export default function ExceptionPage({
                                         />
                                     )}
                                 </div>
+                                {can.defer && (
+                                    <Toggle label="Defer" variant="outline">
+                                        {(done) => (
+                                            <DeferForm
+                                                id={x.id}
+                                                revision={x.revision}
+                                                onDone={done}
+                                            />
+                                        )}
+                                    </Toggle>
+                                )}
+                                {can.duplicate &&
+                                    duplicateOptions.length > 0 && (
+                                        <Toggle
+                                            label="Same as another issue"
+                                            variant="outline"
+                                        >
+                                            {(done) => (
+                                                <DuplicateForm
+                                                    id={x.id}
+                                                    revision={x.revision}
+                                                    options={duplicateOptions}
+                                                    onDone={done}
+                                                />
+                                            )}
+                                        </Toggle>
+                                    )}
                                 {x.status === 'resolved' && !can.close && (
                                     <p className="text-xs text-muted-foreground">
                                         Someone other than the person who
@@ -366,6 +571,104 @@ function AssignForm({
                     disabled={assignee === ''}
                 >
                     Assign
+                </Button>
+            </div>
+        </form>
+    );
+}
+
+function DeferForm({
+    id,
+    revision,
+    onDone,
+}: {
+    id: string;
+    revision: number;
+    onDone: () => void;
+}) {
+    const errors = usePage().props.errors as Record<string, string>;
+    const [until, setUntil] = useState('');
+    const [reason, setReason] = useState('');
+
+    return (
+        <form
+            className="grid gap-3"
+            onSubmit={(e) => {
+                e.preventDefault();
+                router.post(
+                    defer(id).url,
+                    { deferred_until: until, reason, revision },
+                    { preserveScroll: true, onSuccess: onDone },
+                );
+            }}
+        >
+            <TextField
+                label="Until"
+                type="date"
+                value={until}
+                onChange={setUntil}
+                error={errors.deferred_until}
+            />
+            <TextArea
+                label="Why it can wait"
+                value={reason}
+                onChange={setReason}
+                error={errors.reason}
+                rows={3}
+            />
+            <div>
+                <Button
+                    type="submit"
+                    disabled={until === '' || reason.trim() === ''}
+                >
+                    Defer
+                </Button>
+            </div>
+        </form>
+    );
+}
+
+function DuplicateForm({
+    id,
+    revision,
+    options,
+    onDone,
+}: {
+    id: string;
+    revision: number;
+    options: Option[];
+    onDone: () => void;
+}) {
+    const errors = usePage().props.errors as Record<string, string>;
+    const [original, setOriginal] = useState('');
+
+    return (
+        <form
+            className="grid gap-3"
+            onSubmit={(e) => {
+                e.preventDefault();
+                router.post(
+                    duplicate(id).url,
+                    { duplicate_of_id: original, revision },
+                    { preserveScroll: true, onSuccess: onDone },
+                );
+            }}
+        >
+            <SelectField
+                label="The issue it repeats"
+                value={original}
+                onChange={setOriginal}
+                options={options}
+                empty="Choose an issue…"
+                error={errors.duplicate_of_id}
+            />
+            <p className="text-xs text-muted-foreground">
+                This issue is kept, linked to the other, and no longer counted
+                or restricting the asset.
+            </p>
+            <div>
+                <Button type="submit" disabled={original === ''}>
+                    Mark as duplicate
                 </Button>
             </div>
         </form>

@@ -2,8 +2,10 @@
 
 namespace App\Logbook;
 
+use App\Logbook\Models\Location;
 use App\Logbook\Models\LogResource;
 use App\Logbook\Models\LogSheetVersion;
+use App\Logbook\Models\Person;
 use App\Logbook\Models\ResourceAssignment;
 use App\Models\User;
 use App\Models\Workspace;
@@ -69,6 +71,105 @@ final class Assignments
         });
     }
 
+    public const CUSTODIAN_TARGETS = ['user', 'person', 'department', 'location'];
+
+    /**
+     * Makes someone, a department or a location the asset's custodian from
+     * a day (ADR-0034 §9). There is one custodian at a time: the current
+     * one's custody ends the day before. Nothing is overwritten; the
+     * custody history is the list of these rows.
+     *
+     * @param  array{target_type?: mixed, target_id?: mixed, starts_on?: mixed, condition?: mixed, note?: mixed}  $data
+     */
+    public static function makeCustodian(LogResource $resource, array $data, User $by): ResourceAssignment
+    {
+        $type = is_string($data['target_type'] ?? null) ? $data['target_type'] : '';
+        $id = is_string($data['target_id'] ?? null) ? $data['target_id'] : '';
+        $starts = self::day($data['starts_on'] ?? null) ?? self::today();
+        $condition = is_string($data['condition'] ?? null) && $data['condition'] !== '' ? $data['condition'] : null;
+        if ($resource->status === 'retired') {
+            throw ValidationException::withMessages(['target_id' => 'A retired asset has no custodian.']);
+        }
+        if ($condition !== null && ! array_key_exists($condition, LogResource::CONDITIONS)) {
+            throw ValidationException::withMessages(['condition' => 'Choose one of the conditions offered.']);
+        }
+        $valid = match ($type) {
+            'user' => WorkspaceMember::query()->ofUser($id)->exists(),
+            'person' => Person::query()->whereKey($id)->whereNull('user_id')->where('employment_status', '!=', 'left')->exists(),
+            'department' => array_key_exists($id, Departments::names()),
+            'location' => Location::query()->whereKey($id)->where('active', true)->exists(),
+            default => false,
+        };
+        if (! $valid) {
+            throw ValidationException::withMessages(['target_id' => match ($type) {
+                'person' => 'Choose a person without a login who still works here (people with an account are chosen as members).',
+                'department' => 'Choose one of the workspace departments.',
+                'location' => 'Choose an active location.',
+                default => 'Choose a member of this workspace.',
+            }]);
+        }
+        // The latest custody (cancelled ones cover nothing): a new one starts after it.
+        $current = ResourceAssignment::query()->where('log_resource_id', $resource->id)->where('role', 'custodian')
+            ->orderByDesc('starts_on')->get()
+            ->first(fn (ResourceAssignment $a) => $a->ends_on === null || $a->ends_on->greaterThanOrEqualTo($a->starts_on));
+        if ($current !== null && $current->starts_on->toDateString() >= $starts) {
+            throw ValidationException::withMessages(['starts_on' => 'A custodian is already set from that day or later. Choose a later day.']);
+        }
+        if ($current !== null && ($current->ends_on === null || $current->ends_on->toDateString() >= $starts) && self::sameHolder($current, $type, $id)) {
+            throw ValidationException::withMessages(['target_id' => 'This is already the custodian.']);
+        }
+        if ($current !== null && $current->ends_on !== null && $current->ends_on->toDateString() < $starts) {
+            $current = null;
+        }
+
+        return DB::transaction(function () use ($resource, $type, $id, $starts, $condition, $data, $by, $current) {
+            $previous = $current?->holder();
+            if ($current !== null) {
+                $current->forceFill([
+                    'ends_on' => CarbonImmutable::parse($starts)->subDay()->toDateString(), 'ended_at' => now(), 'ended_by' => $by->id,
+                ])->save();
+            }
+            $assignment = ResourceAssignment::query()->create([
+                'log_resource_id' => $resource->id,
+                'role' => 'custodian',
+                $type === 'user' ? 'user_id' : "{$type}_id" => $id,
+                'starts_on' => $starts,
+                'condition' => $condition,
+                'note' => is_string($data['note'] ?? null) && trim($data['note']) !== '' ? mb_substr(trim($data['note']), 0, 500) : null,
+                'created_by' => $by->id,
+            ]);
+            AuditTrail::record('resource.custodian_changed', $resource, $by, [
+                'from' => $previous, 'to' => $assignment->holder(), 'type' => $type, 'starts_on' => $starts, 'condition' => $condition,
+            ]);
+
+            return $assignment;
+        });
+    }
+
+    /** The custodian on a day (today by default), if any. */
+    public static function custodianRow(string $resourceId, ?string $day = null): ?ResourceAssignment
+    {
+        $day ??= self::today();
+
+        return ResourceAssignment::query()->where('log_resource_id', $resourceId)->where('role', 'custodian')
+            ->whereDate('starts_on', '<=', $day)
+            ->where(fn ($q) => $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', $day))
+            ->latest('starts_on')->first()
+            // One starting later is the custodian too once its day comes; for checks, the open one counts.
+            ?? ResourceAssignment::query()->where('log_resource_id', $resourceId)->where('role', 'custodian')
+                ->whereNull('ends_on')->whereDate('starts_on', '>', $day)->latest('starts_on')->first();
+    }
+
+    private static function sameHolder(ResourceAssignment $a, string $type, string $id): bool
+    {
+        return match ($type) {
+            'user' => $a->user_id === $id,
+            'person' => $a->person_id === $id,
+            'department' => $a->department_id === $id,
+            default => $a->location_id === $id,
+        };
+    }
+
     /**
      * Ends an assignment: its last day becomes today (the person may still
      * record today's trips). One that has not started yet is cancelled.
@@ -89,7 +190,7 @@ final class Assignments
             $last = $starts > $today ? CarbonImmutable::parse($starts)->subDay()->toDateString() : $today;
             $assignment->forceFill(['ends_on' => $last, 'ended_at' => now(), 'ended_by' => $by->id])->save();
             AuditTrail::record($starts > $today ? 'resource.assignment_cancelled' : 'resource.assignment_ended', $assignment->resource, $by, [
-                'user_id' => $assignment->user_id, 'user' => Tasks::name($assignment->user_id), 'to' => $last,
+                'user_id' => $assignment->user_id, 'user' => $assignment->holder(), 'role' => $assignment->role, 'to' => $last,
             ]);
 
             return $assignment;
@@ -193,7 +294,7 @@ final class Assignments
 
     private static function overlapping(string $resourceId, string $userId, string $starts, ?string $ends): bool
     {
-        return ResourceAssignment::query()->where('log_resource_id', $resourceId)->where('user_id', $userId)
+        return ResourceAssignment::query()->where('log_resource_id', $resourceId)->where('user_id', $userId)->where('role', 'operator')
             ->where(fn ($q) => $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', $starts))
             ->when($ends !== null, fn ($q) => $q->whereDate('starts_on', '<=', $ends))
             // A cancelled one (last day before its first) covers nothing.

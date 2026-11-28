@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\PresentsWork;
 use App\Logbook\Access;
+use App\Logbook\BookingReports;
 use App\Logbook\Exceptions;
 use App\Logbook\Fields;
 use App\Logbook\Member;
@@ -14,6 +15,7 @@ use App\Logbook\Models\LogSheet;
 use App\Logbook\Models\ScheduleOccurrence;
 use App\Logbook\Models\Task;
 use App\Logbook\Models\TaskSeries;
+use App\Logbook\RentalReports;
 use App\Logbook\Schedules;
 use App\Logbook\Tasks;
 use App\Models\Workspace;
@@ -98,6 +100,8 @@ class HomeController extends Controller
             'week' => $week,
             'charts' => self::charts($member, $readable, $nowAt, $tz),
             'operations' => $operations,
+            'rentals' => RentalReports::tiles($nowAt),
+            'bookings' => BookingReports::tiles($nowAt),
             'figures' => [
                 'logbooks' => Access::logbooks()->where('status', 'active')->count(),
                 'sheets' => Access::sheets()->where('status', 'active')->count(),

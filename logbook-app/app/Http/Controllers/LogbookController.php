@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Logbook\Access;
 use App\Logbook\Departments;
 use App\Logbook\Logbooks;
+use App\Logbook\LogCategories;
 use App\Logbook\Models\AccessGrant;
 use App\Logbook\Models\Entry;
 use App\Logbook\Models\Logbook;
@@ -17,13 +18,17 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Miles\PlatformClient\Tenancy\CurrentTenant;
 
 class LogbookController extends Controller
 {
     public function index(Request $request): Response
     {
         $archived = $request->boolean('archived');
-        $logbooks = Access::logbooks()->where('status', $archived ? 'archived' : 'active')->orderBy('name')->get();
+        $category = is_string($request->query('category')) && $request->query('category') !== '' ? (string) $request->query('category') : null;
+        $logbooks = Access::logbooks()->where('status', $archived ? 'archived' : 'active')
+            ->when($category !== null, fn ($q) => $q->where('category_id', $category))->orderBy('name')->get();
+        $categoryNames = LogCategories::names();
         $sheetCounts = Access::sheets()->whereIn('logbook_id', $logbooks->pluck('id'))->where('status', '!=', 'archived')
             ->toBase()->selectRaw('logbook_id, count(*) as n')->groupBy('logbook_id')->pluck('n', 'logbook_id');
         $entryCounts = Access::entries()->where('status', '!=', 'draft')->whereIn('logbook_id', $logbooks->pluck('id'))
@@ -37,12 +42,15 @@ class LogbookController extends Controller
                 'id' => $l->id, 'name' => $l->name, 'description' => $l->description, 'icon' => $l->icon,
                 'restricted' => $l->restricted, 'status' => $l->status,
                 'department' => $l->department_id ? ($departments[$l->department_id] ?? 'Removed department') : null,
+                'category' => $l->category_id !== null ? ($categoryNames[$l->category_id] ?? null) : null,
                 'sheets' => (int) ($sheetCounts[$l->id] ?? 0), 'entries' => (int) ($entryCounts[$l->id] ?? 0),
             ]),
             'icons' => Logbook::ICONS,
             'canManage' => $manages,
             'departments' => $manages ? Departments::options(Access::MANAGE) : [],
             'canFileUnderWorkspace' => Access::managesEverything(),
+            'categories' => LogCategories::options(),
+            'category' => $category,
         ]);
     }
 
@@ -68,6 +76,8 @@ class LogbookController extends Controller
                 'id' => $logbook->id, 'name' => $logbook->name, 'description' => $logbook->description, 'icon' => $logbook->icon,
                 'restricted' => $logbook->restricted, 'status' => $logbook->status, 'createdAt' => self::time($logbook->created_at),
                 'departmentId' => $logbook->department_id,
+                'categoryId' => $logbook->category_id,
+                'category' => $logbook->category_id !== null ? (LogCategories::names()[$logbook->category_id] ?? null) : null,
                 'department' => $logbook->department_id ? (Departments::names()[$logbook->department_id] ?? 'Removed department') : null,
                 'creator' => $logbook->creator->name,
             ],
@@ -85,6 +95,7 @@ class LogbookController extends Controller
                     'sheet' => $g->sheet ? "{$g->sheet->code} · {$g->sheet->name}" : null,
                 ]) : null,
             'members' => $manages ? WorkspaceMember::options() : [],
+            'categories' => $manages ? LogCategories::options() : [],
             'icons' => Logbook::ICONS,
             'canManage' => $manages,
             'departments' => $manages ? Departments::options(Access::MANAGE) : [],
@@ -158,6 +169,8 @@ class LogbookController extends Controller
             'restricted' => ['boolean'],
             // Empty: the whole workspace, which only a whole-workspace manager may choose.
             'department_id' => [Access::managesEverything() ? 'nullable' : 'required', 'uuid', Rule::in($departments)],
+            // ADR-0037 A2.
+            'category_id' => ['nullable', 'uuid', Rule::exists('log_categories', 'id')->where('organization_id', app(CurrentTenant::class)->require()->id)->where('active', true)],
         ], [
             'department_id.required' => 'Choose the department this logbook belongs to.',
             'department_id.in' => 'Choose one of your departments.',

@@ -337,8 +337,7 @@ export function TaskForm({
         due_at: localInput(initial.due_at ?? null),
         reminders: initial.reminders ?? ['before:60', 'after:0'],
         reminder_channels: (initial.reminder_channels ?? null) as
-            | Channel[]
-            | null,
+            Channel[] | null,
         verification_required: initial.verification_required ?? false,
         evidence_required: initial.evidence_required ?? false,
     });
@@ -531,8 +530,7 @@ export function SeriesForm({
         ends_on: initial?.endsOn ?? '',
         reminders: initial?.reminders ?? ['due', 'after:0'],
         reminder_channels: (initial?.reminderChannels ?? null) as
-            | Channel[]
-            | null,
+            Channel[] | null,
         verification_required: initial?.verificationRequired ?? false,
         evidence_required: initial?.evidenceRequired ?? false,
     });
@@ -820,7 +818,7 @@ export function SeriesList({
     );
 }
 
-/** Files on a task or exception: download, upload, remove. */
+/** Files on a task, exception or asset: download, upload, remove. */
 export function WorkFiles({
     files,
     uploadUrl,
@@ -833,7 +831,7 @@ export function WorkFiles({
     files: WorkFile[];
     uploadUrl: string;
     removeUrl: (id: string) => string;
-    kind: 'brief' | 'evidence';
+    kind: 'brief' | 'evidence' | 'photo' | 'document';
     canAdd: boolean;
     canRemove: boolean;
     label: string;

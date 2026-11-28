@@ -1,8 +1,9 @@
 import { Text, View } from 'react-native';
 
 import { when } from '@/components/entries';
-import { Choice, Input } from '@/components/entry-form';
+import { Choice } from '@/components/entry-form';
 import { Button } from '@/components/ui/button';
+import { DateTimeField, friendly } from '@/components/ui/date-time';
 import { Card, Row } from '@/components/ui/misc';
 import type { Estimate } from '@/logbook/activity';
 import type { ServerCalculation } from '@/logbook/transport';
@@ -73,16 +74,22 @@ export function ShiftPicker({ shifts, value, required, error, onChange }: { shif
 
 /** When the activity ended; empty while it is still going on. */
 export function ActivityEnd({ started, value, error, onChange }: { started: string; value: string; error?: string; onChange: (text: string) => void }) {
+  const begun = friendly(started, 'datetime');
   return (
     <View className="gap-1.5">
       <Label required>When did it end?</Label>
-      <Text className="text-sm text-slate-500">Started {started}. Save it as a draft while it goes on, and fill this in at the end.</Text>
-      <View className="flex-row gap-2">
-        <View className="flex-1">
-          <Input value={value} placeholder="YYYY-MM-DD HH:MM" keyboard="numbers-and-punctuation" onChange={onChange} />
-        </View>
-        <Button title="Now" variant="outline" size="lg" onPress={() => onChange(nowText())} />
-      </View>
+      {value.trim() === '' ? (
+        <>
+          <Text className="text-sm text-slate-500">{`Started ${begun || started}. Still going on? Go back: it stays on the phone as a draft.`}</Text>
+          <Button title="It ended now" icon="stop-circle-outline" size="lg" onPress={() => onChange(nowText())} />
+          <DateTimeField mode="datetime" value="" placeholder="Or choose when it ended" nowLabel="" onChange={onChange} />
+        </>
+      ) : (
+        <>
+          <Text className="text-sm text-slate-500">{`Started ${begun || started}.`}</Text>
+          <DateTimeField mode="datetime" value={value} nowLabel="Now" onChange={onChange} />
+        </>
+      )}
       {error ? <Text className="text-sm text-red-700">{error}</Text> : null}
     </View>
   );

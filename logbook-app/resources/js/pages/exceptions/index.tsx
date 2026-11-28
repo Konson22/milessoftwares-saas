@@ -22,8 +22,26 @@ import type { ExceptionRow } from '@/lib/work';
 import { SEVERITIES } from '@/lib/work';
 import { index, store } from '@/routes/exceptions';
 
+export type IssueLabels = {
+    categories: Record<string, string>;
+    impacts: Record<string, string>;
+    restrictions: Record<string, string>;
+    statuses: Record<string, string>;
+};
+
+export const toOptions = (labels: Record<string, string>): Option[] =>
+    Object.entries(labels).map(([value, label]) => ({ value, label }));
+
 type Props = {
-    filters: { status: string; severity: string; mine: boolean; q: string };
+    filters: {
+        status: string;
+        severity: string;
+        category: string;
+        resource: string;
+        mine: boolean;
+        q: string;
+    };
+    labels: IssueLabels;
     counts: Record<string, number>;
     openBySeverity: Record<ExceptionRow['severity'], number>;
     exceptions: Paginated<ExceptionRow>;
@@ -34,6 +52,9 @@ type Props = {
 const TABS = [
     { value: 'active', label: 'Open' },
     { value: 'overdue', label: 'Overdue' },
+    { value: 'restricting', label: 'Restricting assets' },
+    { value: 'awaiting_parts', label: 'Awaiting parts' },
+    { value: 'deferred', label: 'Deferred' },
     { value: 'resolved', label: 'Resolved' },
     { value: 'closed', label: 'Closed' },
     { value: 'any', label: 'All' },
@@ -46,6 +67,7 @@ export default function Exceptions({
     exceptions,
     canReport,
     options,
+    labels,
 }: Props) {
     const [q, setQ] = useState(filters.q);
     const query = (patch: Record<string, string | boolean>) => {
@@ -54,6 +76,8 @@ export default function Exceptions({
         return {
             status: next.status,
             severity: next.severity || undefined,
+            category: next.category || undefined,
+            resource: next.resource || undefined,
             q: next.q || undefined,
             mine: next.mine ? 1 : undefined,
         };
@@ -65,24 +89,35 @@ export default function Exceptions({
             replace: true,
         });
 
-    const open = (counts.open ?? 0) + (counts.in_progress ?? 0);
+    const open =
+        (counts.open ?? 0) +
+        (counts.in_progress ?? 0) +
+        (counts.awaiting_parts ?? 0) +
+        (counts.deferred ?? 0);
     const tabCount: Record<string, number> = {
         active: open,
         overdue: counts.overdue ?? 0,
+        restricting: counts.restricting ?? 0,
+        awaiting_parts: counts.awaiting_parts ?? 0,
+        deferred: counts.deferred ?? 0,
         resolved: counts.resolved ?? 0,
         closed: counts.closed ?? 0,
     };
 
     return (
         <>
-            <Head title="Exceptions" />
+            <Head title="Issues & exceptions" />
             <PageHeader
-                title="Exceptions"
+                title="Issues & exceptions"
                 actions={
                     canReport && (
                         <Toggle label="Report an exception">
                             {(close) => (
-                                <ReportForm options={options} onDone={close} />
+                                <ReportForm
+                                    options={options}
+                                    labels={labels}
+                                    onDone={close}
+                                />
                             )}
                         </Toggle>
                     )
@@ -175,6 +210,14 @@ export default function Exceptions({
                             empty="Any severity"
                             className="w-40 [&_label]:sr-only"
                         />
+                        <SelectField
+                            label="Category"
+                            value={filters.category}
+                            onChange={(category) => go({ category })}
+                            options={toOptions(labels.categories)}
+                            empty="Any category"
+                            className="w-44 [&_label]:sr-only"
+                        />
                         <Check
                             label="Assigned to me"
                             checked={filters.mine}
@@ -206,9 +249,11 @@ export default function Exceptions({
 
 function ReportForm({
     options,
+    labels,
     onDone,
 }: {
     options: Props['options'];
+    labels: IssueLabels;
     onDone: () => void;
 }) {
     const errors = usePage().props.errors as Record<string, string>;
@@ -218,6 +263,9 @@ function ReportForm({
         severity: 'medium',
         logbook_id: '',
         resource_id: '',
+        category: '',
+        impact: '',
+        restriction: 'none',
     });
     const set = (patch: Partial<typeof data>) => setData({ ...data, ...patch });
 
@@ -232,6 +280,8 @@ function ReportForm({
                         ...data,
                         logbook_id: data.logbook_id || null,
                         resource_id: data.resource_id || null,
+                        category: data.category || null,
+                        impact: data.impact || null,
                     },
                     { onSuccess: onDone },
                 );
@@ -272,6 +322,31 @@ function ReportForm({
                 options={options.resources}
                 empty="None"
                 error={errors.resource_id}
+            />
+            <SelectField
+                label="Category"
+                value={data.category}
+                onChange={(category) => set({ category })}
+                options={toOptions(labels.categories)}
+                empty="Not set"
+                error={errors.category}
+            />
+            <SelectField
+                label="Effect on the asset"
+                value={data.impact}
+                onChange={(impact) => set({ impact })}
+                options={toOptions(labels.impacts)}
+                empty="Not set"
+                error={errors.impact}
+            />
+            <SelectField
+                label="Safety restriction"
+                value={data.restriction}
+                onChange={(restriction) => set({ restriction })}
+                options={toOptions(labels.restrictions)}
+                error={errors.restriction}
+                hint="Restricted or out of service until someone clears it after the fix."
+                className="sm:col-span-2"
             />
             <div className="sm:col-span-2">
                 <Button type="submit">Report</Button>

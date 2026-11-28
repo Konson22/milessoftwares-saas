@@ -2,6 +2,7 @@
 
 namespace App\Logbook;
 
+use App\Logbook\Models\Entry;
 use App\Logbook\Models\FuelRate;
 use App\Logbook\Models\LogResource;
 use App\Logbook\Models\MeterEvent;
@@ -143,6 +144,24 @@ final class Fuel
             ->where('occurred_at', '<=', $at)
             ->orderByDesc('occurred_at')->orderByDesc('created_at')->orderByDesc('id')
             ->first();
+    }
+
+    /**
+     * What the meter reads now (ADR-0034 §12): the last submitted end
+     * reading, unless a meter event since then (replaced, reset,
+     * corrected) says otherwise. Null when nothing was ever recorded.
+     */
+    public static function currentReading(string $resourceId, string $measure): ?float
+    {
+        $entry = Entry::query()->where('status', '!=', 'draft')->where('meter_resource_id', $resourceId)->where('meter_measure', $measure)
+            ->whereNotNull('meter_end')->orderByDesc('activity_started_at')->orderByDesc('meter_end')->first(['meter_end', 'activity_started_at']);
+        $event = MeterEvent::query()->where('log_resource_id', $resourceId)->where('measure', $measure)
+            ->orderByDesc('occurred_at')->orderByDesc('created_at')->first(['reading', 'occurred_at']);
+        if ($event !== null && ($entry === null || $entry->activity_started_at === null || $event->occurred_at->gte($entry->activity_started_at))) {
+            return (float) $event->reading;
+        }
+
+        return $entry !== null ? (float) $entry->meter_end : null;
     }
 
     /** A local "Y-m-d\TH:i" (the workspace's time zone) or an ISO time, as UTC. */

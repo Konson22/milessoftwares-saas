@@ -58,6 +58,29 @@ type Props = {
         model: string | null;
         serialNumber: string | null;
         responsibleId: string | null;
+        departmentId: string | null;
+        acquiredOn: string | null;
+        barcode: string | null;
+        ownershipType: string | null;
+        purchaseCost: string | null;
+        purchaseCurrency: string | null;
+        supplier: string | null;
+        purchaseReference: string | null;
+        warrantyExpiresOn: string | null;
+        usefulLifeMonths: number | null;
+        commissionedOn: string | null;
+        condition: string | null;
+        vehicle: {
+            registrationNumber: string | null;
+            vin: string | null;
+            engineNumber: string | null;
+            year: number | null;
+            fuelType: string | null;
+            tankCapacityL: string | null;
+            transmission: string | null;
+            odometerAtRegistration: number | null;
+            licenceClass: string | null;
+        } | null;
         metadata: {
             name: string;
             label: string;
@@ -70,6 +93,13 @@ type Props = {
     chosen: string;
     locations: { value: string; label: string }[];
     members: { value: string; label: string }[];
+    /** Central's departments (ADR-0033). */
+    departments: { value: string; label: string }[];
+    ownership: { value: string; label: string }[];
+    conditions: { value: string; label: string }[];
+    fuels: { value: string; label: string }[];
+    /** The workspace currency, the default for a purchase cost. */
+    currency: string;
     categories: CategoryOption[];
     /** Types already used, by category id. */
     usedTypes: Record<string, string[]>;
@@ -82,12 +112,6 @@ const KINDS = [
         value: 'monitored_location',
         label: 'Monitored location (a room or store that is checked)',
     },
-];
-
-const STATUSES = [
-    { value: 'active', label: 'Active: offered on log sheets' },
-    { value: 'inactive', label: 'Inactive: out of service for now' },
-    { value: 'retired', label: 'Retired: kept for history only' },
 ];
 
 /** The details a template asks for, empty, ready to fill. */
@@ -111,6 +135,11 @@ export default function ResourceForm({
     chosen,
     locations,
     members,
+    departments,
+    ownership,
+    conditions,
+    fuels,
+    currency,
     categories,
     usedTypes,
     now,
@@ -136,7 +165,40 @@ export default function ResourceForm({
         model: resource?.model ?? '',
         serial_number: resource?.serialNumber ?? '',
         responsible_id: resource?.responsibleId ?? '',
+        department_id: resource?.departmentId ?? '',
+        acquired_on: resource?.acquiredOn ?? '',
+        barcode: resource?.barcode ?? '',
+        ownership_type: resource?.ownershipType ?? '',
+        purchase_cost: resource?.purchaseCost ?? '',
+        purchase_currency: resource?.purchaseCurrency ?? currency,
+        supplier: resource?.supplier ?? '',
+        purchase_reference: resource?.purchaseReference ?? '',
+        warranty_expires_on: resource?.warrantyExpiresOn ?? '',
+        useful_life_months:
+            resource?.usefulLifeMonths != null
+                ? String(resource.usefulLifeMonths)
+                : '',
+        commissioned_on: resource?.commissionedOn ?? '',
+        condition: resource?.condition ?? '',
+        lifecycle_stage: 'active',
     });
+    const v = resource?.vehicle;
+    const [vehicle, setVehicle] = useState({
+        registration_number: v?.registrationNumber ?? '',
+        vin: v?.vin ?? '',
+        engine_number: v?.engineNumber ?? '',
+        year: v?.year != null ? String(v.year) : '',
+        fuel_type: v?.fuelType ?? '',
+        tank_capacity_l: v?.tankCapacityL ?? '',
+        transmission: v?.transmission ?? '',
+        odometer_at_registration:
+            v?.odometerAtRegistration != null
+                ? String(v.odometerAtRegistration)
+                : '',
+        licence_class: v?.licenceClass ?? '',
+    });
+    const setV = (patch: Partial<typeof vehicle>) =>
+        setVehicle({ ...vehicle, ...patch });
     const [details, setDetails] = useState<Detail[]>(
         resource
             ? resource.metadata.map((m) => ({
@@ -153,6 +215,10 @@ export default function ResourceForm({
         effective_from: now,
     });
     const set = (patch: Partial<typeof data>) => setData({ ...data, ...patch });
+    const isVehicle =
+        data.kind === 'asset' &&
+        categories.find((c) => c.value === data.category_id)?.key ===
+            'vehicles';
 
     const pick = (key: string) => {
         const next = templates.find((t) => t.key === key) ?? null;
@@ -181,6 +247,15 @@ export default function ResourceForm({
             category_id: data.category_id || null,
             location_id: data.location_id || null,
             responsible_id: data.responsible_id || null,
+            department_id: data.department_id || null,
+            acquired_on: data.acquired_on || null,
+            purchase_cost: data.purchase_cost || null,
+            purchase_currency: data.purchase_cost
+                ? data.purchase_currency
+                : null,
+            useful_life_months: data.useful_life_months || null,
+            ...(isVehicle ? { vehicle } : {}),
+            ...(resource === null ? {} : { lifecycle_stage: undefined }),
             metadata: details.filter((d) => d.label.trim() !== ''),
             ...(resource === null
                 ? {
@@ -310,8 +385,15 @@ export default function ResourceForm({
                             value={data.code}
                             onChange={(code) => set({ code })}
                             error={errors.code}
-                            placeholder="GEN-01"
-                            required
+                            placeholder={
+                                resource ? 'GEN-01' : 'Leave empty: GEN-0001…'
+                            }
+                            required={resource !== null}
+                            hint={
+                                resource
+                                    ? undefined
+                                    : 'Empty: the next code for its category.'
+                            }
                         />
                         <TextField
                             label="Name"
@@ -400,18 +482,42 @@ export default function ResourceForm({
                             empty="Nobody in particular"
                             error={errors.responsible_id}
                         />
-                        {resource && (
+                        <SelectField
+                            label="Department"
+                            value={data.department_id}
+                            onChange={(department_id) => set({ department_id })}
+                            options={departments}
+                            empty="No department"
+                            error={errors.department_id}
+                            hint="The department that owns it, from the workspace's departments."
+                        />
+                        {resource === null && (
                             <SelectField
-                                label="Status"
-                                value={data.status}
-                                onChange={(status) =>
-                                    set({
-                                        status: status as typeof data.status,
-                                    })
+                                label="Stage"
+                                value={data.lifecycle_stage}
+                                onChange={(lifecycle_stage) =>
+                                    set({ lifecycle_stage })
                                 }
-                                options={STATUSES}
-                                error={errors.status}
-                                hint="Retired assets keep their records and reports but take no new entries, links or schedules."
+                                options={[
+                                    {
+                                        value: 'active',
+                                        label: 'Active (in use)',
+                                    },
+                                    {
+                                        value: 'registered',
+                                        label: 'Registered (not received yet)',
+                                    },
+                                    {
+                                        value: 'received',
+                                        label: 'Received (not in use yet)',
+                                    },
+                                    {
+                                        value: 'commissioned',
+                                        label: 'Commissioned',
+                                    },
+                                ]}
+                                error={errors.lifecycle_stage}
+                                hint="Later stages (inactive, decommissioned, retired) are set on the asset's page, with a reason."
                             />
                         )}
                         <TextArea
@@ -424,6 +530,195 @@ export default function ResourceForm({
                         />
                     </PanelBody>
                 </Panel>
+
+                {data.kind === 'asset' && (
+                    <Panel>
+                        <PanelHeader
+                            title="Ownership and acquisition"
+                            description="For the asset register and cost reports. The cost stays in its own currency."
+                        />
+                        <PanelBody className="grid gap-4 sm:grid-cols-3">
+                            <SelectField
+                                label="Ownership"
+                                value={data.ownership_type}
+                                onChange={(ownership_type) =>
+                                    set({ ownership_type })
+                                }
+                                options={ownership}
+                                empty="Not recorded"
+                                error={errors.ownership_type}
+                            />
+                            <TextField
+                                label="Purchase cost"
+                                inputMode="decimal"
+                                value={data.purchase_cost}
+                                onChange={(purchase_cost) =>
+                                    set({ purchase_cost })
+                                }
+                                error={errors.purchase_cost}
+                            />
+                            <TextField
+                                label="Currency"
+                                value={data.purchase_currency}
+                                onChange={(purchase_currency) =>
+                                    set({
+                                        purchase_currency:
+                                            purchase_currency.toUpperCase(),
+                                    })
+                                }
+                                error={errors.purchase_currency}
+                                placeholder="USD"
+                            />
+                            <TextField
+                                label="Supplier"
+                                value={data.supplier}
+                                onChange={(supplier) => set({ supplier })}
+                                error={errors.supplier}
+                            />
+                            <TextField
+                                label="Purchase reference"
+                                value={data.purchase_reference}
+                                onChange={(purchase_reference) =>
+                                    set({ purchase_reference })
+                                }
+                                error={errors.purchase_reference}
+                                placeholder="Invoice or order number"
+                            />
+                            <TextField
+                                label="Warranty until"
+                                type="date"
+                                value={data.warranty_expires_on}
+                                onChange={(warranty_expires_on) =>
+                                    set({ warranty_expires_on })
+                                }
+                                error={errors.warranty_expires_on}
+                            />
+                            <TextField
+                                label="Expected useful life (months)"
+                                inputMode="numeric"
+                                value={data.useful_life_months}
+                                onChange={(useful_life_months) =>
+                                    set({ useful_life_months })
+                                }
+                                error={errors.useful_life_months}
+                            />
+                            <TextField
+                                label="Commissioned on"
+                                type="date"
+                                value={data.commissioned_on}
+                                onChange={(commissioned_on) =>
+                                    set({ commissioned_on })
+                                }
+                                error={errors.commissioned_on}
+                            />
+                            <SelectField
+                                label="Physical condition"
+                                value={data.condition}
+                                onChange={(condition) => set({ condition })}
+                                options={conditions}
+                                empty="Not recorded"
+                                error={errors.condition}
+                            />
+                            <TextField
+                                label="Barcode or label number"
+                                value={data.barcode}
+                                onChange={(barcode) => set({ barcode })}
+                                error={errors.barcode}
+                                hint="An existing barcode, if it has one."
+                            />
+                        </PanelBody>
+                    </Panel>
+                )}
+
+                {isVehicle && (
+                    <Panel>
+                        <PanelHeader
+                            title="Vehicle"
+                            description="Registration numbers and VINs are unique in the workspace."
+                        />
+                        <PanelBody className="grid gap-4 sm:grid-cols-3">
+                            <TextField
+                                label="Registration number"
+                                value={vehicle.registration_number}
+                                onChange={(registration_number) =>
+                                    setV({ registration_number })
+                                }
+                                error={errors['vehicle.registration_number']}
+                            />
+                            <TextField
+                                label="VIN"
+                                value={vehicle.vin}
+                                onChange={(vin) => setV({ vin })}
+                                error={errors['vehicle.vin']}
+                            />
+                            <TextField
+                                label="Engine number"
+                                value={vehicle.engine_number}
+                                onChange={(engine_number) =>
+                                    setV({ engine_number })
+                                }
+                                error={errors['vehicle.engine_number']}
+                            />
+                            <TextField
+                                label="Year"
+                                inputMode="numeric"
+                                value={vehicle.year}
+                                onChange={(year) => setV({ year })}
+                                error={errors['vehicle.year']}
+                            />
+                            <SelectField
+                                label="Fuel"
+                                value={vehicle.fuel_type}
+                                onChange={(fuel_type) => setV({ fuel_type })}
+                                options={fuels}
+                                empty="Not recorded"
+                                error={errors['vehicle.fuel_type']}
+                            />
+                            <TextField
+                                label="Tank capacity (L)"
+                                inputMode="decimal"
+                                value={vehicle.tank_capacity_l}
+                                onChange={(tank_capacity_l) =>
+                                    setV({ tank_capacity_l })
+                                }
+                                error={errors['vehicle.tank_capacity_l']}
+                            />
+                            <SelectField
+                                label="Transmission"
+                                value={vehicle.transmission}
+                                onChange={(transmission) =>
+                                    setV({ transmission })
+                                }
+                                options={[
+                                    { value: 'manual', label: 'Manual' },
+                                    { value: 'automatic', label: 'Automatic' },
+                                ]}
+                                empty="Not recorded"
+                                error={errors['vehicle.transmission']}
+                            />
+                            <TextField
+                                label="Odometer at registration (km)"
+                                inputMode="numeric"
+                                value={vehicle.odometer_at_registration}
+                                onChange={(odometer_at_registration) =>
+                                    setV({ odometer_at_registration })
+                                }
+                                error={
+                                    errors['vehicle.odometer_at_registration']
+                                }
+                            />
+                            <TextField
+                                label="Licence class needed"
+                                value={vehicle.licence_class}
+                                onChange={(licence_class) =>
+                                    setV({ licence_class })
+                                }
+                                error={errors['vehicle.licence_class']}
+                                placeholder="B, C, D…"
+                            />
+                        </PanelBody>
+                    </Panel>
+                )}
 
                 {data.kind === 'asset' && (
                     <Panel>
@@ -450,6 +745,13 @@ export default function ResourceForm({
                                     set({ serial_number })
                                 }
                                 error={errors.serial_number}
+                            />
+                            <TextField
+                                label="Acquired on"
+                                type="date"
+                                value={data.acquired_on}
+                                onChange={(acquired_on) => set({ acquired_on })}
+                                error={errors.acquired_on}
                             />
                         </PanelBody>
                     </Panel>

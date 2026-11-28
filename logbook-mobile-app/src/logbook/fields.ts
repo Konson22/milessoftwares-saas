@@ -1,4 +1,5 @@
-import type { FieldDef, Values } from './types';
+import { calculate, evaluate, fieldState, type LogicField } from './form-logic';
+import type { FieldDef, StoredVersion, Values } from './types';
 
 /*
  * The server's field rules (logbook-app App\Logbook\Fields::value and
@@ -11,6 +12,20 @@ export const TEXT_MAX = 1000;
 export const TEXTAREA_MAX = 10000;
 export const MAX_FILES = 10;
 
+/** ADR-0037 A14: the newest definition this build can fill. */
+export const SUPPORTED_ENGINE = 2;
+
+const KNOWN = [
+  'text', 'textarea', 'integer', 'decimal', 'date', 'time', 'datetime', 'select_one', 'select_multiple', 'yes_no', 'file', 'user', 'resource',
+  'section', 'checklist', 'rating', 'signature', 'location', 'calculated', 'table',
+];
+
+/** Whether this build can fill a version: never sends an entry it cannot check. */
+export function canFill(version: Pick<StoredVersion, 'fields' | 'engine'>): boolean {
+  const known = (fields: FieldDef[]): boolean => fields.every((f) => KNOWN.includes(f.type) && known(f.columns ?? []));
+  return (version.engine ?? 1) <= SUPPORTED_ENGINE && known(version.fields);
+}
+
 export const filled = (value: unknown) => !(value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0));
 
 type Result = { ok: true; value: unknown } | { ok: false; error: string };
@@ -18,20 +33,14 @@ type Result = { ok: true; value: unknown } | { ok: false; error: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Whether a field shows, given the answers so far: the server's
- * Fields::visible(). A hidden field is not asked and its value is cleared.
+ * Whether a field shows, given the answers so far: the server's rules,
+ * sections and show_if (form-logic.ts). A hidden field is not asked and
+ * its value is cleared.
  */
 export function visible(field: FieldDef, values: Values, fields: FieldDef[] = []): boolean {
-  const condition = field.show_if;
-  if (!condition || typeof condition.field !== 'string') return true;
-  const parent = fields.find((f) => f.name === condition.field);
-  if (parent && !visible(parent, values, fields)) return false;
-  const answer = values[condition.field];
-  const listed = (condition.in ?? []).map(String);
-  if (typeof answer === 'boolean') return listed.includes(answer ? 'yes' : 'no');
-  if (Array.isArray(answer)) return answer.some((a) => listed.includes(String(a)));
-  if (typeof answer === 'string' || typeof answer === 'number') return listed.includes(String(answer));
-  return false;
+  // Without the form, judge the field alone on the answers given.
+  if (fields.length === 0) return fieldState(field as LogicField, values, {}).visible;
+  return evaluate(fields as LogicField[], values).visible[field.name] !== false;
 }
 
 const ok = (value: unknown): Result => ({ ok: true, value });
@@ -110,36 +119,115 @@ export function check(field: FieldDef, raw: unknown): Result {
       return typeof raw === 'string' && UUID.test(raw) ? ok(raw) : no('Choose a resource.');
     case 'file':
       return ok(raw);
+    case 'checklist': {
+      if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return no('Mark the items pass, fail or not applicable.');
+      const marks = raw as Record<string, unknown>;
+      const out: Record<string, string> = {};
+      for (const item of field.items ?? []) {
+        const state = marks[item.value];
+        if (state === undefined || state === null || state === '') continue;
+        if (!['pass', 'fail', 'na'].includes(String(state))) return no(`Mark "${item.label}" pass, fail or not applicable.`);
+        out[item.value] = String(state);
+      }
+      return Object.keys(out).length === 0 ? no('Mark at least one item.') : ok(out);
+    }
+    case 'rating': {
+      const n = Number(raw);
+      const scale = field.scale ?? 5;
+      return Number.isInteger(n) && n >= 1 && n <= scale ? ok(n) : no(`Choose 1 to ${scale}.`);
+    }
+    case 'signature': {
+      const name = typeof raw === 'string' ? raw.trim().replace(/\s+/g, ' ') : '';
+      return name === '' || [...name].length > 120 ? no('Type your full name to sign.') : ok(name);
+    }
+    case 'location': {
+      const p = raw as { lat?: unknown; lng?: unknown; accuracy?: unknown } | null;
+      const lat = Number(p?.lat);
+      const lng = Number(p?.lng);
+      if (!p || !Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) return no('Record the location from the device.');
+      const point: Record<string, number> = { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 };
+      const accuracy = Number(p.accuracy);
+      if (p.accuracy !== undefined && Number.isFinite(accuracy) && accuracy >= 0) point.accuracy = Math.round(Math.min(accuracy, 100000) * 10) / 10;
+      return ok(point);
+    }
   }
   return no('This field needs a newer app.');
 }
 
 /**
- * The values of an entry, cleaned, with the errors by field. File fields
- * count the files the entry has (`fileCounts`), never a value.
+ * The values of an entry, cleaned, with the errors by field: the server's
+ * Fields::clean. Rules and sections decide what is asked; calculated
+ * fields are worked out (the server works them out again); table rows are
+ * checked column by column, with errors keyed "table.2.column". File
+ * fields count the files the entry has (`fileCounts`), never a value.
  */
 export function clean(fields: FieldDef[], input: Values, fileCounts: Record<string, number>, requireAll: boolean): { values: Values; errors: Record<string, string> } {
   const values: Values = {};
   const errors: Record<string, string> = {};
+  const byName: Record<string, LogicField> = {};
+  for (const f of fields) byName[f.name] = f as LogicField;
+  let section = true;
   for (const field of fields) {
-    // Hidden by its condition: not required, and cleared (conditions name earlier fields only).
-    if (!visible(field, values, fields)) continue;
+    const state = fieldState(field as LogicField, values, byName);
+    if (field.type === 'section') {
+      section = state.visible;
+      continue;
+    }
+    // Hidden by its rules or section: not required, and cleared.
+    if (!section || !state.visible) continue;
+    if (field.type === 'calculated') {
+      const [value] = calculate(field.calc ?? { op: '' }, values);
+      if (value !== null) values[field.name] = value;
+      continue;
+    }
+    const required = state.required;
+    if (field.type === 'table') {
+      const rows: Values[] = [];
+      const list = Array.isArray(input[field.name]) ? (input[field.name] as unknown[]) : [];
+      const max = field.max_rows ?? 100;
+      if (list.length > max) {
+        errors[field.name] = `At most ${max} rows.`;
+        continue;
+      }
+      list.forEach((row, r) => {
+        if (row === null || typeof row !== 'object') return;
+        const cells = row as Values;
+        if (!Object.entries(cells).some(([k, v]) => k !== 'id' && filled(v))) return;
+        const cleaned = clean(field.columns ?? [], cells, {}, requireAll);
+        for (const [column, message] of Object.entries(cleaned.errors)) errors[`${field.name}.${r}.${column}`] = message;
+        rows.push({ id: typeof cells.id === 'string' && cells.id !== '' ? cells.id : rowId(), ...cleaned.values });
+      });
+      const least = Math.max(field.min_rows ?? 0, required ? 1 : 0);
+      if (requireAll && rows.length < least) errors[field.name] = least === 1 ? 'Add at least one row.' : `Add at least ${least} rows.`;
+      if (rows.length > 0) values[field.name] = rows;
+      continue;
+    }
     if (field.type === 'file') {
       const count = fileCounts[field.name] ?? 0;
-      if (count === 0 && requireAll && field.required) errors[field.name] = 'Attach at least one file.';
+      if (count === 0 && requireAll && required) errors[field.name] = 'Attach at least one file.';
       else if (count > MAX_FILES) errors[field.name] = `At most ${MAX_FILES} files.`;
       continue;
     }
     const raw = input[field.name];
     if (!filled(raw)) {
-      if (requireAll && field.required) errors[field.name] = 'This field is required.';
+      if (requireAll && required) errors[field.name] = 'This field is required.';
       continue;
     }
     const result = check(field, raw);
+    if (result.ok && field.type === 'checklist' && requireAll && required && Object.keys(result.value as object).length < (field.items ?? []).length) {
+      errors[field.name] = 'Answer every item.';
+      continue;
+    }
     if (result.ok) values[field.name] = result.value;
     else errors[field.name] = result.error;
   }
   return { values, errors };
+}
+
+/** A stable id for a new table row. */
+export function rowId(): string {
+  const hex = () => Math.floor(Math.random() * 0x10000).toString(16).padStart(4, '0');
+  return `${Date.now().toString(16)}-${hex()}${hex()}`;
 }
 
 /** A new entry's values: the template's defaults. */
@@ -168,6 +256,29 @@ export function text(field: FieldDef, value: unknown, people: Record<string, str
       return String(value).replace('T', ' ');
     case 'file':
       return null;
+    case 'checklist': {
+      const marks = value as Record<string, string>;
+      const states = Object.values(marks);
+      const count = (s: string) => states.filter((x) => x === s).length;
+      const labels = Object.fromEntries((field.items ?? []).map((i) => [i.value, i.label]));
+      const failed = Object.entries(marks).filter(([, s]) => s === 'fail').map(([k]) => labels[k] ?? k);
+      const parts = [['pass', 'pass'], ['fail', 'fail'], ['na', 'n/a']].filter(([s]) => count(s) > 0).map(([s, w]) => `${count(s)} ${w}`);
+      return parts.join(', ') + (failed.length ? `: ${failed.join(', ')}` : '');
+    }
+    case 'rating':
+      return `${String(value as number)} / ${field.scale ?? 5}`;
+    case 'signature':
+      return `Signed: ${String(value as string)}`;
+    case 'location': {
+      const p = value as { lat: number; lng: number; accuracy?: number };
+      return `${p.lat}, ${p.lng}${p.accuracy !== undefined ? ` (±${p.accuracy} m)` : ''}`;
+    }
+    case 'table': {
+      const n = Array.isArray(value) ? value.length : 0;
+      return `${n} ${n === 1 ? 'row' : 'rows'}`;
+    }
+    case 'section':
+      return null;
     default:
       return typeof value === 'object' ? JSON.stringify(value) : String(value as string | number);
   }
@@ -177,7 +288,7 @@ export function text(field: FieldDef, value: unknown, people: Record<string, str
 export function summary(fields: FieldDef[], values: Values, people: Record<string, string> = {}): string {
   const parts: string[] = [];
   for (const field of fields) {
-    if (field.type === 'file' || field.type === 'user' || field.type === 'yes_no') continue;
+    if (['file', 'user', 'yes_no', 'section', 'table', 'checklist', 'location', 'signature'].includes(field.type)) continue;
     const t = text(field, values[field.name], people);
     if (t) parts.push(t);
     if (parts.length === 3) break;

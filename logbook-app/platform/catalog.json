@@ -6,7 +6,7 @@
         "kind": "standalone",
         "status": "beta"
     },
-    "version": "1.4.0",
+    "version": "1.9.0",
     "permissions": [
         {
             "key": "logbook.manage",
@@ -114,6 +114,246 @@
                 "branch",
                 "department"
             ]
+        },
+        {
+            "key": "logbook.assets.manage",
+            "name": "Manage assets and vehicles",
+            "description": "Register and change assets and vehicles, their details, documents and operational status, assign them to people, and set fuel rates and meter corrections.",
+            "sensitivity": 2,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ]
+        },
+        {
+            "key": "logbook.vehicles.operate",
+            "name": "Operate vehicles",
+            "description": "Start and finish trips with the vehicles assigned to them, and record the vehicle log sheets they are given: fuel, inspections, driver reports and handovers.",
+            "sensitivity": 1,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ]
+        },
+        {
+            "key": "logbook.issues.resolve",
+            "name": "Work on issues",
+            "description": "Take on issues assigned to them, record the work done and mark them resolved. Closing an issue needs someone else.",
+            "sensitivity": 1,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ]
+        },
+        {
+            "key": "logbook.maintenance.request",
+            "name": "Request maintenance",
+            "description": "Ask for maintenance on an asset or vehicle, linked to the issues it should fix.",
+            "sensitivity": 1,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ]
+        },
+        {
+            "key": "logbook.maintenance.approve",
+            "name": "Approve maintenance",
+            "description": "Approve or decline maintenance requests, assign the work, verify finished work and clear assets or vehicles to return to service.",
+            "sensitivity": 3,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ]
+        },
+        {
+            "key": "logbook.reports.export",
+            "name": "Export reports",
+            "description": "Download reports and entries as CSV, PDF or GPX. Viewing reports alone is Read reports.",
+            "sensitivity": 2,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ]
+        },
+        {
+            "key": "logbook.assets.transfer",
+            "name": "Request asset transfers",
+            "description": "Ask to move an asset to another custodian or location. The receiving side confirms before anything moves.",
+            "sensitivity": 2,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ]
+        },
+        {
+            "key": "logbook.assets.transfer.approve",
+            "name": "Approve asset transfers",
+            "description": "Approve or reject transfer requests made by others.",
+            "sensitivity": 2,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ]
+        },
+        {
+            "key": "logbook.assets.verify",
+            "name": "Verify assets",
+            "description": "Run physical verification counts: record each asset as found, missing, damaged or elsewhere, and close the count.",
+            "sensitivity": 1,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ]
+        },
+        {
+            "key": "logbook.assets.dispose",
+            "name": "Request asset disposal",
+            "description": "Propose selling, scrapping, donating or writing off an asset. The asset keeps every record.",
+            "sensitivity": 2,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ]
+        },
+        {
+            "key": "logbook.assets.dispose.approve",
+            "name": "Approve asset disposal",
+            "description": "Approve or reject disposal requests made by others, and record the completed disposal.",
+            "sensitivity": 3,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ]
+        },
+        {
+            "key": "logbook.rentals.view",
+            "name": "View rentals and hire",
+            "description": "See rental agreements, customers and providers, reservations and rental history. Operational only: no amounts.",
+            "sensitivity": 1,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ]
+        },
+        {
+            "key": "logbook.rentals.manage",
+            "name": "Manage rentals and hire",
+            "description": "Keep customers and providers; draft, reserve, extend and cancel rental agreements; keep their documents and terms.",
+            "sensitivity": 2,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ]
+        },
+        {
+            "key": "logbook.rentals.handover",
+            "name": "Record rental handovers and returns",
+            "description": "Record an asset handed over or returned on a rental, with readings, condition and photos.",
+            "sensitivity": 2,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ]
+        },
+        {
+            "key": "logbook.rentals.close",
+            "name": "Verify returns and close rentals",
+            "description": "Verify the condition of returned assets and close rental agreements. No financial settlement is involved.",
+            "sensitivity": 2,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ]
+        },
+        {
+            "key": "logbook.availability.view",
+            "name": "See asset availability",
+            "description": "See when assets are booked, hired, on trips or blocked by maintenance and safety restrictions. Details of other departments' bookings stay hidden without wider access.",
+            "sensitivity": 1,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ]
+        },
+        {
+            "key": "logbook.bookings.configure",
+            "name": "Set booking rules",
+            "description": "Decide which asset categories and assets may be booked internally or hired out, and the rules for booking them.",
+            "sensitivity": 2,
+            "scopes": [
+                "organization"
+            ]
+        },
+        {
+            "key": "logbook.requests.create",
+            "name": "Request assets",
+            "description": "Ask to use assets for a period and purpose, see their own requests and bookings, and ask for extensions.",
+            "sensitivity": 1,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ]
+        },
+        {
+            "key": "logbook.requests.view_department",
+            "name": "See department asset requests",
+            "description": "See the asset requests and bookings of the departments the role covers.",
+            "sensitivity": 1,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ]
+        },
+        {
+            "key": "logbook.requests.approve",
+            "name": "Approve asset requests",
+            "description": "Review asset requests, ask for more information, approve or reject them, and decide extensions. Never their own.",
+            "sensitivity": 2,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ]
+        },
+        {
+            "key": "logbook.requests.allocate",
+            "name": "Allocate assets",
+            "description": "Give assets for approved requests, replace or take them back before check-out, and book assets directly. No custody moves until check-out.",
+            "sensitivity": 2,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ]
+        },
+        {
+            "key": "logbook.checkouts.manage",
+            "name": "Check assets out and in",
+            "description": "Release booked assets with condition, readings and accessories, receive them back with the outcome, and record losses. Custody moves only when the receiver confirms.",
+            "sensitivity": 2,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ]
         }
     ],
     "roles": [
@@ -129,7 +369,9 @@
                 "department"
             ],
             "permissions": [
-                "logbook.entries.create"
+                "logbook.entries.create",
+                "logbook.requests.create",
+                "logbook.availability.view"
             ]
         },
         {
@@ -146,7 +388,11 @@
             "permissions": [
                 "logbook.entries.review",
                 "logbook.view",
-                "logbook.tasks.manage"
+                "logbook.tasks.manage",
+                "logbook.issues.resolve",
+                "logbook.requests.create",
+                "logbook.requests.view_department",
+                "logbook.availability.view"
             ]
         },
         {
@@ -162,7 +408,9 @@
             ],
             "permissions": [
                 "logbook.view",
-                "logbook.reports.view"
+                "logbook.reports.view",
+                "logbook.reports.export",
+                "logbook.availability.view"
             ]
         },
         {
@@ -180,7 +428,10 @@
                 "logbook.view",
                 "logbook.reports.view",
                 "logbook.audit.view",
-                "logbook.tracks.view"
+                "logbook.tracks.view",
+                "logbook.reports.export",
+                "logbook.rentals.view",
+                "logbook.availability.view"
             ]
         },
         {
@@ -201,7 +452,27 @@
                 "logbook.reports.view",
                 "logbook.tasks.manage",
                 "logbook.tracks.view",
-                "logbook.investigations.manage"
+                "logbook.investigations.manage",
+                "logbook.assets.manage",
+                "logbook.issues.resolve",
+                "logbook.maintenance.request",
+                "logbook.maintenance.approve",
+                "logbook.reports.export",
+                "logbook.assets.transfer",
+                "logbook.assets.transfer.approve",
+                "logbook.assets.verify",
+                "logbook.assets.dispose",
+                "logbook.assets.dispose.approve",
+                "logbook.rentals.view",
+                "logbook.rentals.manage",
+                "logbook.rentals.handover",
+                "logbook.rentals.close",
+                "logbook.availability.view",
+                "logbook.bookings.configure",
+                "logbook.requests.create",
+                "logbook.requests.approve",
+                "logbook.requests.allocate",
+                "logbook.checkouts.manage"
             ]
         },
         {
@@ -223,7 +494,127 @@
                 "logbook.audit.view",
                 "logbook.tasks.manage",
                 "logbook.tracks.view",
-                "logbook.investigations.manage"
+                "logbook.investigations.manage",
+                "logbook.assets.manage",
+                "logbook.vehicles.operate",
+                "logbook.issues.resolve",
+                "logbook.maintenance.request",
+                "logbook.maintenance.approve",
+                "logbook.reports.export",
+                "logbook.assets.transfer",
+                "logbook.assets.transfer.approve",
+                "logbook.assets.verify",
+                "logbook.assets.dispose",
+                "logbook.assets.dispose.approve",
+                "logbook.rentals.view",
+                "logbook.rentals.manage",
+                "logbook.rentals.handover",
+                "logbook.rentals.close",
+                "logbook.availability.view",
+                "logbook.bookings.configure",
+                "logbook.requests.create",
+                "logbook.requests.approve",
+                "logbook.requests.allocate",
+                "logbook.checkouts.manage"
+            ]
+        },
+        {
+            "key": "logbook_driver",
+            "name": "Driver",
+            "description": "Drives the vehicles assigned to them: trips, fuel, inspections, driver reports, handovers and reporting defects.",
+            "sensitivity": 1,
+            "delegable": true,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ],
+            "permissions": [
+                "logbook.entries.create",
+                "logbook.vehicles.operate",
+                "logbook.maintenance.request",
+                "logbook.rentals.view",
+                "logbook.rentals.handover",
+                "logbook.availability.view",
+                "logbook.requests.create"
+            ]
+        },
+        {
+            "key": "logbook_technician",
+            "name": "Technician",
+            "description": "Works on the issues and maintenance given to them, and records the work done.",
+            "sensitivity": 1,
+            "delegable": true,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ],
+            "permissions": [
+                "logbook.entries.create",
+                "logbook.issues.resolve",
+                "logbook.maintenance.request",
+                "logbook.assets.transfer",
+                "logbook.rentals.view",
+                "logbook.rentals.handover",
+                "logbook.availability.view",
+                "logbook.requests.create"
+            ]
+        },
+        {
+            "key": "logbook_inspector",
+            "name": "Inspector",
+            "description": "Carries out inspections and records their findings; reads the records of the logbooks they inspect.",
+            "sensitivity": 1,
+            "delegable": true,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ],
+            "permissions": [
+                "logbook.entries.create",
+                "logbook.view",
+                "logbook.maintenance.request",
+                "logbook.assets.verify",
+                "logbook.rentals.view",
+                "logbook.rentals.handover",
+                "logbook.availability.view",
+                "logbook.requests.create"
+            ]
+        },
+        {
+            "key": "logbook_supervisor",
+            "name": "Supervisor",
+            "description": "Oversees a team: reviews entries, gives and verifies tasks, follows issues, approves maintenance and reads reports and routes.",
+            "sensitivity": 2,
+            "delegable": false,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ],
+            "permissions": [
+                "logbook.view",
+                "logbook.entries.review",
+                "logbook.tasks.manage",
+                "logbook.issues.resolve",
+                "logbook.maintenance.request",
+                "logbook.maintenance.approve",
+                "logbook.reports.view",
+                "logbook.reports.export",
+                "logbook.tracks.view",
+                "logbook.assets.transfer",
+                "logbook.assets.transfer.approve",
+                "logbook.assets.verify",
+                "logbook.assets.dispose",
+                "logbook.rentals.view",
+                "logbook.rentals.close",
+                "logbook.availability.view",
+                "logbook.requests.create",
+                "logbook.requests.view_department",
+                "logbook.requests.approve",
+                "logbook.checkouts.manage"
             ]
         }
     ],
@@ -235,6 +626,46 @@
             ],
             "mode": "warn",
             "description": "Logbook refuses review of one's own entry; one person holding both still needs a second reviewer for their own entries."
+        },
+        {
+            "permissions": [
+                "logbook.maintenance.request",
+                "logbook.maintenance.approve"
+            ],
+            "mode": "warn",
+            "description": "Logbook refuses approval of maintenance one requested oneself; one person holding both still needs a second approver for their own requests."
+        },
+        {
+            "permissions": [
+                "logbook.assets.transfer",
+                "logbook.assets.transfer.approve"
+            ],
+            "mode": "warn",
+            "description": "Logbook refuses approval of a transfer one requested oneself."
+        },
+        {
+            "permissions": [
+                "logbook.assets.dispose",
+                "logbook.assets.dispose.approve"
+            ],
+            "mode": "warn",
+            "description": "Logbook refuses approval of a disposal one requested oneself; one person holding both still needs a second approver."
+        },
+        {
+            "permissions": [
+                "logbook.rentals.handover",
+                "logbook.rentals.close"
+            ],
+            "mode": "warn",
+            "description": "Logbook warns when the person who recorded a return also verifies it; a holder of close may override with a note."
+        },
+        {
+            "permissions": [
+                "logbook.requests.create",
+                "logbook.requests.approve"
+            ],
+            "mode": "warn",
+            "description": "Logbook refuses approval of an asset request, or an extension, that one asked for oneself."
         }
     ]
 }

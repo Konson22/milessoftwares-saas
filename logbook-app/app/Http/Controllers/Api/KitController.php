@@ -4,11 +4,14 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Logbook\Access;
+use App\Logbook\AssetCheckouts;
+use App\Logbook\AssetRequests;
 use App\Logbook\Assignments;
 use App\Logbook\Attachments;
 use App\Logbook\Calculations;
 use App\Logbook\Dispatches;
 use App\Logbook\Fields;
+use App\Logbook\MaintenanceWork;
 use App\Logbook\Models\Entry;
 use App\Logbook\Models\FuelRate;
 use App\Logbook\Models\LogResource;
@@ -16,9 +19,11 @@ use App\Logbook\Models\LogSheet;
 use App\Logbook\Models\LogSheetVersion;
 use App\Logbook\Models\Shift;
 use App\Logbook\Recording;
+use App\Logbook\RentalHandovers;
 use App\Logbook\SheetAssets;
 use App\Logbook\Stops;
 use App\Logbook\Tracks;
+use App\Logbook\Verifications;
 use App\Models\User;
 use App\Models\WorkspaceMember;
 use Illuminate\Http\JsonResponse;
@@ -45,6 +50,12 @@ class KitController extends Controller
                 'review' => Gate::allows('logbook.entries.review'),
                 'manageTasks' => Gate::allows('logbook.tasks.manage'),
                 'viewRoutes' => Gate::allows(Tracks::VIEW),
+                // ADR-0034 phase 4 / ADR-0035: which asset screens the phone shows.
+                'rentals' => RentalHandovers::hands(),
+                'verify' => Verifications::verifies(),
+                'requestMaintenance' => MaintenanceWork::requests(),
+                // ADR-0036 phase 5: the Bookings screen (request, or run the check-out desk).
+                'bookings' => AssetRequests::creates() || AssetCheckouts::manages(),
             ],
         ]);
     }
@@ -144,6 +155,8 @@ class KitController extends Controller
             'version' => $version->version,
             'publishedAt' => self::time($version->published_at),
             'fields' => $version->fields,
+            // ADR-0037 A14: 2 when it uses sections, rules, calculations, tables or the new types.
+            'engine' => Fields::engine($version->fields),
             'location' => Tracks::settings($version),
             'subject' => Recording::subjectField($version),
         ])->header('Cache-Control', 'no-store, private');

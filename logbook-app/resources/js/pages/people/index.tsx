@@ -35,6 +35,7 @@ import accounts from '@/routes/people/accounts';
 import { cancel as cancelInvitation } from '@/routes/people/invitations';
 import peopleLogbooks from '@/routes/people/logbooks';
 import roleRoutes from '@/routes/people/roles';
+import profileRoutes from '@/routes/people/profiles';
 import { destroy as removeMembership } from '@/routes/logbooks/access';
 
 type Person = {
@@ -75,9 +76,21 @@ type Props = {
     departments: Department[];
     mustChooseDepartment: boolean;
     logbooks: LogbookOption[];
+    /** ADR-0033: personnel profile ids by account. */
+    profiles: Record<string, string>;
+    /** People without a login (personnel profiles only). */
+    staff: {
+        id: string;
+        name: string;
+        employeeId: string | null;
+        position: string | null;
+        department: string | null;
+        status: string;
+    }[];
+    positions: { id: string; name: string }[];
 };
 
-type Panel = 'account' | null;
+type Panel = 'account' | 'staff' | null;
 
 /**
  * Logbook's people: who holds which Logbook role, invitations waiting, and
@@ -97,6 +110,9 @@ export default function People({
     departments,
     mustChooseDepartment,
     logbooks,
+    profiles,
+    staff,
+    positions,
 }: Props) {
     const scope: Scope = { departments, mustChoose: mustChooseDepartment };
     const errors = usePage().props.errors as Record<string, string>;
@@ -140,6 +156,12 @@ export default function People({
                         <>
                             <Button
                                 variant="outline"
+                                onClick={() => setPanel('staff')}
+                            >
+                                <UserPlus /> Add person without login
+                            </Button>
+                            <Button
+                                variant="outline"
                                 onClick={() => setPanel('account')}
                             >
                                 <KeyRound /> Add account
@@ -157,7 +179,7 @@ export default function People({
                 Everyone who works in Logbook and what they may do.{' '}
                 {isOwner
                     ? 'As the owner you give every role, Manager included.'
-                    : 'You give Contributor, Reviewer and Viewer; the owner gives Manager, Auditor and administrator.'}
+                    : 'You give Contributor, Driver, Technician, Inspector, Reviewer and Viewer; the owner gives Supervisor, Manager, Auditor and administrator.'}
             </p>
 
             {unavailable && (
@@ -175,6 +197,18 @@ export default function People({
                         }}
                     />
                 </div>
+            )}
+
+            {panel === 'staff' && (
+                <StaffForm
+                    departments={departments}
+                    mustChoose={mustChooseDepartment}
+                    positions={positions}
+                    errors={errors}
+                    busy={busy}
+                    onCancel={() => setPanel(null)}
+                    onSubmit={(data) => post(profileRoutes.store().url, data)}
+                />
             )}
 
             {panel === 'account' && (
@@ -236,6 +270,19 @@ export default function People({
                                         key={p.membershipId}
                                         person={p}
                                         isMe={p.userId === me}
+                                        onProfile={() =>
+                                            profiles[p.userId]
+                                                ? router.visit(
+                                                      profileRoutes.show(
+                                                          profiles[p.userId],
+                                                      ).url,
+                                                  )
+                                                : router.post(
+                                                      profileRoutes.member()
+                                                          .url,
+                                                      { user_id: p.userId },
+                                                  )
+                                        }
                                         roles={roles}
                                         roleNames={roleNames}
                                         scope={scope}
@@ -275,6 +322,50 @@ export default function People({
                             </p>
                         )}
                     </section>
+
+                    <Card title="Without a login" count={staff.length}>
+                        {staff.length === 0 ? (
+                            <p className="px-4 py-3 text-sm text-muted-foreground">
+                                Nobody yet. Add drivers, guards or other staff
+                                who are named in records but never sign in.
+                            </p>
+                        ) : (
+                            <ul className="divide-y divide-[#ebebeb]">
+                                {staff.map((s) => (
+                                    <li key={s.id}>
+                                        <Link
+                                            href={profileRoutes.show(s.id).url}
+                                            className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm hover:bg-muted"
+                                        >
+                                            <span className="flex items-center gap-3">
+                                                <Initials name={s.name} />
+                                                <span className="grid">
+                                                    <span className="font-medium">
+                                                        {s.name}
+                                                    </span>
+                                                    <span className="text-xs text-muted-foreground">
+                                                        {[
+                                                            s.position,
+                                                            s.department,
+                                                            s.employeeId,
+                                                        ]
+                                                            .filter(Boolean)
+                                                            .join(' · ') ||
+                                                            'No position yet'}
+                                                    </span>
+                                                </span>
+                                            </span>
+                                            {s.status !== 'active' && (
+                                                <span className="text-xs text-muted-foreground capitalize">
+                                                    {s.status.replace('_', ' ')}
+                                                </span>
+                                            )}
+                                        </Link>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </Card>
 
                     {others.length > 0 && (
                         <ExistingMembers
@@ -377,6 +468,7 @@ export default function People({
 function PersonRow({
     person: p,
     isMe,
+    onProfile,
     roles,
     roleNames,
     scope,
@@ -388,6 +480,7 @@ function PersonRow({
 }: {
     person: Person;
     isMe: boolean;
+    onProfile: () => void;
     roles: Role[];
     roleNames: Record<string, string>;
     scope: Scope;
@@ -435,7 +528,14 @@ function PersonRow({
                         )}
                     </span>
                     <span className="truncate text-xs text-muted-foreground">
-                        {p.signInName}
+                        {p.signInName} ·{' '}
+                        <button
+                            type="button"
+                            onClick={onProfile}
+                            className="text-primary hover:underline"
+                        >
+                            Profile
+                        </button>
                     </span>
                 </span>
             </span>
@@ -918,5 +1018,93 @@ function Initials({ name }: { name: string }) {
         >
             {letters || '?'}
         </span>
+    );
+}
+
+function StaffForm({
+    departments,
+    mustChoose,
+    positions,
+    errors,
+    busy,
+    onCancel,
+    onSubmit,
+}: {
+    departments: Department[];
+    mustChoose: boolean;
+    positions: { id: string; name: string }[];
+    errors: Record<string, string>;
+    busy: boolean;
+    onCancel: () => void;
+    onSubmit: (data: Record<string, string>) => void;
+}) {
+    const [data, setData] = useState({
+        name: '',
+        employee_id: '',
+        phone: '',
+        department_id: mustChoose ? (departments[0]?.id ?? '') : '',
+        position_id: '',
+        employment_status: 'active',
+    });
+    const set = (key: keyof typeof data) => (value: string) =>
+        setData((d) => ({ ...d, [key]: value }));
+
+    return (
+        <FormCard
+            title="Add a person without a login"
+            note="For staff who are named in records (a driver, the guard on duty) but never sign in. They cannot submit, review or approve; invite them later and link the account to keep one profile."
+            onCancel={onCancel}
+            onSubmit={() => onSubmit(data)}
+            busy={busy}
+            submit="Add person"
+        >
+            <div className="grid gap-4 sm:grid-cols-2">
+                <TextField
+                    label="Full name"
+                    value={data.name}
+                    onChange={set('name')}
+                    error={errors.name}
+                    required
+                />
+                <TextField
+                    label="Employee ID"
+                    value={data.employee_id}
+                    onChange={set('employee_id')}
+                    error={errors.employee_id}
+                />
+                <TextField
+                    label="Phone"
+                    value={data.phone}
+                    onChange={set('phone')}
+                    error={errors.phone}
+                />
+                <SelectField
+                    label="Department"
+                    value={data.department_id}
+                    onChange={set('department_id')}
+                    options={departments.map((d) => ({
+                        value: d.id,
+                        label: d.name,
+                    }))}
+                    empty={mustChoose ? undefined : 'No department'}
+                    error={errors.department_id}
+                />
+                <SelectField
+                    label="Job position"
+                    value={data.position_id}
+                    onChange={set('position_id')}
+                    options={positions.map((x) => ({
+                        value: x.id,
+                        label: x.name,
+                    }))}
+                    empty={
+                        positions.length
+                            ? 'No position'
+                            : 'No positions in the workspace yet'
+                    }
+                    error={errors.position_id}
+                />
+            </div>
+        </FormCard>
     );
 }

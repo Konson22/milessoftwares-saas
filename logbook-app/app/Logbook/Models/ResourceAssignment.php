@@ -2,6 +2,7 @@
 
 namespace App\Logbook\Models;
 
+use App\Logbook\Departments;
 use App\Logbook\Models\Concerns\TenantModel;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -15,7 +16,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $id
  * @property string $organization_id
  * @property string $log_resource_id
- * @property string $user_id
+ * @property string|null $user_id the person signing in; null for a custodian without an account
+ * @property string $role custodian (accountable, one at a time) or operator (may use it)
+ * @property string|null $person_id a custodian without a login (ADR-0034)
+ * @property string|null $department_id a custodian department (Central's)
+ * @property string|null $location_id a custodian location
+ * @property string|null $condition the asset's condition when handed over
  * @property CarbonImmutable $starts_on
  * @property CarbonImmutable|null $ends_on inclusive; null: open
  * @property string|null $note
@@ -25,7 +31,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property-read LogResource $resource
- * @property-read User $user
+ * @property-read User|null $user
+ * @property-read Person|null $person
+ * @property-read Location|null $location
  * @property-read User $creator
  */
 class ResourceAssignment extends Model
@@ -61,6 +69,29 @@ class ResourceAssignment extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** @return BelongsTo<Person, $this> */
+    public function person(): BelongsTo
+    {
+        return $this->belongsTo(Person::class);
+    }
+
+    /** @return BelongsTo<Location, $this> */
+    public function location(): BelongsTo
+    {
+        return $this->belongsTo(Location::class);
+    }
+
+    /** Who or what holds it: a person's name, a department, a location. */
+    public function holder(): string
+    {
+        return match (true) {
+            $this->user_id !== null => $this->user->name ?? 'A former member',
+            $this->person_id !== null => $this->person->name ?? 'A removed person',
+            $this->department_id !== null => Departments::names()[$this->department_id] ?? 'A removed department',
+            default => $this->location?->path() ?? 'A removed location',
+        };
     }
 
     /** @return BelongsTo<User, $this> */

@@ -67,6 +67,8 @@ type Props = {
         createdAt: string;
         creator: string;
         departmentId: string | null;
+        categoryId: string | null;
+        category: string | null;
         department: string | null;
     };
     sheets: Sheet[];
@@ -84,6 +86,7 @@ type Props = {
     canManage: boolean;
     departments: DepartmentOption[];
     canFileUnderWorkspace: boolean;
+    categories: { value: string; label: string }[];
     hasEntries: boolean;
     stats: {
         awaiting: number;
@@ -122,6 +125,7 @@ export default function LogbookShow({
     canManage,
     departments,
     canFileUnderWorkspace,
+    categories,
     stats,
 }: Props) {
     const [editing, setEditing] = useState(false);
@@ -185,6 +189,9 @@ export default function LogbookShow({
                             <Status value={logbook.status} />
                             <Chip icon={Building2}>
                                 {logbook.department ?? 'Whole workspace'}
+                                {logbook.category
+                                    ? ` · ${logbook.category}`
+                                    : ''}
                             </Chip>
                             {logbook.restricted && (
                                 <Chip icon={Lock}>Members only</Chip>
@@ -296,6 +303,7 @@ export default function LogbookShow({
                                 initial={logbook}
                                 departments={departments}
                                 canFileUnderWorkspace={canFileUnderWorkspace}
+                                categories={categories}
                                 url={update(logbook.id).url}
                                 method="put"
                                 submitLabel="Save"

@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import { Drawer, type DrawerContentComponentProps } from 'expo-router/drawer';
 import { useEffect } from 'react';
 import { BackHandler, Pressable, ScrollView, Text, View } from 'react-native';
@@ -10,6 +11,7 @@ import { BRAND } from '@/lib/brand';
 import { colors, tiles, type TileColor } from '@/lib/theme';
 import { buckets } from '@/logbook/sync';
 import { useAuth } from '@/store/auth';
+import { useField } from '@/store/field';
 import { useLogbook } from '@/store/logbook';
 import { useWork } from '@/store/work';
 
@@ -55,7 +57,8 @@ function DrawerBack({ navigation, state }: DrawerContentComponentProps) {
   return null;
 }
 
-type MenuRow = { route: string; title: string; icon: IconName; color: TileColor; count?: number; hidden?: boolean; tab?: string };
+/** stack: a screen outside the drawer (assets, scan, rentals), pushed on top of it. */
+type MenuRow = { route: string; title: string; icon: IconName; color: TileColor; count?: number; hidden?: boolean; tab?: string; stack?: '/assets' | '/scan' | '/rentals' | '/bookings' };
 
 function DrawerMenu(props: DrawerContentComponentProps) {
   const me = useAuth((s) => s.me);
@@ -66,6 +69,9 @@ function DrawerMenu(props: DrawerContentComponentProps) {
   const unread = useWork((s) => s.unread);
   const toReview = useWork((s) => s.toReview);
   const tasks = useWork((s) => s.tasks);
+  const fieldRefused = useField((s) => s.actions.filter((a) => a.refused !== null).length);
+  // Things waiting on me: a release to confirm, or an asset overdue with me.
+  const bookingCount = useField((s) => (s.bookings?.checkouts ?? []).filter((c) => c.can.confirm || (c.mine && c.overdue)).length);
   const insets = useSafeAreaInsets();
   const b = buckets(items);
   const waiting = b.waiting.length + actions.filter((a) => a.refused === null).length;
@@ -83,6 +89,15 @@ function DrawerMenu(props: DrawerContentComponentProps) {
       ],
     },
     {
+      title: 'Assets',
+      rows: [
+        { route: 'assets', stack: '/assets', title: 'My assets', icon: 'cube', color: 'blue', count: fieldRefused },
+        { route: 'scan', stack: '/scan', title: 'Scan a label', icon: 'qr-code', color: 'slate' },
+        { route: 'bookings', stack: '/bookings', title: 'Bookings', icon: 'calendar', color: 'violet', count: bookingCount, hidden: !me?.can.bookings },
+        { route: 'rentals', stack: '/rentals', title: 'Rentals today', icon: 'swap-horizontal', color: 'teal', hidden: !me?.can.rentals },
+      ],
+    },
+    {
       title: 'Records',
       rows: [
         { route: 'reviews', title: 'Reviews', icon: 'checkmark-done', color: 'violet', count: toReview ?? 0, hidden: !me?.can.review },
@@ -94,6 +109,11 @@ function DrawerMenu(props: DrawerContentComponentProps) {
   ];
 
   const go = (row: MenuRow) => {
+    if (row.stack) {
+      props.navigation.closeDrawer();
+      router.push(row.stack);
+      return;
+    }
     if (row.tab) props.navigation.navigate('(tabs)', { screen: row.tab });
     else props.navigation.navigate(row.route);
     props.navigation.closeDrawer();

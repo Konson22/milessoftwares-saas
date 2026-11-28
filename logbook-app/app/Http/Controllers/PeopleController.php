@@ -9,6 +9,8 @@ use App\Logbook\Member;
 use App\Logbook\Models\AccessGrant;
 use App\Logbook\Models\Logbook;
 use App\Logbook\Models\PendingMember;
+use App\Logbook\Models\Person;
+use App\Logbook\Personnel;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -66,6 +68,7 @@ class PeopleController extends Controller
         $names = array_column($roles, 'name', 'key');
         $listed = array_column($withRoles, 'membership_id');
         $departments = Departments::names();
+        $positions = Personnel::positionNames();
 
         // A people manager for some departments sees the people working in them.
         $reach = Member::current()->reach(self::PERMISSION);
@@ -128,6 +131,16 @@ class PeopleController extends Controller
             'roleNames' => $names,
             'departments' => Departments::options(self::PERMISSION),
             'mustChooseDepartment' => ! Member::current()->everywhere(self::PERMISSION),
+            // ADR-0033: personnel profiles. Members' profiles by account; people without a login listed apart.
+            'profiles' => Person::query()->whereNotNull('user_id')->pluck('id', 'user_id'),
+            'staff' => Personnel::visible()->whereNull('user_id')->orderBy('name')->get()
+                ->map(fn (Person $p) => [
+                    'id' => $p->id, 'name' => $p->name, 'employeeId' => $p->employee_id,
+                    'position' => $positions[$p->position_id ?? ''] ?? null,
+                    'department' => $departments[$p->department_id ?? ''] ?? null,
+                    'status' => $p->employment_status,
+                ])->values(),
+            'positions' => collect($positions)->map(fn (string $title, string $id) => ['id' => $id, 'name' => $title])->values(),
         ]);
     }
 

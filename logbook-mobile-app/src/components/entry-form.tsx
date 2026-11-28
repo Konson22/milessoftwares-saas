@@ -1,12 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
+import * as Location from 'expo-location';
 import { useState } from 'react';
 import { Image, Pressable, Text, TextInput, View } from 'react-native';
 
 import { Button } from '@/components/ui/button';
+import { DateTimeField } from '@/components/ui/date-time';
 import { Sheet } from '@/components/ui/sheet';
 import { matchesType } from '@/logbook/assets';
 import { chooseDocument, choosePhoto, takePhoto } from '@/logbook/capture';
-import { nowFor, visible } from '@/logbook/fields';
+import { rowId } from '@/logbook/fields';
+import { calculate, evaluate, type LogicField } from '@/logbook/form-logic';
 import type { FieldDef, KitResource, LocalFile, ServerFile, Values } from '@/logbook/types';
 import { colors, webNoOutline } from '@/lib/theme';
 
@@ -34,27 +37,173 @@ type Props = {
   onAddFile: (file: LocalFile) => void;
   onRemoveFile: (file: { uri: string } | { id: string }) => void;
   onError: (message: string) => void;
+  /** Where this form's errors are keyed: "" for the entry, "table.2." for a row. */
+  prefix?: string;
 };
 
 export function EntryForm(props: Props) {
-  const { fields, values, errors } = props;
+  const { fields, values, errors, prefix = '' } = props;
+  // ADR-0037: the server's rules, sections and calculations, as the form is filled.
+  const logic = evaluate(fields as LogicField[], values);
   return (
     <View className="gap-5">
-      {fields.filter((field) => visible(field, values, fields)).map((field) => (
-        <View key={field.name} className="gap-1.5">
-          <Text className="text-base font-medium text-slate-800">
-            {field.label}
-            {field.required ? <Text className="text-red-600"> *</Text> : null}
-          </Text>
-          {field.help ? <Text className="text-sm text-slate-500">{field.help}</Text> : null}
-          <Answer field={field} value={values[field.name]} {...props} />
-          {errors[field.name] ? (
-            <Text accessibilityRole="alert" className="text-sm text-red-700">
-              {errors[field.name]}
-            </Text>
-          ) : null}
+      {fields
+        .filter((field) => logic.visible[field.name] !== false)
+        .map((field) =>
+          field.type === 'section' ? (
+            <View key={field.name} className="gap-0.5 border-b border-slate-200 pb-1 pt-2">
+              <Text className="text-lg font-semibold text-slate-900">{field.label}</Text>
+              {field.help ? <Text className="text-sm text-slate-500">{field.help}</Text> : null}
+            </View>
+          ) : (
+            <View key={field.name} className="gap-1.5">
+              <Text className="text-base font-medium text-slate-800">
+                {field.label}
+                {logic.required[field.name] ? <Text className="text-red-600"> *</Text> : null}
+              </Text>
+              {field.help ? <Text className="text-sm text-slate-500">{field.help}</Text> : null}
+              {field.type === 'calculated' ? (
+                <View className="min-h-12 flex-row items-center gap-2 rounded-md border border-slate-200 bg-slate-100 px-3">
+                  <Text className="text-base font-medium text-slate-900">
+                    {logic.values[field.name] !== undefined && logic.values[field.name] !== null
+                      ? `${String(logic.values[field.name] as string)}${field.unit ? ` ${field.unit}` : ''}`
+                      : (logic.errors[field.name] ?? 'Fill in the fields it uses')}
+                  </Text>
+                </View>
+              ) : field.type === 'table' ? (
+                <TableAnswer field={field} {...props} prefix={`${prefix}${field.name}.`} />
+              ) : (
+                <Answer field={field} value={values[field.name]} {...props} />
+              )}
+              {(logic.warnings[field.name] ?? []).map((w) => (
+                <Text key={w} className="text-sm font-medium text-amber-800">
+                  {w}
+                </Text>
+              ))}
+              {errors[`${prefix}${field.name}`] ? (
+                <Text accessibilityRole="alert" className="text-sm text-red-700">
+                  {errors[`${prefix}${field.name}`]}
+                </Text>
+              ) : null}
+            </View>
+          ),
+        )}
+    </View>
+  );
+}
+
+type Row = Values & { id: string };
+
+/** Repeating rows (ADR-0037 A6): each keeps its id; number columns are totalled. */
+function TableAnswer(props: Props & { field: FieldDef; prefix: string }) {
+  const { field, values, onChange, errors, prefix } = props;
+  const rows: Row[] = Array.isArray(values[field.name]) ? (values[field.name] as Row[]) : [];
+  const columns = field.columns ?? [];
+  const max = field.max_rows ?? 50;
+  const put = (next: Row[]) => onChange(field.name, next.length > 0 ? next : undefined);
+  const computed = (evaluate([field as LogicField], { [field.name]: rows }).values[field.name] as Row[] | undefined) ?? [];
+  const totals = columns
+    .filter((c) => ['integer', 'decimal', 'rating', 'calculated'].includes(c.type))
+    .map((c) => {
+      const at = (op: string) => calculate({ op, column: { table: 't', column: c.name }, decimals: 2 }, { t: computed })[0];
+      return { c, total: c.summable === false ? null : at('sum'), average: at('average') };
+    })
+    .filter((t) => t.total !== null || t.average !== null);
+
+  return (
+    <View className="gap-3">
+      {rows.length === 0 ? <Text className="text-sm text-slate-500">No rows yet.</Text> : null}
+      {rows.map((row, i) => (
+        <View key={row.id} className="gap-3 rounded-md border border-slate-300 bg-white p-3">
+          <View className="flex-row items-center justify-between">
+            <Text className="text-base font-semibold text-slate-800">Row {i + 1}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Remove row ${i + 1}`} onPress={() => put(rows.filter((_, k) => k !== i))} className="min-h-10 justify-center px-2">
+              <Ionicons name="trash-outline" size={20} color={colors.faint} />
+            </Pressable>
+          </View>
+          <EntryForm
+            {...props}
+            fields={columns}
+            values={row}
+            errors={errors}
+            prefix={`${prefix}${i}.`}
+            onChange={(name, v) =>
+              put(
+                rows.map((r, k) => {
+                  if (k !== i) return r;
+                  const next = { ...r };
+                  if (v === undefined) delete next[name];
+                  else next[name] = v;
+                  return next;
+                }),
+              )
+            }
+          />
         </View>
       ))}
+      <Button title="Add a row" icon="add" variant="secondary" disabled={rows.length >= max} onPress={() => put([...rows, { id: rowId() }])} />
+      <Text className="text-sm text-slate-500">
+        {rows.length} of at most {max}
+        {(field.min_rows ?? 0) > 0 ? `, at least ${field.min_rows}` : ''}
+      </Text>
+      {rows.length > 0 &&
+        totals.map((t) => (
+          <Text key={t.c.name} className="text-sm text-slate-700">
+            {t.c.label}: {[t.total !== null ? `total ${t.total}` : null, t.average !== null ? `average ${t.average}` : null].filter(Boolean).join(' · ')}
+            {t.c.unit ? ` ${t.c.unit}` : ''}
+          </Text>
+        ))}
+    </View>
+  );
+}
+
+/** A GPS point from the phone, with its accuracy; asked only when pressed. */
+function LocationAnswer({ value, onChange, onError }: { value: unknown; onChange: (v: unknown) => void; onError: (m: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const point = value && typeof value === 'object' ? (value as { lat: number; lng: number; accuracy?: number }) : null;
+  const record = async () => {
+    setBusy(true);
+    try {
+      const asked = await Location.requestForegroundPermissionsAsync();
+      if (!asked.granted) {
+        onError('Allow location access to record where this was done.');
+        return;
+      }
+      const l = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+      onChange({
+        lat: Math.round(l.coords.latitude * 1e6) / 1e6,
+        lng: Math.round(l.coords.longitude * 1e6) / 1e6,
+        ...(l.coords.accuracy !== null ? { accuracy: Math.round(l.coords.accuracy) } : {}),
+      });
+    } catch {
+      onError('The location could not be found. Try again in the open.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View className="gap-2">
+      {point ? (
+        <Text className="text-base text-slate-800">
+          {point.lat}, {point.lng}
+          {point.accuracy !== undefined ? ` (±${point.accuracy} m)` : ''}
+        </Text>
+      ) : null}
+      <View className="flex-row gap-2">
+        <View className="flex-1">
+          <Button
+            title={busy ? 'Finding your location…' : point ? 'Record again' : 'Record location'}
+            icon="location-outline"
+            variant="secondary"
+            loading={busy}
+            disabled={busy}
+            onPress={() => void record()}
+          />
+        </View>
+        {point ? (
+          <Button title="Clear" variant="ghost" onPress={() => onChange(undefined)} />
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -98,14 +247,13 @@ function Answer({ field, value, members, resources = [], offeredFor, files, serv
     case 'time':
     case 'datetime': {
       const kind = field.type;
-      const placeholder = { date: 'YYYY-MM-DD', time: 'HH:MM', datetime: 'YYYY-MM-DD HH:MM' }[kind];
       return (
-        <View className="flex-row gap-2">
-          <View className="flex-1">
-            <Input value={typeof value === 'string' ? value.replace('T', ' ') : ''} placeholder={placeholder} keyboard="numbers-and-punctuation" onChange={(t) => set(kind === 'datetime' ? t.replace(' ', 'T') : t)} />
-          </View>
-          <Button title={kind === 'date' ? 'Today' : 'Now'} variant="outline" size="lg" onPress={() => set(nowFor(kind))} />
-        </View>
+        <DateTimeField
+          mode={kind}
+          value={typeof value === 'string' ? value.replace('T', ' ') : ''}
+          placeholder={field.placeholder}
+          onChange={(t) => set(kind === 'datetime' ? t.replace(' ', 'T') : t)}
+        />
       );
     }
 
@@ -150,6 +298,78 @@ function Answer({ field, value, members, resources = [], offeredFor, files, serv
         </View>
       );
     }
+
+    case 'checklist': {
+      const marks = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, string>) : {};
+      return (
+        <View className="gap-2">
+          {(field.items ?? []).map((item) => (
+            <View key={item.value} className="gap-1.5 rounded-md border border-slate-300 bg-white p-3">
+              <Text className="text-base text-slate-800">{item.label}</Text>
+              <View className="flex-row gap-2">
+                {(
+                  [
+                    ['pass', 'Pass'],
+                    ['fail', 'Fail'],
+                    ['na', 'N/A'],
+                  ] as const
+                ).map(([state, label]) => (
+                  <View key={state} className="flex-1">
+                    <Choice
+                      label={label}
+                      selected={marks[item.value] === state}
+                      round
+                      onPress={() => {
+                        const next = { ...marks };
+                        if (next[item.value] === state) delete next[item.value];
+                        else next[item.value] = state;
+                        set(Object.keys(next).length ? next : undefined);
+                      }}
+                    />
+                  </View>
+                ))}
+              </View>
+            </View>
+          ))}
+        </View>
+      );
+    }
+
+    case 'rating': {
+      const scale = field.scale ?? 5;
+      return (
+        <View className="gap-1">
+          <View className="flex-row flex-wrap gap-2">
+            {Array.from({ length: scale }, (_, k) => k + 1).map((n) => (
+              <Pressable
+                key={n}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: Number(value) === n }}
+                onPress={() => set(Number(value) === n ? undefined : n)}
+                className={`min-h-12 min-w-12 items-center justify-center rounded-md border ${Number(value) === n ? 'border-brand-600 bg-brand-600' : 'border-slate-300 bg-white'}`}>
+                <Text className={`text-base font-semibold ${Number(value) === n ? 'text-white' : 'text-slate-800'}`}>{n}</Text>
+              </Pressable>
+            ))}
+          </View>
+          {field.low_label || field.high_label ? (
+            <Text className="text-sm text-slate-500">
+              1 = {field.low_label ?? 'lowest'} · {scale} = {field.high_label ?? 'highest'}
+            </Text>
+          ) : null}
+        </View>
+      );
+    }
+
+    case 'signature':
+      return (
+        <View className="gap-1">
+          <Input value={typeof value === 'string' ? value : ''} placeholder="Type your full name to sign" onChange={set} />
+          <Text className="text-sm text-slate-500">Your typed name is your signature on this entry.</Text>
+        </View>
+      );
+
+    case 'location':
+      return <LocationAnswer value={value} onChange={set} onError={onError} />;
 
     case 'user':
       return <PersonPicker value={typeof value === 'string' ? value : null} members={members} label={field.label} onChange={set} />;

@@ -2,8 +2,13 @@
 
 namespace App\Console\Commands;
 
+use App\Logbook\AssetAvailability;
+use App\Logbook\AssetCheckouts;
+use App\Logbook\AssetRequests;
 use App\Logbook\Deliveries;
+use App\Logbook\MaintenancePlans;
 use App\Logbook\Reminders;
+use App\Logbook\RentalReminders;
 use App\Logbook\Schedules;
 use App\Logbook\Tasks;
 use App\Logbook\Tracks;
@@ -61,7 +66,19 @@ class RunOperations extends Command
                     'tasks' => Tasks::generate($now),
                     'occurrences' => Schedules::generate($now),
                     'missed' => Schedules::settle($now),
+                    // Preventive maintenance that came due (ADR-0034 phase 2).
+                    'maintenance_due' => MaintenancePlans::generate($now),
                     'reminders' => Reminders::sendDue($now),
+                    // Upcoming, due and overdue returns; hires starting today (ADR-0035 R3).
+                    'rental_notices' => RentalReminders::send($now),
+                    // Tentative holds past their hold time stop counting (ADR-0036).
+                    'holds_expired' => AssetAvailability::expireHolds(),
+                    // Bookings past their end complete or expire; finished requests close (ADR-0036 phase 2).
+                    'bookings_settled' => AssetRequests::sweep($now),
+                    // Overdue check-outs: notices and escalation, never cancellation (ADR-0036 A8).
+                    'checkouts_overdue' => AssetCheckouts::overdue($now),
+                    // Flags on bookings clear once the restriction or maintenance is gone (phase 4).
+                    'bookings_rechecked' => AssetAvailability::recheckFlagged(),
                     // Email and push the queue has not sent yet, and those due a retry.
                     'deliveries' => Deliveries::sweep($now),
                     'receipts' => Deliveries::checkReceipts($now),

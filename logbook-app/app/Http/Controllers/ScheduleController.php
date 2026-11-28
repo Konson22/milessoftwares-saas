@@ -13,6 +13,7 @@ use App\Logbook\Reminders;
 use App\Logbook\ResourceCategories;
 use App\Logbook\Schedules;
 use App\Logbook\SheetAssets;
+use App\Logbook\SheetAssignments;
 use App\Models\Workspace;
 use App\Models\WorkspaceMember;
 use Carbon\CarbonImmutable;
@@ -191,6 +192,7 @@ class ScheduleController extends Controller
             'endsOn' => $schedule->ends_on?->toDateString(),
             'responsible' => $schedule->responsible !== null ? ['id' => $schedule->responsible->id, 'name' => $schedule->responsible->name] : null,
             'completion' => $schedule->completion,
+            'responsibility' => $schedule->responsibility,
             'reminders' => $schedule->reminders ?? [],
             'reminderChannels' => $schedule->reminder_channels,
             'active' => $schedule->active,
@@ -232,6 +234,8 @@ class ScheduleController extends Controller
             'ends_on' => ['nullable', 'date'],
             'responsible_id' => ['nullable', 'uuid'],
             'resource_id' => ['nullable', 'uuid'],
+            // ADR-0037 A9.
+            'responsibility' => ['nullable', Rule::in(array_keys(SheetAssignments::RESPONSIBILITIES))],
             'completion' => ['required', Rule::in(['submitted', 'reviewed'])],
             'reminders' => ['nullable', 'array', 'max:6'],
             'reminders.*' => ['string', 'max:40'],

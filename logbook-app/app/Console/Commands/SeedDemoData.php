@@ -2,10 +2,16 @@
 
 namespace App\Console\Commands;
 
+use App\Logbook\AssetCheckouts;
+use App\Logbook\AssetRequests;
 use App\Logbook\Assignments;
 use App\Logbook\AuditTrail;
+use App\Logbook\BookingPolicies;
 use App\Logbook\Dispatches;
 use App\Logbook\Entries;
+use App\Logbook\MaintenanceWork;
+use App\Logbook\Models\AssetAllocation;
+use App\Logbook\Models\AssetRequest;
 use App\Logbook\Models\Entry;
 use App\Logbook\Models\Location;
 use App\Logbook\Models\Logbook;
@@ -13,13 +19,20 @@ use App\Logbook\Models\LogException;
 use App\Logbook\Models\LogResource;
 use App\Logbook\Models\LogSheet;
 use App\Logbook\Models\Notification;
+use App\Logbook\Models\Person;
+use App\Logbook\Models\RentalItem;
+use App\Logbook\Models\ResourceCategory;
 use App\Logbook\Models\Task;
 use App\Logbook\Models\TaskSeries;
 use App\Logbook\References;
+use App\Logbook\RentalHandovers;
+use App\Logbook\Rentals;
+use App\Logbook\ResourceCategories;
 use App\Logbook\Schedules;
 use App\Logbook\Sheets;
 use App\Logbook\Stops;
 use App\Logbook\Tracks;
+use App\Logbook\Transfers;
 use App\Models\User;
 use App\Models\WorkspaceMember;
 use Carbon\CarbonImmutable;
@@ -195,6 +208,9 @@ class SeedDemoData extends Command
         $this->reviews($today);
         $this->tasks($today);
         $this->exceptions($today);
+
+        $this->line('Assets: people, custody, bookings, check-outs, maintenance, hires…');
+        $this->assets($today);
         $this->at($this->realNow->subMinutes(5));
         Schedules::generate(CarbonImmutable::now());
         $this->notifications();
@@ -212,6 +228,9 @@ class SeedDemoData extends Command
             ['Tasks', $count('log_tasks', 'status')],
             ['Exceptions', $count('log_exceptions', 'status')],
             ['Routes', DB::table('log_tracks')->count().' · '.round(DB::table('log_tracks')->sum('distance_m') / 1000).' km · '.DB::table('log_track_points')->count().' points'],
+            ['Asset requests', $count('log_asset_requests', 'status')],
+            ['Check-outs', $count('log_asset_checkouts', 'status')],
+            ['Rentals', $count('log_rental_agreements', 'status')],
             ['Audit events', (string) DB::table('log_audit_events')->count()],
         ]);
     }
@@ -893,6 +912,159 @@ class SeedDemoData extends Command
     private static function choices(array $labels): array
     {
         return array_map(fn ($value, $label) => ['value' => $value, 'label' => $label], array_keys($labels), $labels);
+    }
+
+    // ---- Assets (ADR-0034 to ADR-0036) --------------------------------
+
+    /**
+     * The asset side, through the real services at the right moments:
+     * people records with driving licences, custodians, a transfer waiting
+     * for its receiver, booking rules, requests in every state (returned
+     * late, out now, overdue, booked ahead, waiting for a decision),
+     * planned blocking maintenance, and hires (one out now, one reserved).
+     * Bookings and hires use pool assets of their own: the trip vehicles
+     * are held by their trips, as they would be.
+     */
+    private function assets(CarbonImmutable $today): void
+    {
+        $owner = $this->owner;
+        $local = fn (CarbonImmutable $at) => $at->setTimezone($this->tz)->format('Y-m-d H:i');
+        $now = $this->realNow;
+
+        $this->at($today->subDays(6)->setTime(8, 0));
+        Auth::setUser($owner);
+        ResourceCategories::ensure();
+        foreach ([
+            ['SSD-415D', 'Pool Car (Toyota Corolla)', 'Car', 'compound'],
+            ['PRJ-01', 'Meeting Projector', 'Projector', 'hall'],
+            ['LAP-01', 'Field Laptop 1', 'Laptop', 'field'],
+            ['LAP-02', 'Field Laptop 2', 'Laptop', 'field'],
+            ['GEN-03', 'Portable Generator (5 kVA)', 'Diesel generator', 'compound'],
+        ] as [$code, $name, $type, $place]) {
+            $resource = LogResource::query()->create(['code' => $code, 'name' => $name, 'type' => $type, 'location_id' => $this->places[$place]->id, 'active' => true]);
+            AuditTrail::record('resource.created', $resource, $owner);
+            $this->resources[$code] = $resource->fresh() ?? $resource;
+        }
+
+        // People records: the drivers' licences are checked when trips and bookings use them.
+        foreach (['peter' => ['B', 'C'], 'samuel' => ['B'], 'grace' => [], 'mary' => ['B'], 'rebecca' => [], 'joseph' => []] as $who => $classes) {
+            Person::query()->create([
+                'name' => $this->people[$who]->name, 'user_id' => $this->people[$who]->id, 'email' => $this->people[$who]->email, 'employment_status' => 'active',
+                'licence_classes' => $classes === [] ? null : $classes, 'licence_expires_on' => $classes === [] ? null : $today->addYears(2)->toDateString(),
+            ]);
+        }
+
+        // Custodians, and a transfer waiting for its receiver.
+        foreach (['GEN-01' => 'james', 'GEN-02' => 'grace', 'FRG-01' => 'grace', 'SSD-415D' => 'joseph', 'PRJ-01' => 'rebecca', 'LAP-01' => 'joseph', 'LAP-02' => 'joseph', 'GEN-03' => 'james'] as $code => $who) {
+            Assignments::makeCustodian($this->resources[$code], ['target_type' => 'user', 'target_id' => $this->people[$who]->id, 'condition' => 'good'], $owner);
+        }
+        Auth::setUser($this->people['grace']);
+        $transfer = Transfers::request($this->resources['UPS-01'], [
+            'to_type' => 'user', 'to_id' => $this->people['james']->id, 'reason' => 'James looks after the server room now.',
+        ], $this->people['grace']);
+        Auth::setUser($owner);
+        Transfers::approve($transfer, $owner, 'Agreed with the ICT lead.');
+
+        // Booking rules: the pool car needs approval and its kit checked; laptops and the projector do not.
+        $accessories = ['Spare tyre', 'Jack', 'First aid kit'];
+        BookingPolicies::save($this->resources['SSD-415D'], [
+            'usage' => 'temporary', 'approval_required' => true, 'temporary_custody' => true, 'accessories' => $accessories,
+            'extensions_allowed' => true, 'max_minutes' => 3 * 24 * 60,
+        ], $owner);
+        foreach (['LAP-01', 'PRJ-01'] as $code) {
+            $category = ResourceCategory::query()->findOrFail($this->resources[$code]->category_id);
+            BookingPolicies::save($category, ['usage' => 'shared', 'approval_required' => false, 'extensions_allowed' => true], $owner);
+        }
+        BookingPolicies::save($this->resources['GEN-03'], ['usage' => 'external', 'approval_required' => false], $owner);
+
+        $book = function (string $who, array $lines, CarbonImmutable $from, CarbonImmutable $to, string $purpose, ?string $project = null) use ($local): AssetRequest {
+            Auth::setUser($this->people[$who]);
+            $request = AssetRequests::save(null, [
+                'purpose' => $purpose, 'project' => $project, 'starts_at' => $local($from), 'ends_at' => $local($to), 'lines' => $lines,
+            ], $this->people[$who]);
+
+            return AssetRequests::submit($request, $this->people[$who]);
+        };
+        $give = function (AssetRequest $request, string $code) use ($owner): AssetAllocation {
+            Auth::setUser($owner);
+            $request = $request->fresh() ?? $request;
+            if (in_array($request->status, AssetRequest::PENDING, true)) {
+                $request = AssetRequests::approve($request, $owner, 'Approved.');
+            }
+            $line = $request->lines()->firstOrFail();
+            AssetRequests::allocate($request, $line, [$this->resources[$code]->id], null, $owner);
+
+            return AssetAllocation::query()->where('request_id', $request->id)->where('status', 'active')->firstOrFail();
+        };
+        $kit = fn () => array_map(fn (string $n) => ['name' => $n, 'present' => true], $accessories);
+        $release = function (AssetAllocation $allocation, string $who) use ($owner, $kit) {
+            Auth::setUser($owner);
+            $isCar = $allocation->log_resource_id === $this->resources['SSD-415D']->id;
+            $checkout = AssetCheckouts::release($allocation, ['condition' => 'good', 'accessories' => $isCar ? $kit() : null], $owner);
+            Auth::setUser($this->people[$who]);
+
+            return AssetCheckouts::confirm($checkout->fresh() ?? $checkout, $this->people[$who]);
+        };
+
+        // Returned late: the pool car, three days ago, back two hours after the booking ended.
+        $day = $today->subDays(3);
+        $this->at($day->subDay()->setTime(10, 0));
+        $request = $book('mary', [['resource_id' => $this->resources['SSD-415D']->id]], $day->setTime(9, 0), $day->setTime(17, 0), 'Home visits in Rejaf', 'Community health outreach');
+        $allocation = $give($request, 'SSD-415D');
+        $this->at($day->setTime(8, 45));
+        $checkout = $release($allocation, 'mary');
+        $this->at($day->setTime(19, 5));
+        Auth::setUser($owner);
+        AssetCheckouts::receive($checkout, ['outcome' => 'good', 'condition' => 'good', 'accessories' => $kit(),
+            'note' => 'Back after dark: the road at Rejaf bridge was closed.'], $owner);
+
+        // Overdue: a laptop booked yesterday, due back two hours ago, still out.
+        $this->at($now->subDay()->subHours(2));
+        $request = $book('joseph', [['resource_id' => $this->resources['LAP-02']->id]], $now->subDay(), $now->subHours(2), 'Data entry at the field office');
+        $this->at($now->subDay()->addMinutes(10));
+        $release($give($request, 'LAP-02'), 'joseph');
+
+        // Out now: the projector for today's training.
+        $this->at($now->subHours(3));
+        $request = $book('rebecca', [['resource_id' => $this->resources['PRJ-01']->id]], $now->subHours(2), $now->addHours(4), 'Volunteer training in the church hall', 'Volunteer programme');
+        $this->at($now->subHours(2));
+        $release($give($request, 'PRJ-01'), 'rebecca');
+
+        // Booked ahead: the pool car, the day after tomorrow, approved and given.
+        $this->at($now->subHour());
+        $ahead = $today->addDays(2);
+        $request = $book('grace', [['resource_id' => $this->resources['SSD-415D']->id]], $ahead->setTime(8, 0), $ahead->setTime(16, 0), 'Vaccine collection from the state store', 'Immunisation');
+        $give($request, 'SSD-415D');
+
+        // Waiting for a decision: the pool car, and two laptops of any make.
+        $this->at($now->subMinutes(40));
+        $book('samuel', [['resource_id' => $this->resources['SSD-415D']->id]], $today->addDays(5)->setTime(7, 0), $today->addDays(5)->setTime(18, 0), 'Supervision visit to Lainya', 'Community health outreach');
+        $book('james', [['category_id' => $this->resources['LAP-01']->category_id, 'quantity' => 2]], $today->addDays(3)->setTime(8, 0), $today->addDays(6)->setTime(17, 0), 'Survey week in Gudele');
+
+        // Maintenance: the clinic generator's service, planned in four days and blocking its use.
+        $this->at($now->subHours(5));
+        Auth::setUser($this->people['grace']);
+        $service = MaintenanceWork::request(['resource_id' => $this->resources['GEN-02']->id, 'title' => '250-hour service', 'priority' => 'normal',
+            'description' => 'Oil, oil filter and fuel filter.'], $this->people['grace']);
+        Auth::setUser($owner);
+        $service = MaintenanceWork::approve($service, $owner, 'Book it with the usual mechanic.');
+        $start = $today->addDays(4)->setTime(9, 0);
+        MaintenanceWork::schedule($service, $owner, $local($start), $local($start->addHours(4)), true);
+
+        // Hires: the portable generator out now with a customer, and reserved again next week.
+        $this->at($today->subDays(2)->setTime(9, 0));
+        $party = Rentals::saveParty(null, ['name' => 'Juba Events Ltd', 'kind' => 'customer', 'phone' => '+211 920 000 111'], $owner);
+        $parish = Rentals::saveParty(null, ['name' => 'Rejaf Parish', 'kind' => 'customer'], $owner);
+        $out = Rentals::create(['direction' => 'outbound', 'party_id' => $party->id, 'starts_at' => $local($today->subDay()->setTime(8, 0)),
+            'ends_at' => $local($today->addDays(2)->setTime(18, 0)), 'resource_ids' => [$this->resources['GEN-03']->id], 'terms' => 'The customer supplies the fuel.'], $owner);
+        $out = Rentals::reserve($out, $owner);
+        $this->at($today->subDay()->setTime(8, 20));
+        $item = RentalItem::query()->where('agreement_id', $out->id)->firstOrFail();
+        RentalHandovers::handover($out->fresh() ?? $out, $item, ['condition' => 'good', 'note' => 'Handed to the event manager.'], $owner);
+        $this->at($now->subHours(4));
+        $next = Rentals::create(['direction' => 'outbound', 'party_id' => $parish->id, 'starts_at' => $local($today->addDays(6)->setTime(7, 0)),
+            'ends_at' => $local($today->addDays(7)->setTime(20, 0)), 'resource_ids' => [$this->resources['GEN-03']->id]], $owner);
+        Rentals::reserve($next, $owner);
     }
 
     /** Sets the clock (both Carbon flavours) to a moment. */

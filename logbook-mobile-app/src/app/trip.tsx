@@ -8,14 +8,17 @@ import { ScreenHeader } from '@/components/screen-header';
 import { distance, duration, syncLabel } from '@/components/trip-format';
 import { Button } from '@/components/ui/button';
 import { Badge, Banner, Card, Row, SectionTitle } from '@/components/ui/misc';
+import { routeCars } from '@/logbook/assets';
 import { STORAGE_WARNING, type LocalTrack } from '@/logbook/tracks';
-import type { KitSheet } from '@/logbook/types';
-import { useLogbook } from '@/store/logbook';
+import type { FieldDef, KitSheet } from '@/logbook/types';
+import { localDay, tripsToDo } from '@/logbook/vehicle-trips';
+import { store, useLogbook } from '@/store/logbook';
 import { toast } from '@/store/toast';
 import { useTrips } from '@/store/trips';
 
 /*
- * A trip (ADR-0028): choose the log sheet and the vehicle, read what is
+ * A trip (ADR-0028): choose the log sheet and the vehicle, or no vehicle
+ * (the route then belongs to the logbook only), read what is
  * recorded, then start. While it records, the phone shows the notification
  * and this screen shows the time, the distance, the last position and what
  * is still to send. Pause and End stop the location service.
@@ -41,12 +44,30 @@ function StartTrip() {
   const start = useTrips((s) => s.start);
   const sheets = (kit?.sheets ?? []).filter((s) => s.location?.mode === 'route' && s.version.id);
   const [sheet, setSheet] = useState<KitSheet | null>(sheets.length === 1 ? sheets[0] : null);
-  const [resource, setResource] = useState<string | null>(null);
+  // The driver's own choice, for the sheet it was made on; otherwise the suggestion below.
+  const [choice, setChoice] = useState<{ sheetId: string; id: string | null } | null>(null);
   const [read, setRead] = useState(false);
   const [busy, setBusy] = useState(false);
-  const resources = kit?.resources ?? [];
+  const scope = useLogbook((s) => s.scope);
+  const items = useLogbook((s) => s.items);
+  // The sheet's template, for the type of car its main field asks for.
+  const [fields, setFields] = useState<FieldDef[]>([]);
+  useEffect(() => {
+    if (!scope || !sheet?.version.id) return;
+    let live = true;
+    void store.version(scope, sheet.version.id).then((v) => live && setFields(v?.fields ?? []));
+    return () => {
+      live = false;
+    };
+  }, [scope, sheet?.version.id]);
+  const today = localDay(new Date().toISOString());
+  const { cars: resources, required: needsResource } = sheet ? routeCars(kit, sheet.id, fields, today) : { cars: [], required: false };
+  // A trip planned for today on this sheet brings its car; a single car is chosen for the driver.
+  const planned = sheet ? tripsToDo(kit, items).find((d) => d.sheetId === sheet.id && d.day === today) : undefined;
+  const suggested = planned?.resourceId ?? (needsResource && resources.length === 1 ? resources[0].id : null);
+  const resource = choice && choice.sheetId === sheet?.id ? choice.id : suggested;
+  const setResource = (id: string | null) => sheet && setChoice({ sheetId: sheet.id, id });
   const picked = resources.find((r) => r.id === resource) ?? null;
-  const needsResource = sheet?.location?.resource_required ?? false;
 
   if (sheets.length === 0) {
     return <Banner tone="info">No log sheet here records routes. An administrator can turn it on for a sheet, under Location in its template.</Banner>;
@@ -61,13 +82,25 @@ function StartTrip() {
         ))}
       </View>
 
+      {sheet && needsResource && resources.length === 0 && (
+        <Banner tone="warning">No vehicle of this log sheet is assigned to you today. A manager assigns vehicles on the web.</Banner>
+      )}
+
       {sheet && resources.length > 0 && (
         <>
-          <SectionTitle>Vehicle or resource{needsResource ? ' (required)' : ''}</SectionTitle>
+          <SectionTitle>{needsResource ? 'Vehicle' : 'Vehicle, or just the logbook'}</SectionTitle>
           <View className="gap-2">
-            {!needsResource && <Choice selected={resource === null} title="None" onPress={() => setResource(null)} />}
+            {!needsResource && (
+              <Choice selected={resource === null} title={`No vehicle: just ${sheet.logbook.name}`} subtitle="The route belongs to the logbook only" onPress={() => setResource(null)} />
+            )}
             {resources.map((r) => (
-              <Choice key={r.id} selected={resource === r.id} title={`${r.code} · ${r.name}`} subtitle={r.type} onPress={() => setResource(r.id)} />
+              <Choice
+                key={r.id}
+                selected={resource === r.id}
+                title={`${r.code} · ${r.name}`}
+                subtitle={planned?.resourceId === r.id ? `${r.type} · planned for today` : r.type}
+                onPress={() => setResource(r.id)}
+              />
             ))}
           </View>
         </>

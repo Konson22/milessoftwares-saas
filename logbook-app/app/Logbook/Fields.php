@@ -43,7 +43,30 @@ final class Fields
         'file' => 'File or photo',
         'user' => 'Person',
         'resource' => 'Resource',
+        // ADR-0037 A3.
+        'section' => 'Section heading',
+        'checklist' => 'Checklist',
+        'rating' => 'Rating',
+        'signature' => 'Signature',
+        'location' => 'Location (GPS point)',
+        'calculated' => 'Calculated',
+        'table' => 'Table (repeating rows)',
     ];
+
+    /** Types a table's column may take (ADR-0037 A6). */
+    public const COLUMN_TYPES = ['text', 'integer', 'decimal', 'date', 'time', 'datetime', 'select_one', 'yes_no', 'rating', 'calculated'];
+
+    /** Types with no answer of their own. */
+    public const NO_ANSWER = ['section', 'calculated'];
+
+    /** Types added by ADR-0037: a sheet using any needs a phone that knows them (engine 2). */
+    public const ENGINE_2 = ['section', 'checklist', 'rating', 'signature', 'location', 'calculated', 'table'];
+
+    public const CHECK_STATES = ['pass', 'fail', 'na'];
+
+    public const MAX_ROWS = 100;
+
+    public const MAX_COLUMNS = 15;
 
     /** Types a later field's show_if can name (ADR-0026 §2.9). */
     public const CONDITIONAL = ['yes_no', 'select_one', 'select_multiple'];
@@ -63,11 +86,18 @@ final class Fields
         'file' => [],
         'user' => [],
         'resource' => ['resource_type'],
+        'section' => [],
+        'checklist' => ['items', 'raise_exception', 'exception_severity'],
+        'rating' => ['scale', 'low_label', 'high_label', 'default'],
+        'signature' => [],
+        'location' => [],
+        'calculated' => ['calc', 'unit', 'expected_min', 'expected_max', 'raise_exception', 'exception_severity', 'summable'],
+        'table' => ['columns', 'min_rows', 'max_rows'],
     ];
 
     public const SEVERITIES = ['low', 'medium', 'high', 'critical'];
 
-    public const NUMERIC = ['integer', 'decimal'];
+    public const NUMERIC = ['integer', 'decimal', 'calculated'];
 
     /** Units whose readings never add up: a total of temperatures means nothing (ADR-0031 §11). */
     public const LEVEL_UNITS = ['°c', '°f', 'c', 'f', 'k', '%', 'bar', 'psi', 'kpa', 'ph', 'v', 'a', 'hz', 'rpm'];
@@ -106,11 +136,13 @@ final class Fields
      *
      * @return array{fields: list<array<string, mixed>>, errors: array<string, string>}
      */
-    public static function check(mixed $fields, bool $forPublishing = false): array
+    public static function check(mixed $fields, bool $forPublishing = false, bool $inRow = false): array
     {
         $errors = [];
         $out = [];
         $names = [];
+        // What rules and calculations may read: the fields above, sections left out (ADR-0037).
+        $earlier = [];
 
         if (! is_array($fields)) {
             return ['fields' => [], 'errors' => ['fields' => 'The fields are not a list.']];
@@ -137,8 +169,8 @@ final class Fields
                 $name = self::nameFor($label);
             }
 
-            if (! array_key_exists($type, self::TYPES)) {
-                $errors["{$at}.type"] = 'Choose a field type.';
+            if (! array_key_exists($type, self::TYPES) || ($inRow && ! in_array($type, self::COLUMN_TYPES, true))) {
+                $errors["{$at}.type"] = $inRow ? 'A column is text, a number, a date or time, a choice, yes/no, a rating or a calculation.' : 'Choose a field type.';
 
                 continue;
             }
@@ -152,7 +184,7 @@ final class Fields
             }
             $names[$name] = true;
 
-            $clean = ['name' => $name, 'label' => $label, 'type' => $type, 'required' => ($field['required'] ?? false) === true];
+            $clean = ['name' => $name, 'label' => $label, 'type' => $type, 'required' => ! in_array($type, self::NO_ANSWER, true) && ($field['required'] ?? false) === true];
 
             $help = is_string($field['help'] ?? null) ? trim($field['help']) : '';
             if (mb_strlen($help) > 500) {
@@ -248,7 +280,9 @@ final class Fields
             }
 
             if (in_array('raise_exception', $settings, true) && ($field['raise_exception'] ?? false) === true) {
-                if (! isset($clean['expected_min']) && ! isset($clean['expected_max'])) {
+                if ($type === 'checklist') {
+                    $clean['raise_exception'] = true;
+                } elseif (! isset($clean['expected_min']) && ! isset($clean['expected_max'])) {
                     $errors["{$at}.raise_exception"] = 'Set a normal range for readings outside it to open an exception.';
                 } else {
                     $clean['raise_exception'] = true;
@@ -273,6 +307,68 @@ final class Fields
                 $clean['resource_type'] = mb_substr(trim($field['resource_type']), 0, 48);
             }
 
+            // ADR-0037 A3: checklist items, rating scale, calculation, table columns.
+            if (in_array('items', $settings, true)) {
+                $items = [];
+                $seen = [];
+                foreach (is_array($field['items'] ?? null) ? array_values($field['items']) : [] as $c => $item) {
+                    $itemLabel = is_array($item) && is_string($item['label'] ?? null) ? trim($item['label']) : '';
+                    $value = is_array($item) && is_string($item['value'] ?? null) && trim($item['value']) !== '' ? trim($item['value']) : self::nameFor($itemLabel);
+                    if ($itemLabel === '') {
+                        $errors["{$at}.items.{$c}"] = 'Each item needs a label.';
+                    } elseif (isset($seen[$value])) {
+                        $errors["{$at}.items.{$c}"] = 'This item repeats another.';
+                    } else {
+                        $seen[$value] = true;
+                        $items[] = ['value' => mb_substr($value, 0, 64), 'label' => mb_substr($itemLabel, 0, 200)];
+                    }
+                }
+                if ($items === [] || count($items) > self::MAX_CHOICES) {
+                    $errors["{$at}.items"] = 'Add between 1 and '.self::MAX_CHOICES.' items.';
+                }
+                $clean['items'] = $items;
+            }
+            if (in_array('scale', $settings, true)) {
+                $scale = filter_var($field['scale'] ?? 5, FILTER_VALIDATE_INT);
+                if ($scale === false || $scale < 3 || $scale > 10) {
+                    $errors["{$at}.scale"] = 'A scale of 3 to 10.';
+                }
+                $clean['scale'] = $scale === false ? 5 : max(3, min(10, $scale));
+                foreach (['low_label', 'high_label'] as $end) {
+                    if (is_string($field[$end] ?? null) && trim($field[$end]) !== '') {
+                        $clean[$end] = mb_substr(trim($field[$end]), 0, 40);
+                    }
+                }
+            }
+            if ($type === 'calculated') {
+                $calc = FormLogic::checkCalc($field['calc'] ?? null, $earlier, $at, $errors, $inRow);
+                if ($calc !== null) {
+                    $clean['calc'] = $calc;
+                }
+            }
+            if ($type === 'table') {
+                $columns = self::check($field['columns'] ?? [], $forPublishing, inRow: true);
+                foreach ($columns['errors'] as $key => $message) {
+                    $errors["{$at}.columns".substr($key, strlen('fields'))] = $message;
+                }
+                if ($columns['fields'] === [] || count($columns['fields']) > self::MAX_COLUMNS) {
+                    $errors["{$at}.columns"] = 'Give a table between 1 and '.self::MAX_COLUMNS.' columns.';
+                }
+                $clean['columns'] = $columns['fields'];
+                $minRows = filter_var($field['min_rows'] ?? 0, FILTER_VALIDATE_INT);
+                $maxRows = filter_var($field['max_rows'] ?? 50, FILTER_VALIDATE_INT);
+                if ($minRows === false || $maxRows === false || $minRows < 0 || $maxRows < 1 || $maxRows > self::MAX_ROWS || $minRows > $maxRows) {
+                    $errors["{$at}.max_rows"] = 'Between 0 and '.self::MAX_ROWS.' rows, the least not above the most.';
+                }
+                $clean['min_rows'] = $minRows === false ? 0 : max(0, $minRows);
+                $clean['max_rows'] = $maxRows === false ? 50 : max(1, min(self::MAX_ROWS, $maxRows));
+            }
+            // Rules on the fields above (ADR-0037 A4).
+            $rules = FormLogic::checkRules($field['rules'] ?? null, $earlier, $at, $errors);
+            if ($rules !== []) {
+                $clean['rules'] = $rules;
+            }
+
             if (is_array($field['show_if'] ?? null) && self::filled($field['show_if']['field'] ?? null)) {
                 [$condition, $error] = self::condition($field['show_if'], $out);
                 if ($error !== null) {
@@ -293,6 +389,9 @@ final class Fields
             }
 
             $out[] = $clean;
+            if ($type !== 'section') {
+                $earlier[$name] = $clean;
+            }
         }
 
         return ['fields' => $out, 'errors' => $errors];
@@ -314,17 +413,45 @@ final class Fields
     {
         $values = [];
         $errors = [];
+        $byName = self::byName($fields);
+        // ADR-0037: a hidden section hides the fields under it, up to the next section.
+        $section = true;
 
         foreach ($fields as $field) {
             $name = (string) $field['name'];
-            // Hidden by its condition: not required, and its value is cleared.
-            if (! self::visible($field, $values)) {
+            $state = FormLogic::state($field, $values, $byName);
+            if ($field['type'] === 'section') {
+                $section = $state['visible'];
+
+                continue;
+            }
+            // Hidden by its rules or its section: not required, and its value is cleared.
+            if (! $section || ! $state['visible']) {
+                continue;
+            }
+            // Calculated: never taken from the request, always worked out here.
+            if ($field['type'] === 'calculated') {
+                [$value] = FormLogic::calculate($field['calc'] ?? [], $values);
+                if ($value !== null) {
+                    $values[$name] = $value;
+                }
+
+                continue;
+            }
+            $required = $state['required'];
+            if ($field['type'] === 'table') {
+                [$rows, $rowErrors] = self::cleanRows($field, $input[$name] ?? null, $isMember, $requireAll, $required);
+                $errors += $rowErrors;
+                if ($rows !== []) {
+                    $values[$name] = $rows;
+                }
+
                 continue;
             }
             $raw = $field['type'] === 'file' ? ($files[$name] ?? []) : ($input[$name] ?? null);
 
             if (! self::filled($raw)) {
-                if ($requireAll && ($field['required'] ?? false) === true) {
+                if ($requireAll && $required) {
                     $errors[$name] = $field['type'] === 'file' ? 'Attach at least one file.' : 'This field is required.';
                 }
 
@@ -338,6 +465,10 @@ final class Fields
             if ($error === null && $field['type'] === 'resource' && ($isResource === null || ! $isResource((string) $value, $field['resource_type'] ?? null, $name))) {
                 $error = 'Choose an active resource of this workspace that this log sheet records.';
             }
+            // A required checklist has every item answered.
+            if ($error === null && $field['type'] === 'checklist' && $requireAll && $required && count((array) $value) < count($field['items'] ?? [])) {
+                $error = 'Answer every item.';
+            }
 
             if ($error !== null) {
                 $errors[$name] = $error;
@@ -347,6 +478,92 @@ final class Fields
         }
 
         return ['values' => $values, 'errors' => $errors];
+    }
+
+    /**
+     * A table's rows, each checked against the columns (their rules and
+     * calculations within the row). Rows keep the id the form gave them,
+     * or get one; empty rows are dropped. Errors are keyed "table.2.column".
+     *
+     * @param  array<string, mixed>  $field
+     * @param  callable(string): bool  $isMember
+     * @return array{0: list<array<string, mixed>>, 1: array<string, string>}
+     */
+    private static function cleanRows(array $field, mixed $raw, callable $isMember, bool $requireAll, bool $required): array
+    {
+        $name = (string) $field['name'];
+        $columns = $field['columns'] ?? [];
+        $rows = [];
+        $errors = [];
+        $list = is_array($raw) ? array_values($raw) : [];
+        if (count($list) > (int) ($field['max_rows'] ?? self::MAX_ROWS)) {
+            return [[], [$name => 'At most '.($field['max_rows'] ?? self::MAX_ROWS).' rows.']];
+        }
+        $ids = [];
+        foreach ($list as $r => $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            // A row nothing was typed in is dropped, not refused.
+            if (array_filter($row, fn ($v, $k) => $k !== 'id' && self::filled($v), ARRAY_FILTER_USE_BOTH) === []) {
+                continue;
+            }
+            $cleaned = self::clean($columns, $row, [], $isMember, $requireAll);
+            foreach ($cleaned['errors'] as $column => $message) {
+                $errors["{$name}.{$r}.{$column}"] = $message;
+            }
+            $id = is_string($row['id'] ?? null) && preg_match('/^[A-Za-z0-9_-]{1,40}$/', $row['id']) === 1 && ! isset($ids[$row['id']]) ? $row['id'] : (string) Str::uuid7();
+            $ids[$id] = true;
+            $rows[] = ['id' => $id, ...$cleaned['values']];
+        }
+        $least = max((int) ($field['min_rows'] ?? 0), $required ? 1 : 0);
+        if ($requireAll && count($rows) < $least) {
+            $errors[$name] = $least === 1 ? 'Add at least one row.' : "Add at least {$least} rows.";
+        }
+
+        return [$rows, $errors];
+    }
+
+    /**
+     * Totals, averages, lowest and highest of a table's number columns, for
+     * showing under it (never stored).
+     *
+     * @param  array<string, mixed>  $field
+     * @return array<string, array{sum: string|null, average: string|null, min: string|null, max: string|null}>
+     */
+    public static function columnSummary(array $field, mixed $rows): array
+    {
+        $out = [];
+        $rows = is_array($rows) ? $rows : [];
+        foreach ($field['columns'] ?? [] as $column) {
+            if (! in_array($column['type'], FormLogic::NUMBER_TYPES, true)) {
+                continue;
+            }
+            $values = ['t' => $rows];
+            $at = fn (string $op) => FormLogic::calculate(['op' => $op, 'column' => ['table' => 't', 'column' => $column['name']], 'decimals' => 2], $values)[0];
+            $out[$column['name']] = [
+                'sum' => self::summable($column) ? $at('sum') : null, 'average' => $at('average'), 'min' => $at('min'), 'max' => $at('max'),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * 2 when the definition uses anything from ADR-0037 (new types, rules,
+     * calculations, tables): a phone that does not know it must not fill it.
+     *
+     * @param  list<array<string, mixed>>  $fields
+     */
+    public static function engine(array $fields): int
+    {
+        foreach ($fields as $field) {
+            if (in_array($field['type'] ?? null, self::ENGINE_2, true) || isset($field['rules'])) {
+                return 2;
+            }
+        }
+
+        return 1;
     }
 
     /**
@@ -497,6 +714,54 @@ final class Fields
                 }
 
                 return [array_values(array_filter($raw, is_string(...))), null];
+
+            case 'checklist':
+                if (! is_array($raw)) {
+                    return [null, 'Mark the items pass, fail or not applicable.'];
+                }
+                $out = [];
+                foreach ($field['items'] ?? [] as $item) {
+                    $state = $raw[$item['value']] ?? null;
+                    if ($state === null || $state === '') {
+                        continue;
+                    }
+                    if (! in_array($state, self::CHECK_STATES, true)) {
+                        return [null, 'Mark "'.$item['label'].'" pass, fail or not applicable.'];
+                    }
+                    $out[$item['value']] = $state;
+                }
+                if (array_diff(array_keys($raw), array_column($field['items'] ?? [], 'value')) !== []) {
+                    return [null, 'Mark only the items of this checklist.'];
+                }
+
+                return $out === [] ? [null, 'Mark at least one item.'] : [$out, null];
+
+            case 'rating':
+                $n = filter_var($raw, FILTER_VALIDATE_INT);
+                $scale = (int) ($field['scale'] ?? 5);
+
+                return $n !== false && $n >= 1 && $n <= $scale ? [$n, null] : [null, "Choose 1 to {$scale}."];
+
+            case 'signature':
+                if (! is_string($raw) || trim($raw) === '' || mb_strlen(trim($raw)) > 120) {
+                    return [null, 'Type your full name to sign.'];
+                }
+
+                return [(string) preg_replace('/\s+/u', ' ', trim($raw)), null];
+
+            case 'location':
+                $lat = is_array($raw) ? filter_var($raw['lat'] ?? null, FILTER_VALIDATE_FLOAT) : false;
+                $lng = is_array($raw) ? filter_var($raw['lng'] ?? null, FILTER_VALIDATE_FLOAT) : false;
+                if ($lat === false || $lng === false || $lat < -90 || $lat > 90 || $lng < -180 || $lng > 180) {
+                    return [null, 'Record the location from the device.'];
+                }
+                $point = ['lat' => round($lat, 6), 'lng' => round($lng, 6)];
+                $accuracy = filter_var($raw['accuracy'] ?? null, FILTER_VALIDATE_FLOAT);
+                if ($accuracy !== false && $accuracy >= 0) {
+                    $point['accuracy'] = round(min($accuracy, 100000), 1);
+                }
+
+                return [$point, null];
         }
 
         return [null, 'Unknown field type.'];
@@ -525,8 +790,34 @@ final class Fields
             'resource' => $people[$value] ?? 'Unknown resource',
             'file' => implode(', ', array_map(fn ($id) => $fileNames[$id] ?? 'File', (array) $value)),
             'datetime' => str_replace('T', ' ', (string) $value),
+            'checklist' => self::checklistText($field, (array) $value),
+            'rating' => $value.' / '.($field['scale'] ?? 5),
+            'signature' => 'Signed: '.$value,
+            'location' => is_array($value) ? $value['lat'].', '.$value['lng'].(isset($value['accuracy']) ? ' (±'.$value['accuracy'].' m)' : '') : null,
+            'table' => is_array($value) ? count($value).(count($value) === 1 ? ' row' : ' rows') : null,
             default => is_scalar($value) ? (string) $value : (string) json_encode($value),
         };
+    }
+
+    /**
+     * "4 pass, 1 fail: Brakes": failures named.
+     *
+     * @param  array<string, mixed>  $field
+     * @param  array<string, mixed>  $value
+     */
+    public static function checklistText(array $field, array $value): string
+    {
+        $counts = array_count_values(array_map('strval', $value));
+        $parts = [];
+        foreach (['pass' => 'pass', 'fail' => 'fail', 'na' => 'n/a'] as $state => $word) {
+            if (isset($counts[$state])) {
+                $parts[] = $counts[$state].' '.$word;
+            }
+        }
+        $labels = array_column($field['items'] ?? [], 'label', 'value');
+        $failed = array_map(fn ($k) => $labels[$k] ?? $k, array_keys(array_filter($value, fn ($s) => $s === 'fail')));
+
+        return implode(', ', $parts).($failed !== [] ? ': '.implode(', ', $failed) : '');
     }
 
     /**
@@ -594,15 +885,13 @@ final class Fields
      */
     public static function visible(array $field, array $values, ?array $fields = null): bool
     {
+        // ADR-0037: rules and sections need the whole form.
+        if ($fields !== null) {
+            return FormLogic::evaluate($fields, $values)['visible'][$field['name']] ?? true;
+        }
         $condition = $field['show_if'] ?? null;
         if (! is_array($condition) || ! is_string($condition['field'] ?? null)) {
             return true;
-        }
-        if ($fields !== null) {
-            $parent = self::byName($fields)[$condition['field']] ?? null;
-            if ($parent !== null && ! self::visible($parent, $values, $fields)) {
-                return false;
-            }
         }
         $answer = $values[$condition['field']] ?? null;
         $listed = array_map('strval', (array) ($condition['in'] ?? []));

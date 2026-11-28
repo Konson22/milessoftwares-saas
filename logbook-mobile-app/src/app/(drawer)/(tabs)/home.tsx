@@ -8,7 +8,7 @@ import { ConnectionPill, EntryRow, when } from '@/components/entries';
 import { useOpenDrawer } from '@/components/screen-header';
 import { distance } from '@/components/trip-format';
 import { IconButton } from '@/components/ui/button';
-import { Banner, Card, CountBadge, IconTile, ListGroup, ListItem, QuickAction } from '@/components/ui/misc';
+import { Banner, Card, CountBadge, IconTile, ListGroup, ListItem } from '@/components/ui/misc';
 import { colors } from '@/lib/theme';
 import { buckets } from '@/logbook/sync';
 import type { KitSheet } from '@/logbook/types';
@@ -41,7 +41,6 @@ export default function HomeScreen() {
   const tasks = useWork((s) => s.tasks);
   const due = useWork((s) => s.due);
   const unread = useWork((s) => s.unread);
-  const missed = useWork((s) => s.missed);
   const toReview = useWork((s) => s.toReview);
   const stuck = useWork((s) => s.actions.filter((a) => a.refused !== null).length);
   const pendingActions = useWork((s) => s.actions.filter((a) => a.refused === null).length);
@@ -52,8 +51,12 @@ export default function HomeScreen() {
   const tripsOn = canWrite && (kit?.sheets ?? []).some((s) => s.location?.mode === 'route');
   const needYou = b.returned.length + b.refused.length;
   const attention = [...b.returned, ...b.refused, ...b.drafts].sort((x, y) => y.updatedAt.localeCompare(x.updatedAt)).slice(0, 5);
-  const shortcuts = (kit?.sheets ?? []).filter((s) => s.version.id && downloaded.includes(s.version.id)).slice(0, 4);
+  const lastUsed = new Map<string, string>();
+  for (const i of items) if ((lastUsed.get(i.sheet.id) ?? '') < i.updatedAt) lastUsed.set(i.sheet.id, i.updatedAt);
+  const ready = (kit?.sheets ?? []).filter((s) => s.version.id && downloaded.includes(s.version.id));
+  const shortcuts = [...ready].sort((x, y) => (lastUsed.get(y.id) ?? '').localeCompare(lastUsed.get(x.id) ?? '') || x.name.localeCompare(y.name)).slice(0, 6);
   const [opening, setOpening] = useState<string | null>(null);
+  const waitingCount = b.waiting.length + pendingActions + b.refused.length + stuck;
   // ADR-0032: trips a manager planned for this driver, not begun on this phone.
   const planned = canWrite ? tripsToDo(kit, items) : [];
 
@@ -137,19 +140,6 @@ export default function HomeScreen() {
           {needsSignIn && <Banner tone="warning">Your sign-in has expired. Sign in again from Account to send. Nothing is lost.</Banner>}
           {me && !me.can.write && !me.can.review && <Banner tone="warning">You have no Logbook role in this workspace yet. Ask its administrator.</Banner>}
 
-          <Card padded={false} className="px-2 py-2">
-            <View className="flex-row flex-wrap">
-              {canWrite && <QuickAction icon="add" label="New entry" color="blue" onPress={() => router.push('/new')} />}
-              <QuickAction icon="document-text" label="My entries" color="sky" count={needYou} onPress={() => router.push('/entries')} />
-              <QuickAction icon="checkbox" label="Tasks" color="green" count={toDo.length} onPress={() => router.push('/tasks')} />
-              {(tripsOn || trip) && <QuickAction icon="navigate" label="Trip" color="orange" onPress={() => router.push('/trip')} />}
-              {me?.can.review && <QuickAction icon="checkmark-done" label="Reviews" color="violet" count={toReview ?? 0} onPress={() => router.push('/reviews')} />}
-              <QuickAction icon="sync" label="Sync" color="teal" count={b.waiting.length + pendingActions} onPress={() => router.push('/sync')} />
-              <QuickAction icon="notifications" label="Alerts" color="amber" count={unread} onPress={() => router.push('/notifications')} />
-              <QuickAction icon="person" label="Account" color="slate" onPress={() => router.push('/account')} />
-            </View>
-          </Card>
-
           {trip && (
             <Pressable accessibilityRole="button" onPress={() => router.push('/trip')} className="flex-row items-center gap-3 rounded-2xl bg-brand-600 p-4 active:bg-brand-700">
               <IconTile icon="navigate" color={trip.status === 'recording' ? 'green' : 'amber'} size={40} solid />
@@ -185,13 +175,23 @@ export default function HomeScreen() {
             </ListGroup>
           )}
 
+          {attention.length > 0 && (
+            <ListGroup title="Finish or correct">
+              {attention.map((item) => (
+                <EntryRow key={item.id} item={item} flat />
+              ))}
+            </ListGroup>
+          )}
+
           {canWrite && shortcuts.length > 0 && (
             <ListGroup
-              title="Write on"
+              title="Start an entry"
               right={
-                <Pressable accessibilityRole="button" onPress={() => router.push('/new')} hitSlop={8}>
-                  <Text className="text-sm font-semibold text-brand-600">All sheets</Text>
-                </Pressable>
+                ready.length > shortcuts.length ? (
+                  <Pressable accessibilityRole="button" onPress={() => router.push('/new')} hitSlop={8}>
+                    <Text className="text-sm font-semibold text-brand-600">{`All ${ready.length} sheets`}</Text>
+                  </Pressable>
+                ) : undefined
               }>
               {shortcuts.map((sheet) => (
                 <ListItem
@@ -199,13 +199,13 @@ export default function HomeScreen() {
                   icon="document-text"
                   color="blue"
                   title={sheet.name}
-                  detail={`${sheet.code} · ${sheet.logbook.name}`}
+                  detail={lastUsed.has(sheet.id) ? `${sheet.logbook.name} · last used ${when(lastUsed.get(sheet.id) ?? null)}` : sheet.logbook.name}
                   onPress={opening ? undefined : () => write(sheet)}
                   chevron={false}
                   a11y={`New entry on ${sheet.name}`}
                   right={
-                    <View className="h-8 w-8 items-center justify-center rounded-full bg-brand-50">
-                      <Ionicons name={opening === sheet.id ? 'hourglass-outline' : 'add'} size={20} color={colors.brand[600]} />
+                    <View className="h-9 w-9 items-center justify-center rounded-full bg-brand-600">
+                      <Ionicons name={opening === sheet.id ? 'hourglass-outline' : 'add'} size={22} color={colors.white} />
                     </View>
                   }
                 />
@@ -213,23 +213,14 @@ export default function HomeScreen() {
             </ListGroup>
           )}
 
-          <ListGroup title="Needs you">
-            {attention.length === 0 ? (
-              <ListItem icon="checkmark-circle" color="green" title="All clear" detail="Nothing to finish or correct." />
-            ) : (
-              attention.map((item) => <EntryRow key={item.id} item={item} flat />)
-            )}
-          </ListGroup>
 
-          <ListGroup title="Overview">
-            <ListItem icon="create" color="slate" title="Drafts" onPress={() => router.push('/entries')} right={<Count value={b.drafts.length} />} />
-            <ListItem icon="cloud-upload" color="sky" title="Waiting to send" onPress={() => router.push('/sync')} right={<Count value={b.waiting.length} />} />
-            <ListItem icon="hourglass" color="amber" title="Awaiting review" onPress={() => router.push('/entries')} right={<Count value={b.inReview.length} />} />
-            <ListItem icon="checkmark-done" color="green" title="Reviewed or recorded" onPress={() => router.push('/entries')} right={<Count value={b.done.length} />} />
-            <ListItem icon="alert-circle" color="orange" title="Missed this week" onPress={() => router.push('/tasks')} right={<Count value={missed.length} />} />
-            <ListItem icon="warning" color="red" title="Could not send" onPress={() => router.push('/sync')} right={<Count value={b.refused.length + stuck} />} />
-            <ListItem icon="albums" color="violet" title="Log sheets" detail="Templates you write on" onPress={canWrite ? () => router.push('/new') : undefined} right={<Count value={kit?.sheets.length ?? 0} />} />
-          </ListGroup>
+          {(waitingCount > 0 || me?.can.review || (tripsOn && !trip)) && (
+            <ListGroup title="Also">
+              {tripsOn && !trip && <ListItem icon="navigate" color="orange" title="Record a trip" detail="Follow the route with GPS" onPress={() => router.push('/trip')} />}
+              {me?.can.review && <ListItem icon="checkmark-done" color="violet" title="Reviews" detail="Entries waiting for your decision" onPress={() => router.push('/reviews')} right={<Count value={toReview ?? 0} />} />}
+              {waitingCount > 0 && <ListItem icon="cloud-upload" color="sky" title="Waiting to send" detail="Sent as soon as there is a connection" onPress={() => router.push('/sync')} right={<Count value={waitingCount} />} />}
+            </ListGroup>
+          )}
         </View>
       </ScrollView>
     </View>

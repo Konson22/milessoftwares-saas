@@ -5,6 +5,8 @@ namespace App\Logbook;
 use App\Logbook\Models\Entry;
 use App\Logbook\Models\LogResource;
 use App\Logbook\Models\LogSheet;
+use App\Logbook\Models\OccurrenceAssignee;
+use App\Logbook\Models\Person;
 use App\Logbook\Models\Reminder;
 use App\Logbook\Models\Schedule;
 use App\Logbook\Models\ScheduleOccurrence;
@@ -61,6 +63,11 @@ final class Schedules
         if ($completion === 'reviewed' && ! $sheet->review_required) {
             $errors['completion'] = 'This log sheet does not ask for review: an entry completes the occurrence.';
         }
+        // ADR-0037 A9: how expected entries are made from the sheet's assignments.
+        $responsibility = is_string($data['responsibility'] ?? null) && $data['responsibility'] !== '' ? $data['responsibility'] : ($schedule->responsibility ?? 'shared');
+        if (! array_key_exists($responsibility, SheetAssignments::RESPONSIBILITIES)) {
+            $errors['responsibility'] = 'Choose who completes the expected entries.';
+        }
         $responsible = is_string($data['responsible_id'] ?? null) && $data['responsible_id'] !== '' ? $data['responsible_id'] : null;
         if ($responsible !== null) {
             $member = WorkspaceMember::query()->ofUser($responsible)->exists() ? Member::of($responsible) : null;
@@ -99,7 +106,7 @@ final class Schedules
         $channels = Reminders::channelsInput($data['reminder_channels'] ?? null);
         $wantsActive = array_key_exists('active', $data) ? (bool) $data['active'] : null;
 
-        $schedule = DB::transaction(function () use ($sheet, $schedule, $data, $times, $late, $completion, $responsible, $tokens, $channels, $startsOn, $endsOn, $by, $resourceId) {
+        $schedule = DB::transaction(function () use ($sheet, $schedule, $data, $times, $late, $completion, $responsible, $responsibility, $tokens, $channels, $startsOn, $endsOn, $by, $resourceId) {
             $schedule ??= new Schedule(['logbook_id' => $sheet->logbook_id, 'log_sheet_id' => $sheet->id, 'created_by' => $by->id, 'active' => true, 'resource_id' => $resourceId]);
             if ($schedule->ended_at !== null) {
                 throw ValidationException::withMessages(['schedule' => 'This schedule has ended. Set up a new one instead.']);
@@ -117,6 +124,7 @@ final class Schedules
                 'starts_on' => $startsOn,
                 'ends_on' => $endsOn,
                 'responsible_id' => $responsible,
+                'responsibility' => $responsibility,
                 'completion' => $completion,
                 'reminders' => $tokens,
                 'reminder_channels' => $channels,
@@ -217,6 +225,7 @@ final class Schedules
         foreach ($future as $occurrence) {
             Reminders::cancel('occurrence', $occurrence->id);
             Entry::query()->where('schedule_occurrence_id', $occurrence->id)->update(['schedule_occurrence_id' => null]);
+            OccurrenceAssignee::query()->where('occurrence_id', $occurrence->id)->delete();
             $occurrence->delete();
         }
 
@@ -241,6 +250,7 @@ final class Schedules
             if (! $schedule->sheet->open()) {
                 continue;
             }
+            $subjectsOf = [];
             $tz = $schedule->timezone;
             $local = $now->setTimezone($tz);
             $from = $schedule->generate_from ?? $schedule->updated_at;
@@ -249,18 +259,26 @@ final class Schedules
                 continue;
             }
             $existing = ScheduleOccurrence::query()->where('schedule_id', $schedule->id)->where('occurs_on', '>=', $dates[0]->toDateString())
-                ->get(['occurs_on', 'slot'])->map(fn (ScheduleOccurrence $o) => $o->occurs_on->toDateString().'#'.$o->slot)->flip();
+                ->get(['occurs_on', 'slot', 'subject_key'])->map(fn (ScheduleOccurrence $o) => $o->occurs_on->toDateString().'#'.$o->slot.'#'.$o->subject_key)->flip();
             foreach ($dates as $date) {
+                $day = $date->toDateString();
+                // ADR-0037 A9: the sheet's effective days, then one occurrence per subject of its responsibility.
+                if (! $schedule->sheet->effectiveOn($day)) {
+                    continue;
+                }
                 foreach (self::times($schedule) as $slot => $time) {
                     [$opensAt, $dueAt] = self::window($date, $time, $tz);
                     $closesAt = $dueAt->addMinutes($schedule->late_minutes);
                     if ($opensAt->gt($now->addDay()) || ($from !== null && $dueAt->lt($from))) {
                         continue;
                     }
-                    if ($existing->has($date->toDateString().'#'.$slot)) {
-                        continue;
+                    $subjectsOf[$day] ??= SheetAssignments::subjects($schedule, $day);
+                    foreach ($subjectsOf[$day] as $subject) {
+                        if ($existing->has("{$day}#{$slot}#{$subject['key']}")) {
+                            continue;
+                        }
+                        $made += self::makeOccurrence($schedule, $date, $slot, $opensAt, $dueAt, $closesAt, $subject);
                     }
-                    $made += self::makeOccurrence($schedule, $date, $slot, $opensAt, $dueAt, $closesAt);
                 }
             }
         }
@@ -268,11 +286,15 @@ final class Schedules
         return $made;
     }
 
-    /** One expected reading; 0 when another run made it first. */
-    private static function makeOccurrence(Schedule $schedule, CarbonImmutable $date, int $slot, CarbonImmutable $opensAt, CarbonImmutable $dueAt, CarbonImmutable $closesAt): int
+    /**
+     * One expected reading for one subject; 0 when another run made it first.
+     *
+     * @param  array{key: string, responsible: string|null, resource: string|null, department: string|null, shift: string|null, assignees: list<string>}  $subject
+     */
+    private static function makeOccurrence(Schedule $schedule, CarbonImmutable $date, int $slot, CarbonImmutable $opensAt, CarbonImmutable $dueAt, CarbonImmutable $closesAt, array $subject): int
     {
         try {
-            return DB::transaction(function () use ($schedule, $date, $slot, $opensAt, $dueAt, $closesAt) {
+            return DB::transaction(function () use ($schedule, $date, $slot, $opensAt, $dueAt, $closesAt, $subject) {
                 $occurrence = ScheduleOccurrence::query()->create([
                     'schedule_id' => $schedule->id,
                     'logbook_id' => $schedule->logbook_id,
@@ -282,10 +304,16 @@ final class Schedules
                     'opens_at' => $opensAt,
                     'due_at' => $dueAt,
                     'closes_at' => $closesAt,
-                    'responsible_id' => $schedule->responsible_id,
-                    'resource_id' => $schedule->resource_id,
+                    'responsible_id' => $subject['responsible'],
+                    'resource_id' => $subject['resource'],
+                    'department_id' => $subject['department'],
+                    'shift_id' => $subject['shift'],
+                    'subject_key' => $subject['key'],
                     'status' => 'open',
                 ]);
+                foreach ($subject['assignees'] as $userId) {
+                    OccurrenceAssignee::query()->create(['occurrence_id' => $occurrence->id, 'user_id' => $userId]);
+                }
                 // Entries already written in the window (made offline, or early) count.
                 self::matchExisting($occurrence, $schedule);
                 if ($occurrence->status === 'open' && $occurrence->log_entry_id === null) {
@@ -430,7 +458,7 @@ final class Schedules
             ->whereNull('log_entry_id')
             ->where('opens_at', '<=', $entry->occurred_at)
             ->where('closes_at', '>=', $entry->occurred_at)
-            ->where(fn (Builder $q) => $q->whereNull('responsible_id')->orWhere('responsible_id', $entry->created_by))
+            ->where(fn (Builder $q) => self::forAuthor($q, $entry->created_by, $entry->shift_id))
             ->where(fn (Builder $q) => self::forAsset($q, $entry->resource_id))
             ->lockForUpdate()
             ->first();
@@ -446,7 +474,7 @@ final class Schedules
             ->whereNull('log_entry_id')
             ->where('opens_at', '<=', $entry->occurred_at)
             ->where('closes_at', '>=', $entry->occurred_at)
-            ->where(fn (Builder $q) => $q->whereNull('responsible_id')->orWhere('responsible_id', $entry->created_by))
+            ->where(fn (Builder $q) => self::forAuthor($q, $entry->created_by, $entry->shift_id))
             ->where(fn (Builder $q) => self::forAsset($q, $entry->resource_id))
             // The asset's own expected reading before one for the whole sheet.
             ->orderByRaw('CASE WHEN resource_id IS NULL THEN 1 ELSE 0 END')
@@ -524,6 +552,9 @@ final class Schedules
             ->where('status', 'open')->whereNull('log_entry_id')
             ->where('opens_at', '<=', $until)
             ->where(fn (Builder $q) => $q->whereNull('responsible_id')->orWhere('responsible_id', $member->id))
+            // ADR-0037: an occurrence with assignees is due only for them.
+            ->where(fn (Builder $q) => $q->whereNotExists(fn ($e) => $e->from('log_occurrence_assignees')->whereColumn('occurrence_id', 'log_schedule_occurrences.id'))
+                ->orWhereExists(fn ($e) => $e->from('log_occurrence_assignees')->whereColumn('occurrence_id', 'log_schedule_occurrences.id')->where('user_id', $member->id)))
             ->orderBy('due_at');
     }
 
@@ -565,7 +596,10 @@ final class Schedules
         if ($occurrence === null || $occurrence->status !== 'open' || $occurrence->log_entry_id !== null) {
             return 'skipped: done';
         }
-        if ($occurrence->responsible_id === null) {
+        // ADR-0037: the responsible person, else every assignee (a department, the people assigned).
+        $to = $occurrence->responsible_id !== null ? [$occurrence->responsible_id]
+            : OccurrenceAssignee::query()->where('occurrence_id', $occurrence->id)->pluck('user_id')->map(fn ($u) => (string) $u)->all();
+        if ($to === []) {
             return 'skipped: nobody responsible';
         }
         $sheet = $occurrence->sheet;
@@ -577,12 +611,15 @@ final class Schedules
             'after' => "{$what} is overdue",
             default => "{$what} reminder",
         };
-        $sent = Notifications::notify($occurrence->responsible_id, [
-            'category' => 'schedule', 'event' => 'schedule.reminder.'.$reminder->kind, 'title' => $title,
-            'body' => $sheet->name.' · due '.self::when($occurrence->due_at).'.',
-            'subject_type' => 'occurrence', 'subject_id' => $occurrence->id, 'link' => "entries/new?sheet={$sheet->id}&occurrence={$occurrence->id}",
-            'dedupe' => "reminder:{$reminder->id}", 'channels' => Reminders::channels($occurrence->schedule->reminder_channels, $reminder->kind),
-        ], fn (Member $m) => Access::reachesSheet($sheet, 'contribute', $m));
+        $sent = null;
+        foreach ($to as $userId) {
+            $sent = Notifications::notify($userId, [
+                'category' => 'schedule', 'event' => 'schedule.reminder.'.$reminder->kind, 'title' => $title,
+                'body' => $sheet->name.' · due '.self::when($occurrence->due_at).'.',
+                'subject_type' => 'occurrence', 'subject_id' => $occurrence->id, 'link' => "entries/new?sheet={$sheet->id}&occurrence={$occurrence->id}",
+                'dedupe' => "reminder:{$reminder->id}", 'channels' => Reminders::channels($occurrence->schedule->reminder_channels, $reminder->kind),
+            ], fn (Member $m) => Access::reachesSheet($sheet, 'contribute', $m)) ?? $sent;
+        }
 
         return $sent !== null ? 'sent' : 'skipped: no access';
     }
@@ -603,7 +640,8 @@ final class Schedules
             'subject_type' => 'occurrence', 'subject_id' => $occurrence->id, 'link' => 'schedules',
             'dedupe' => "occurrence:{$occurrence->id}:missed", 'email' => true,
         ];
-        $to = array_filter([$occurrence->responsible_id, $occurrence->schedule->created_by]);
+        $to = array_filter([$occurrence->responsible_id, $occurrence->schedule->created_by,
+            ...OccurrenceAssignee::query()->where('occurrence_id', $occurrence->id)->pluck('user_id')->map(fn ($u) => (string) $u)->all()]);
         foreach (array_unique($to) as $userId) {
             Notifications::tell((string) $userId, $notice, fn (Member $m) => Access::reachesSheet($sheet, 'contribute', $m) || Access::manages($m));
         }
@@ -617,6 +655,8 @@ final class Schedules
             ->whereIn('status', ['submitted', 'reviewed', 'finalized', 'returned'])
             ->whereBetween('occurred_at', [$occurrence->opens_at, $occurrence->closes_at])
             ->when($occurrence->responsible_id !== null, fn (Builder $q) => $q->where('created_by', $occurrence->responsible_id))
+            ->when($occurrence->shift_id !== null, fn (Builder $q) => $q->where('shift_id', $occurrence->shift_id))
+            ->when(OccurrenceAssignee::query()->where('occurrence_id', $occurrence->id)->exists(), fn (Builder $q) => $q->whereIn('created_by', OccurrenceAssignee::query()->where('occurrence_id', $occurrence->id)->select('user_id')))
             ->when($occurrence->resource_id !== null, fn (Builder $q) => $q->where('resource_id', $occurrence->resource_id))
             // Only entries that did not say what they are for (ADR-0030 §4.3).
             ->whereNull('schedule_link')
@@ -625,6 +665,22 @@ final class Schedules
         if ($entry !== null) {
             self::meet($occurrence, $schedule, $entry);
         }
+    }
+
+    /**
+     * Occurrences a person's entry may meet (ADR-0037 A9): theirs, or
+     * nobody's in particular; when it names assignees (individual,
+     * department, shared among assigned people), only if they are one;
+     * for a shift, only an entry recorded in it.
+     *
+     * @param  Builder<ScheduleOccurrence>  $query
+     */
+    private static function forAuthor(Builder $query, string $userId, ?string $shiftId): void
+    {
+        $query->where(fn (Builder $q) => $q->whereNull('responsible_id')->orWhere('responsible_id', $userId))
+            ->where(fn (Builder $q) => $q->whereNull('shift_id')->when($shiftId !== null, fn (Builder $s) => $s->orWhere('shift_id', $shiftId)))
+            ->where(fn (Builder $q) => $q->whereNotExists(fn ($e) => $e->from('log_occurrence_assignees')->whereColumn('occurrence_id', 'log_schedule_occurrences.id'))
+                ->orWhereExists(fn ($e) => $e->from('log_occurrence_assignees')->whereColumn('occurrence_id', 'log_schedule_occurrences.id')->where('user_id', $userId)));
     }
 
     /**

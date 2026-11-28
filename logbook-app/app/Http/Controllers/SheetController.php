@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Logbook\Access;
 use App\Logbook\Assignments;
 use App\Logbook\Fields;
+use App\Logbook\LogCategories;
 use App\Logbook\Models\AuditEvent;
 use App\Logbook\Models\Entry;
 use App\Logbook\Models\Logbook;
@@ -97,6 +98,7 @@ class SheetController extends Controller
             'publishedVersion' => $sheet->publishedVersion?->version,
             'types' => collect(Fields::TYPES)->map(fn ($label, $value) => ['value' => $value, 'label' => $label, 'settings' => Fields::SETTINGS[$value]])->values(),
             'members' => WorkspaceMember::options(),
+            'categories' => LogCategories::options(),
             'resources' => self::resourceOptions(),
             'history' => AuditEvent::query()->where('subject_type', 'log_sheet')->where('subject_id', $sheet->id)
                 ->latest('created_at')->limit(20)->get()
@@ -243,6 +245,7 @@ class SheetController extends Controller
             'instructions' => $sheet->instructions, 'status' => $sheet->status, 'reviewRequired' => $sheet->review_required,
             'version' => $sheet->publishedVersion?->version, 'hasDraft' => $sheet->draftVersion()->exists(),
             'logbook' => ['id' => $sheet->logbook_id, 'name' => $sheet->logbook->name, 'status' => $sheet->logbook->status],
+            'categoryId' => $sheet->category_id, 'effectiveFrom' => $sheet->effective_from?->toDateString(), 'effectiveTo' => $sheet->effective_to?->toDateString(),
         ];
     }
 
@@ -273,7 +276,11 @@ class SheetController extends Controller
             'description' => ['nullable', 'string', 'max:2000'],
             'instructions' => ['nullable', 'string', 'max:5000'],
             'review_required' => ['boolean'],
-        ], ['code.regex' => 'Two to ten letters or digits, starting with a letter (it begins every reference).', 'code.unique' => 'Another log sheet uses this code.', 'code.not_in' => 'TASK and EXC begin task and exception references: choose another code.']);
+            // ADR-0037: a category, and the days the sheet is in effect.
+            'category_id' => ['nullable', 'uuid', Rule::exists('log_categories', 'id')->where('organization_id', $this->organizationId())->where('active', true)],
+            'effective_from' => ['nullable', 'date_format:Y-m-d'],
+            'effective_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:effective_from'],
+        ], ['effective_to.after_or_equal' => 'The last day comes after the first.', 'code.regex' => 'Two to ten letters or digits, starting with a letter (it begins every reference).', 'code.unique' => 'Another log sheet uses this code.', 'code.not_in' => 'TASK and EXC begin task and exception references: choose another code.']);
     }
 
     private function organizationId(): string

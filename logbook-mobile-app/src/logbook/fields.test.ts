@@ -1,5 +1,5 @@
 /// <reference types="jest" />
-import { check, clean, defaults, number, summary, text, visible } from './fields';
+import { canFill, check, clean, defaults, number, summary, text, visible } from './fields';
 import type { FieldDef } from './types';
 
 const f = (type: FieldDef['type'], extra: Partial<FieldDef> = {}): FieldDef => ({ name: 'x', label: 'X', type, required: false, ...extra });
@@ -65,5 +65,33 @@ describe('field rules (the server\'s, on the phone)', () => {
     expect(text(f('user'), 'u1', { u1: 'Ada' })).toBe('Ada');
     expect(summary([f('text', { name: 'a' }), f('integer', { name: 'b' })], { a: 'Pump 2', b: 7 })).toBe('Pump 2 · 7');
     expect(defaults([f('integer', { default: 3 }), f('text', { name: 'y' })])).toEqual({ x: 3 });
+  });
+
+  it('runs the ADR-0037 engine: sections, rules, calculations, tables', () => {
+    const fields: FieldDef[] = [
+      f('section', { name: 'start', label: 'Start' }),
+      f('decimal', { name: 'open', required: true }),
+      f('decimal', { name: 'close', required: true }),
+      f('calculated', { name: 'used', calc: { op: 'difference', fields: ['close', 'open'], decimals: 1 } }),
+      f('text', { name: 'note', rules: [{ when: { all: [{ field: 'used', op: 'gt', value: 100 }] }, then: 'require' }] }),
+      f('table', {
+        name: 'lines',
+        min_rows: 1,
+        columns: [f('text', { name: 'item', required: true }), f('integer', { name: 'qty', required: true })],
+      }),
+      f('checklist', { name: 'checks', required: true, items: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }] }),
+    ];
+    const out = clean(fields, { open: '10', close: '150.25', used: '999', lines: [{ id: 'r1', item: 'Oil', qty: '2' }, { id: 'r2' }, { item: 'Rag' }], checks: { a: 'pass' } }, {}, true);
+    // The calculation is worked out here, never taken from input.
+    expect(out.values.used).toBe('140.3');
+    expect(out.errors.note).toBe('This field is required.');
+    // Empty rows dropped, ids kept, row errors keyed by row and column.
+    expect((out.values.lines as { id: string }[]).map((r) => r.id).slice(0, 1)).toEqual(['r1']);
+    expect(out.errors['lines.2.qty']).toBe('This field is required.');
+    expect(out.errors.checks).toBe('Answer every item.');
+    expect(canFill({ fields, engine: 2 })).toBe(true);
+    expect(canFill({ fields, engine: 3 })).toBe(false);
+    expect(canFill({ fields: [f('reference' as FieldDef['type'])] })).toBe(false);
+    expect(text(fields[6], { a: 'pass', b: 'fail' })).toBe('1 pass, 1 fail: B');
   });
 });

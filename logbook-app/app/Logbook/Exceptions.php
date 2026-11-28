@@ -31,6 +31,14 @@ use Illuminate\Validation\ValidationException;
  */
 final class Exceptions
 {
+    /** Technicians and supervisors who fix issues they reach (catalog 1.5.0). */
+    public const RESOLVE = 'logbook.issues.resolve';
+
+    public const STATUS_LABELS = [
+        'open' => 'Open', 'in_progress' => 'In progress', 'awaiting_parts' => 'Awaiting parts', 'deferred' => 'Deferred',
+        'resolved' => 'Resolved', 'closed' => 'Closed', 'duplicate' => 'Duplicate',
+    ];
+
     /**
      * Exceptions a member may see: about an entry they can read, a logbook
      * they reach, or none (for task managers); and always the ones they
@@ -84,7 +92,7 @@ final class Exceptions
      * A problem reported by a person, from an entry (that they can read)
      * or about a logbook.
      *
-     * @param  array<string, mixed>  $data  title, description, severity, log_entry_id, logbook_id, resource_id, field, assignee_id, due_at
+     * @param  array<string, mixed>  $data  title, description, severity, log_entry_id, logbook_id, resource_id, field, assignee_id, due_at, category, impact, restriction
      */
     public static function report(array $data, User $by): LogException
     {
@@ -97,6 +105,12 @@ final class Exceptions
         if (! in_array($severity, LogException::SEVERITIES, true)) {
             $errors['severity'] = 'Choose a severity.';
         }
+        foreach (['category' => LogException::CATEGORIES, 'impact' => LogException::IMPACTS, 'restriction' => LogException::RESTRICTIONS] as $key => $allowed) {
+            if (($data[$key] ?? null) !== null && $data[$key] !== '' && ! array_key_exists((string) $data[$key], $allowed)) {
+                $errors[$key] = 'Choose one of the options offered.';
+            }
+        }
+        $restriction = is_string($data['restriction'] ?? null) && $data['restriction'] !== '' ? $data['restriction'] : 'none';
         $entry = null;
         $logbookId = is_string($data['logbook_id'] ?? null) && $data['logbook_id'] !== '' ? $data['logbook_id'] : null;
         if (is_string($data['log_entry_id'] ?? null) && $data['log_entry_id'] !== '') {
@@ -124,11 +138,14 @@ final class Exceptions
                 $errors['field'] = 'This entry has no such field.';
             }
         }
+        if ($restriction !== 'none' && $resourceId === null) {
+            $errors['restriction'] = 'Choose the asset the restriction is for.';
+        }
         if ($errors !== []) {
             throw ValidationException::withMessages($errors);
         }
 
-        return DB::transaction(function () use ($data, $by, $title, $severity, $entry, $logbookId, $resourceId, $field) {
+        return DB::transaction(function () use ($data, $by, $title, $severity, $entry, $logbookId, $resourceId, $field, $restriction) {
             $exception = LogException::query()->create([
                 'reference' => References::next(References::EXCEPTIONS['sequence'], References::EXCEPTIONS['prefix']),
                 'title' => $title,
@@ -143,8 +160,18 @@ final class Exceptions
                 'field_label' => $field['label'] ?? null,
                 'recorded_value' => $field !== null ? mb_substr((string) Fields::text($field, $entry->values[$field['name']] ?? null), 0, 500) : null,
                 'raised_by' => $by->id,
+                'category' => is_string($data['category'] ?? null) && $data['category'] !== '' ? $data['category'] : null,
+                'impact' => is_string($data['impact'] ?? null) && $data['impact'] !== '' ? $data['impact'] : null,
+                'restriction' => $restriction,
             ]);
-            AuditTrail::record('exception.raised', $exception, $by, ['severity' => $severity, 'entry' => $entry?->reference]);
+            AuditTrail::record('exception.raised', $exception, $by, [
+                'severity' => $severity, 'entry' => $entry?->reference,
+                'restriction' => $restriction !== 'none' ? LogException::RESTRICTIONS[$restriction] : null,
+            ]);
+            // Safety first (ADR-0034 §14): whoever reports it takes the asset out of use.
+            if ($restriction !== 'none') {
+                AssetCondition::settle($exception->resource()->firstOrFail(), $by);
+            }
             Notifications::later(self::class, 'notifyRaised', [$exception->id, $by->id]);
 
             if (is_string($data['assignee_id'] ?? null) && $data['assignee_id'] !== '' && self::manages($exception)) {
@@ -169,6 +196,8 @@ final class Exceptions
             [$source, $expected] = match (true) {
                 ($field['raise_exception'] ?? false) === true && isset($deviations[$field['name']]) => ['reading', 'Normal range '.$deviations[$field['name']]['range']],
                 is_array($field['exception_values'] ?? null) && $value !== null && self::listed($field, $value) => ['check', 'Not '.self::answers($field, array_values($field['exception_values']))],
+                // ADR-0037: a checklist item marked failed.
+                $field['type'] === 'checklist' && ($field['raise_exception'] ?? false) === true && is_array($value) && in_array('fail', $value, true) => ['check', 'Every item passes'],
                 default => [null, null],
             };
             if ($source === null || ! Fields::visible($field, $entry->values, $fields)) {
@@ -239,11 +268,12 @@ final class Exceptions
             if ($exception->status === 'in_progress') {
                 return $exception;
             }
-            if ($exception->status !== 'open') {
-                throw ValidationException::withMessages(['exception' => 'This exception is '.$exception->status.'.']);
+            if (! in_array($exception->status, ['open', 'awaiting_parts', 'deferred'], true)) {
+                throw ValidationException::withMessages(['exception' => 'This exception is '.self::label($exception->status).'.']);
             }
-            $exception->forceFill(['status' => 'in_progress', 'revision' => $exception->revision + 1])->save();
-            AuditTrail::record('exception.started', $exception, $by);
+            $from = $exception->status;
+            $exception->forceFill(['status' => 'in_progress', 'deferred_until' => null, 'revision' => $exception->revision + 1])->save();
+            AuditTrail::record('exception.started', $exception, $by, $from !== 'open' ? ['from' => self::label($from)] : []);
 
             return $exception;
         });
@@ -282,6 +312,9 @@ final class Exceptions
             if ($exception->resolved_by === $by->id) {
                 throw ValidationException::withMessages(['exception' => 'Someone other than whoever resolved it closes it.']);
             }
+            if ($exception->restricts()) {
+                throw ValidationException::withMessages(['exception' => 'Clear the safety restriction first: someone confirms the asset is safe to use.']);
+            }
             $exception->forceFill(['status' => 'closed', 'closed_at' => now(), 'closed_by' => $by->id, 'revision' => $exception->revision + 1])->save();
             AuditTrail::record('exception.closed', $exception, $by);
             Notifications::later(self::class, 'notifyEvent', [$exception->id, $by->id, 'exception.closed']);
@@ -299,12 +332,16 @@ final class Exceptions
             if ($exception->isOpen()) {
                 throw ValidationException::withMessages(['exception' => 'This exception is still open.']);
             }
-            $from = $exception->status;
+            $from = self::label($exception->status);
             $exception->forceFill([
                 'status' => $exception->assignee_id !== null ? 'in_progress' : 'open',
                 'reopened_at' => now(), 'closed_at' => null, 'closed_by' => null, 'resolved_at' => null, 'resolved_by' => null,
+                'cleared_at' => null, 'cleared_by' => null, 'clearance_note' => null, 'duplicate_of_id' => null,
                 'revision' => $exception->revision + 1,
             ])->save();
+            if ($exception->restriction !== 'none' && $exception->resource_id !== null) {
+                AssetCondition::settle($exception->resource()->firstOrFail(), $by);
+            }
             Reminders::plan('exception', $exception->id, $exception->due_at !== null ? ['before:1440', 'after:0'] : [], null, $exception->due_at);
             AuditTrail::record('exception.reopened', $exception, $by, ['from' => $from, 'reason' => $reason]);
             Notifications::later(self::class, 'notifyEvent', [$exception->id, $by->id, 'exception.reopened']);
@@ -313,7 +350,163 @@ final class Exceptions
         });
     }
 
+    /** Work waits for parts (ADR-0034 §14); start picks it up again. */
+    public static function awaitParts(LogException $exception, User $by, ?string $note, ?int $revision = null): LogException
+    {
+        return DB::transaction(function () use ($exception, $by, $note, $revision) {
+            $exception = self::lock($exception, $revision);
+            self::mustWork($exception, $by);
+            if (! in_array($exception->status, ['open', 'in_progress'], true)) {
+                throw ValidationException::withMessages(['exception' => 'This exception is '.self::label($exception->status).'.']);
+            }
+            $exception->forceFill(['status' => 'awaiting_parts', 'revision' => $exception->revision + 1])->save();
+            AuditTrail::record('exception.awaiting_parts', $exception, $by, ['note' => self::text($note)]);
+
+            return $exception;
+        });
+    }
+
+    /** A manager puts it off until a date, saying why; it stays the asset's open problem. */
+    public static function defer(LogException $exception, User $by, mixed $until, ?string $reason, ?int $revision = null): LogException
+    {
+        $reason = self::text($reason) ?? throw ValidationException::withMessages(['reason' => 'Say why it is deferred.']);
+        $date = is_string($until) && $until !== '' ? CarbonImmutable::parse($until)->startOfDay() : null;
+        if ($date === null || $date->lte(CarbonImmutable::today())) {
+            throw ValidationException::withMessages(['deferred_until' => 'Choose a date after today.']);
+        }
+
+        return DB::transaction(function () use ($exception, $by, $date, $reason, $revision) {
+            $exception = self::lock($exception, $revision);
+            if (! $exception->isOpen()) {
+                throw ValidationException::withMessages(['exception' => 'This exception is '.self::label($exception->status).'.']);
+            }
+            if ($exception->restricts() && $exception->restriction === 'out_of_service') {
+                throw ValidationException::withMessages(['deferred_until' => 'An asset out of service for this cannot wait: resolve and clear it instead.']);
+            }
+            $exception->forceFill(['status' => 'deferred', 'deferred_until' => $date->toDateString(), 'revision' => $exception->revision + 1])->save();
+            AuditTrail::record('exception.deferred', $exception, $by, ['until' => $date->toDateString(), 'reason' => $reason]);
+
+            return $exception;
+        });
+    }
+
+    /** The same problem as another issue: kept, linked, and no longer counted. */
+    public static function markDuplicate(LogException $exception, string $originalId, User $by, ?int $revision = null): LogException
+    {
+        $original = self::visible()->whereKey($originalId)->where('status', '!=', 'duplicate')->first();
+        if ($original === null || $original->id === $exception->id) {
+            throw ValidationException::withMessages(['duplicate_of_id' => 'Choose another issue you can see.']);
+        }
+
+        return DB::transaction(function () use ($exception, $original, $by, $revision) {
+            $exception = self::lock($exception, $revision);
+            if (! $exception->isOpen()) {
+                throw ValidationException::withMessages(['exception' => 'This exception is '.self::label($exception->status).'.']);
+            }
+            $open = $exception->tasks()->whereIn('status', ['pending', 'in_progress', 'returned', 'awaiting_verification'])->count();
+            if ($open > 0) {
+                throw ValidationException::withMessages(['duplicate_of_id' => 'Finish or cancel its corrective tasks first.']);
+            }
+            $exception->forceFill([
+                'status' => 'duplicate', 'duplicate_of_id' => $original->id, 'closed_at' => now(), 'closed_by' => $by->id,
+                'revision' => $exception->revision + 1,
+            ])->save();
+            Reminders::cancel('exception', $exception->id);
+            AuditTrail::record('exception.duplicate', $exception, $by, ['of' => $original->reference]);
+            if ($exception->restriction !== 'none' && $exception->resource_id !== null) {
+                AssetCondition::settle($exception->resource()->firstOrFail(), $by);
+            }
+
+            return $exception;
+        });
+    }
+
+    /**
+     * Someone confirms the asset is safe to use again (ADR-0034 §14): after
+     * the fix, never before. An asset that was out of service is cleared
+     * by someone other than whoever resolved the issue.
+     */
+    public static function clear(LogException $exception, User $by, ?string $note, ?int $revision = null): LogException
+    {
+        $note = self::text($note) ?? throw ValidationException::withMessages(['clearance_note' => 'Say what was checked.']);
+
+        return DB::transaction(function () use ($exception, $by, $note, $revision) {
+            $exception = self::lock($exception, $revision);
+            if (! $exception->restricts()) {
+                throw ValidationException::withMessages(['exception' => 'Nothing to clear: this issue does not restrict the asset.']);
+            }
+            if (! in_array($exception->status, ['resolved', 'closed'], true)) {
+                throw ValidationException::withMessages(['clearance_note' => 'Resolve the issue first, then clear the asset for use.']);
+            }
+            if ($exception->restriction === 'out_of_service' && $exception->resolved_by === $by->id) {
+                throw ValidationException::withMessages(['clearance_note' => 'Someone other than whoever resolved it clears an asset that was out of service.']);
+            }
+            $exception->forceFill(['cleared_at' => now(), 'cleared_by' => $by->id, 'clearance_note' => $note, 'revision' => $exception->revision + 1])->save();
+            AuditTrail::record('exception.cleared', $exception, $by, ['restriction' => LogException::RESTRICTIONS[$exception->restriction], 'note' => $note]);
+            AssetCondition::settle($exception->resource()->firstOrFail(), $by);
+
+            return $exception;
+        });
+    }
+
+    /** Who may clear a restriction: issue resolvers and asset managers who reach it. */
+    public static function clears(LogException $exception, ?Member $member = null): bool
+    {
+        $member ??= Member::current();
+
+        return self::manages($exception, $member) || $member->can('logbook.assets.manage') || $member->can('logbook.manage')
+            || ($member->can(self::RESOLVE) && self::reaches($exception, $member));
+    }
+
+    /** Works on it: the assignee, a manager, or an issue resolver who reaches it. */
+    public static function works(LogException $exception, ?Member $member = null): bool
+    {
+        $member ??= Member::current();
+
+        return $exception->assignee_id === $member->id || self::manages($exception, $member)
+            || ($member->can(self::RESOLVE) && self::reaches($exception, $member));
+    }
+
+    public static function label(string $status): string
+    {
+        return self::STATUS_LABELS[$status] ?? $status;
+    }
+
     // ---- Notifications ----
+
+    /**
+     * An issue on an asset raised straight from the field: a rental's
+     * damage (ADR-0035) or a phone report (ADR-0034 phase 4). No logbook
+     * needed; the caller checks who may.
+     *
+     * @param  array<string, mixed>  $data  title, description, severity, restriction, category
+     */
+    public static function raiseOnAsset(LogResource $resource, array $data, User $by, ?string $rentalId = null, ?string $prefix = null, ?string $key = null): LogException
+    {
+        $text = fn (mixed $v): ?string => is_string($v) && trim($v) !== '' ? mb_substr(trim($v), 0, 2000) : null;
+        $title = $text($data['title'] ?? null);
+        if ($title === null) {
+            throw ValidationException::withMessages(['title' => 'Say what is wrong.']);
+        }
+        $severity = is_string($data['severity'] ?? null) && in_array($data['severity'], LogException::SEVERITIES, true) ? $data['severity'] : 'medium';
+        $restriction = is_string($data['restriction'] ?? null) && array_key_exists($data['restriction'], LogException::RESTRICTIONS) ? $data['restriction'] : 'none';
+        $category = is_string($data['category'] ?? null) && array_key_exists($data['category'], LogException::CATEGORIES) ? $data['category'] : 'damage';
+        $description = $text($data['description'] ?? null);
+        $issue = LogException::query()->create([
+            'reference' => References::next(References::EXCEPTIONS['sequence'], References::EXCEPTIONS['prefix']),
+            'title' => mb_substr($title, 0, 160),
+            'description' => $prefix !== null ? trim("{$prefix} · ".($description ?? '')) : $description,
+            'source' => 'manual', 'severity' => $severity, 'category' => $category, 'restriction' => $restriction,
+            'resource_id' => $resource->id, 'raised_by' => $by->id, 'rental_agreement_id' => $rentalId, 'client_key' => $key,
+        ]);
+        AuditTrail::record('exception.raised', $issue, $by, array_filter(['rental' => $prefix, 'from' => $key !== null ? 'phone' : null]));
+        Notifications::later(self::class, 'notifyRaised', [$issue->id, $by->id]);
+        if ($restriction !== 'none') {
+            AssetCondition::settle($resource->fresh() ?? $resource, $by);
+        }
+
+        return $issue;
+    }
 
     public static function notifyRaised(string $exceptionId, ?string $actorId): void
     {
@@ -415,8 +608,8 @@ final class Exceptions
 
     private static function mustWork(LogException $exception, User $by): void
     {
-        if ($exception->assignee_id !== $by->id && ! self::manages($exception)) {
-            abort(403, 'Only the person it is assigned to, or a manager, works on this exception.');
+        if ($exception->assignee_id !== $by->id && ! self::works($exception)) {
+            abort(403, 'Only the person it is assigned to, an issue resolver or a manager works on this exception.');
         }
     }
 

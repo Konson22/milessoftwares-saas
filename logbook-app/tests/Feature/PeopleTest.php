@@ -35,7 +35,7 @@ it('shows Logbook\'s people, the rest of the workspace and open invitations', fu
         ->has('invitations', 1)
         // A Manager gives the delegable roles only.
         ->where('roles', fn ($roles) => collect($roles)->where('assignable', true)->pluck('key')->sort()->values()->all()
-            === ['logbook_contributor', 'logbook_reviewer', 'logbook_viewer']));
+            === ['logbook_contributor', 'logbook_driver', 'logbook_inspector', 'logbook_reviewer', 'logbook_technician', 'logbook_viewer']));
 });
 
 it('shows the invitation page with the roles this member gives, and returns to the list once sent', function () {

@@ -198,7 +198,13 @@ final class Entries
             $version = $entry->version;
             $values = self::clean($version, $entry->values, self::files($entry), requireAll: true);
             Tracks::checkRequired($entry);
+            Tracks::checkCar($entry);
             Shifts::checkRequired($entry);
+            // ADR-0037: a sheet takes entries for the days it is in effect.
+            $day = Assignments::localDay($entry->activity_started_at ?? $entry->occurred_at);
+            if (! $sheet->effectiveOn($day)) {
+                throw ValidationException::withMessages(['occurred_at' => $sheet->name.' takes entries '.self::effectiveWords($sheet).'.']);
+            }
             // ADR-0032: on an "assigned only" sheet the asset must be the author's on the day it started.
             Assignments::check($version, $values, $entry->created_by, $entry->activity_started_at ?? $entry->occurred_at);
             Dispatches::check($entry, $values);
@@ -401,6 +407,20 @@ final class Entries
         $id = $field === null ? null : ($values[$field] ?? null);
 
         return is_string($id) && $id !== '' ? $id : null;
+    }
+
+    /** "from 1 Dec 2026", "until 31 Mar 2027", "from 1 Dec 2026 to 31 Mar 2027". */
+    public static function effectiveWords(LogSheet $sheet): string
+    {
+        $from = $sheet->effective_from?->format('j M Y');
+        $to = $sheet->effective_to?->format('j M Y');
+
+        return match (true) {
+            $from !== null && $to !== null => "from {$from} to {$to}",
+            $from !== null => "from {$from}",
+            $to !== null => "until {$to}",
+            default => 'every day',
+        };
     }
 
     private static function open(LogSheet $sheet): void

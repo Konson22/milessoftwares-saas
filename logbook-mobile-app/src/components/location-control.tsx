@@ -18,6 +18,7 @@ export function LocationControl({
   trackId,
   trip,
   error,
+  clash = null,
   onChange,
   onTrack,
 }: {
@@ -27,6 +28,8 @@ export function LocationControl({
   /** The trip open on this phone, when in the same logbook. */
   trip: LocalTrack | null;
   error?: string;
+  /** Why the entry cannot be linked to the trip in progress (another vehicle), or null. */
+  clash?: string | null;
   onChange: (value: EntryLocation | null) => void;
   onTrack: (id: string | null) => void;
 }) {
@@ -72,7 +75,8 @@ export function LocationControl({
         <Button title={value ? 'Take again' : 'Take location'} icon="locate-outline" variant="outline" loading={busy} onPress={() => void take()} />
         {value && <Button title="Remove" variant="ghost" disabled={busy} onPress={() => onChange(null)} />}
       </View>
-      {trip && (
+      {trip && clash && trackId !== trip.id && <Text className="text-sm text-amber-800">{clash}</Text>}
+      {trip && (!clash || trackId === trip.id) && (
         <Pressable
           accessibilityRole="checkbox"
           accessibilityState={{ checked: trackId === trip.id }}
@@ -81,7 +85,7 @@ export function LocationControl({
           <View className={`size-5 items-center justify-center rounded border ${trackId === trip.id ? 'border-brand-600 bg-brand-600' : 'border-slate-400 bg-white'}`}>
             {trackId === trip.id && <Text className="text-xs font-bold text-white">✓</Text>}
           </View>
-          <Text className="flex-1 text-sm text-slate-700">Written on the trip in progress ({trip.resource?.label ?? trip.sheet.code})</Text>
+          <Text className="flex-1 text-sm text-slate-700">Written on the trip in progress ({trip.resource?.label ?? `${trip.logbook}, no vehicle`})</Text>
         </Pressable>
       )}
       {problem && <Text className="text-sm text-red-700">{problem}</Text>}

@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $logbook_id
  * @property string $log_sheet_id
  * @property string $log_resource_id
+ * @property string|null $asset_allocation_id the vehicle booking it was planned from (ADR-0036 phase 4)
  * @property string $user_id the driver
  * @property CarbonImmutable $planned_on
  * @property string|null $planned_time H:i, workspace time

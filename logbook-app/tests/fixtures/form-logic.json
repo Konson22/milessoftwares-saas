@@ -1,0 +1,283 @@
+{
+    "about": "ADR-0037 A4/A5: one table of cases for the form rules and calculations. Run by Pest (FormLogicCasesTest) and by the phone's Jest (form-logic.test.ts). An expected value of null means: no value. Only the keys listed are checked.",
+    "cases": [
+        {
+            "name": "a show_if from before rules still works",
+            "fields": [
+                { "name": "running", "label": "Running", "type": "yes_no" },
+                { "name": "hours", "label": "Hours", "type": "decimal", "show_if": { "field": "running", "in": ["yes"] } }
+            ],
+            "values": { "running": false, "hours": "5" },
+            "expect": { "visible": { "hours": false }, "values": { "hours": null } }
+        },
+        {
+            "name": "show when all conditions hold",
+            "fields": [
+                { "name": "running", "label": "Running", "type": "yes_no" },
+                { "name": "hours", "label": "Hours", "type": "decimal" },
+                {
+                    "name": "reason", "label": "Why so long", "type": "text",
+                    "rules": [{ "when": { "all": [{ "field": "running", "op": "eq", "value": "yes" }, { "field": "hours", "op": "gt", "value": "12" }] }, "then": "show" }]
+                }
+            ],
+            "values": { "running": true, "hours": "12.5", "reason": "Grid down" },
+            "expect": { "visible": { "reason": true }, "values": { "reason": "Grid down" } }
+        },
+        {
+            "name": "hidden when one of all fails, and its value is dropped",
+            "fields": [
+                { "name": "running", "label": "Running", "type": "yes_no" },
+                { "name": "hours", "label": "Hours", "type": "decimal" },
+                {
+                    "name": "reason", "label": "Why so long", "type": "text",
+                    "rules": [{ "when": { "all": [{ "field": "running", "op": "eq", "value": "yes" }, { "field": "hours", "op": "gt", "value": "12" }] }, "then": "show" }]
+                }
+            ],
+            "values": { "running": true, "hours": "12", "reason": "Grid down" },
+            "expect": { "visible": { "reason": false }, "required": { "reason": false }, "values": { "reason": null } }
+        },
+        {
+            "name": "any: one condition is enough",
+            "fields": [
+                { "name": "temp", "label": "Temperature", "type": "decimal", "unit": "°C" },
+                {
+                    "name": "action", "label": "Action taken", "type": "textarea",
+                    "rules": [{ "when": { "any": [{ "field": "temp", "op": "lt", "value": "2" }, { "field": "temp", "op": "gt", "value": "8" }] }, "then": "require" }]
+                }
+            ],
+            "values": { "temp": "9.1" },
+            "expect": { "visible": { "action": true }, "required": { "action": true } }
+        },
+        {
+            "name": "require does not hold inside the range",
+            "fields": [
+                { "name": "temp", "label": "Temperature", "type": "decimal", "unit": "°C" },
+                {
+                    "name": "action", "label": "Action taken", "type": "textarea",
+                    "rules": [{ "when": { "any": [{ "field": "temp", "op": "lt", "value": "2" }, { "field": "temp", "op": "gt", "value": "8" }] }, "then": "require" }]
+                }
+            ],
+            "values": { "temp": "5" },
+            "expect": { "required": { "action": false } }
+        },
+        {
+            "name": "a warning shows with its message; numbers compare by value, not as text",
+            "fields": [
+                { "name": "hours", "label": "Hours", "type": "decimal" },
+                {
+                    "name": "notes", "label": "Notes", "type": "text",
+                    "rules": [{ "when": { "all": [{ "field": "hours", "op": "gte", "value": "10" }] }, "then": "warn", "message": "Check the hour meter." }]
+                }
+            ],
+            "values": { "hours": "9.5" },
+            "expect": { "warnings": { "notes": null } }
+        },
+        {
+            "name": "a warning holds at ten",
+            "fields": [
+                { "name": "hours", "label": "Hours", "type": "decimal" },
+                {
+                    "name": "notes", "label": "Notes", "type": "text",
+                    "rules": [{ "when": { "all": [{ "field": "hours", "op": "gte", "value": "10" }] }, "then": "warn", "message": "Check the hour meter." }]
+                }
+            ],
+            "values": { "hours": "10" },
+            "expect": { "warnings": { "notes": ["Check the hour meter."] } }
+        },
+        {
+            "name": "between, one of, contains, empty and answered",
+            "fields": [
+                { "name": "pressure", "label": "Pressure", "type": "integer" },
+                { "name": "zone", "label": "Zone", "type": "select_one", "choices": [{ "value": "a", "label": "A" }, { "value": "b", "label": "B" }, { "value": "c", "label": "C" }] },
+                { "name": "faults", "label": "Faults", "type": "select_multiple", "choices": [{ "value": "leak", "label": "Leak" }, { "value": "noise", "label": "Noise" }] },
+                { "name": "remark", "label": "Remark", "type": "text" },
+                { "name": "f1", "label": "F1", "type": "text", "rules": [{ "when": { "all": [{ "field": "pressure", "op": "between", "value": "2", "value2": "4" }] }, "then": "show" }] },
+                { "name": "f2", "label": "F2", "type": "text", "rules": [{ "when": { "all": [{ "field": "zone", "op": "in", "value": ["b", "c"] }] }, "then": "show" }] },
+                { "name": "f3", "label": "F3", "type": "text", "rules": [{ "when": { "all": [{ "field": "faults", "op": "contains", "value": "leak" }] }, "then": "show" }] },
+                { "name": "f4", "label": "F4", "type": "text", "rules": [{ "when": { "all": [{ "field": "remark", "op": "empty" }] }, "then": "show" }] },
+                { "name": "f5", "label": "F5", "type": "text", "rules": [{ "when": { "all": [{ "field": "remark", "op": "not_empty" }] }, "then": "show" }] },
+                { "name": "f6", "label": "F6", "type": "text", "rules": [{ "when": { "all": [{ "field": "zone", "op": "neq", "value": "a" }] }, "then": "show" }] },
+                { "name": "f7", "label": "F7", "type": "text", "rules": [{ "when": { "all": [{ "field": "remark", "op": "neq", "value": "x" }] }, "then": "show" }] }
+            ],
+            "values": { "pressure": 4, "zone": "c", "faults": ["noise", "leak"] },
+            "expect": { "visible": { "f1": true, "f2": true, "f3": true, "f4": true, "f5": false, "f6": true, "f7": false } }
+        },
+        {
+            "name": "a condition on a hidden field holds only for empty",
+            "fields": [
+                { "name": "running", "label": "Running", "type": "yes_no" },
+                { "name": "hours", "label": "Hours", "type": "decimal", "rules": [{ "when": { "all": [{ "field": "running", "op": "eq", "value": "yes" }] }, "then": "show" }] },
+                { "name": "long", "label": "Long run", "type": "text", "rules": [{ "when": { "all": [{ "field": "hours", "op": "gt", "value": "1" }] }, "then": "show" }] },
+                { "name": "none", "label": "No hours", "type": "text", "rules": [{ "when": { "all": [{ "field": "hours", "op": "empty" }] }, "then": "show" }] }
+            ],
+            "values": { "running": false, "hours": "6" },
+            "expect": { "visible": { "hours": false, "long": false, "none": true }, "values": { "hours": null } }
+        },
+        {
+            "name": "a hidden section hides its fields until the next section",
+            "fields": [
+                { "name": "has_vehicle", "label": "Vehicle used", "type": "yes_no" },
+                { "name": "vehicle", "label": "Vehicle", "type": "section", "rules": [{ "when": { "all": [{ "field": "has_vehicle", "op": "eq", "value": "yes" }] }, "then": "show" }] },
+                { "name": "km", "label": "Kilometres", "type": "decimal" },
+                { "name": "after", "label": "After", "type": "section" },
+                { "name": "notes", "label": "Notes", "type": "text" }
+            ],
+            "values": { "has_vehicle": false, "km": "40", "notes": "ok" },
+            "expect": { "visible": { "vehicle": false, "km": false, "after": true, "notes": true }, "values": { "km": null, "notes": "ok" } }
+        },
+        {
+            "name": "difference of two readings, rounded",
+            "fields": [
+                { "name": "opening", "label": "Opening km", "type": "decimal", "unit": "km" },
+                { "name": "closing", "label": "Closing km", "type": "decimal", "unit": "km" },
+                { "name": "driven", "label": "Driven", "type": "calculated", "unit": "km", "calc": { "op": "difference", "fields": ["closing", "opening"], "decimals": 1 } }
+            ],
+            "values": { "opening": "10250.4", "closing": "10388.25" },
+            "expect": { "values": { "driven": "137.9" } }
+        },
+        {
+            "name": "a missing input gives no value, never zero",
+            "fields": [
+                { "name": "opening", "label": "Opening km", "type": "decimal" },
+                { "name": "closing", "label": "Closing km", "type": "decimal" },
+                { "name": "driven", "label": "Driven", "type": "calculated", "calc": { "op": "difference", "fields": ["closing", "opening"], "decimals": 1 } }
+            ],
+            "values": { "opening": "10250" },
+            "expect": { "values": { "driven": null }, "errors": { "driven": null } }
+        },
+        {
+            "name": "dividing by zero is said, not guessed",
+            "fields": [
+                { "name": "litres", "label": "Litres", "type": "decimal" },
+                { "name": "hours", "label": "Hours", "type": "decimal" },
+                { "name": "rate", "label": "Litres per hour", "type": "calculated", "calc": { "op": "ratio", "fields": ["litres", "hours"], "decimals": 2 } }
+            ],
+            "values": { "litres": "40", "hours": "0" },
+            "expect": { "values": { "rate": null }, "errors": { "rate": "Cannot divide by zero." } }
+        },
+        {
+            "name": "ratio and percentage",
+            "fields": [
+                { "name": "done", "label": "Done", "type": "integer" },
+                { "name": "planned", "label": "Planned", "type": "integer" },
+                { "name": "share", "label": "Share", "type": "calculated", "calc": { "op": "percentage", "fields": ["done", "planned"], "decimals": 1 } },
+                { "name": "per", "label": "Per", "type": "calculated", "calc": { "op": "ratio", "fields": ["done", "planned"], "decimals": 3 } }
+            ],
+            "values": { "done": 2, "planned": 3 },
+            "expect": { "values": { "share": "66.7", "per": "0.667" } }
+        },
+        {
+            "name": "rounding is half away from zero on both sides",
+            "fields": [
+                { "name": "a", "label": "A", "type": "decimal" },
+                { "name": "b", "label": "B", "type": "decimal" },
+                { "name": "avg", "label": "Average", "type": "calculated", "calc": { "op": "average", "fields": ["a", "b"], "decimals": 0 } },
+                { "name": "neg", "label": "Negative", "type": "calculated", "calc": { "op": "difference", "fields": ["b", "a"], "decimals": 0 } },
+                { "name": "sum", "label": "Sum", "type": "calculated", "calc": { "op": "sum", "fields": ["a", "b"], "decimals": 2 } }
+            ],
+            "values": { "a": "2", "b": "-0.5" },
+            "expect": { "values": { "avg": "1", "neg": "-3", "sum": "1.5" } }
+        },
+        {
+            "name": "sum and count skip empty answers; all empty gives no sum",
+            "fields": [
+                { "name": "a", "label": "A", "type": "integer" },
+                { "name": "b", "label": "B", "type": "integer" },
+                { "name": "c", "label": "C", "type": "integer" },
+                { "name": "total", "label": "Total", "type": "calculated", "calc": { "op": "sum", "fields": ["a", "b", "c"], "decimals": 0 } },
+                { "name": "answered", "label": "Answered", "type": "calculated", "calc": { "op": "count", "fields": ["a", "b", "c"], "decimals": 0 } },
+                { "name": "highest", "label": "Highest", "type": "calculated", "calc": { "op": "max", "fields": ["a", "b", "c"], "decimals": 0 } }
+            ],
+            "values": { "a": 4, "c": 7 },
+            "expect": { "values": { "total": "11", "answered": "2", "highest": "7" } }
+        },
+        {
+            "name": "a duration across midnight",
+            "fields": [
+                { "name": "start", "label": "Start", "type": "time" },
+                { "name": "end", "label": "End", "type": "time" },
+                { "name": "run", "label": "Run time", "type": "calculated", "unit": "h", "calc": { "op": "duration", "fields": ["start", "end"], "unit": "hours", "decimals": 2 } }
+            ],
+            "values": { "start": "22:30", "end": "01:15" },
+            "expect": { "values": { "run": "2.75" } }
+        },
+        {
+            "name": "a duration between dates and times, in minutes",
+            "fields": [
+                { "name": "start", "label": "Start", "type": "datetime" },
+                { "name": "end", "label": "End", "type": "datetime" },
+                { "name": "run", "label": "Run time", "type": "calculated", "calc": { "op": "duration", "fields": ["start", "end"], "unit": "minutes", "decimals": 0 } }
+            ],
+            "values": { "start": "2026-12-31T23:50", "end": "2027-01-01T00:20" },
+            "expect": { "values": { "run": "30" } }
+        },
+        {
+            "name": "a calculation can be compared by a later rule",
+            "fields": [
+                { "name": "opening", "label": "Opening", "type": "decimal" },
+                { "name": "closing", "label": "Closing", "type": "decimal" },
+                { "name": "driven", "label": "Driven", "type": "calculated", "calc": { "op": "difference", "fields": ["closing", "opening"], "decimals": 0 } },
+                { "name": "why", "label": "Why so far", "type": "text", "rules": [{ "when": { "all": [{ "field": "driven", "op": "gt", "value": "500" }] }, "then": "require" }] }
+            ],
+            "values": { "opening": "100", "closing": "700" },
+            "expect": { "values": { "driven": "600" }, "required": { "why": true } }
+        },
+        {
+            "name": "table rows calculate within the row; a total adds a column",
+            "fields": [
+                {
+                    "name": "deliveries", "label": "Deliveries", "type": "table", "min_rows": 0, "max_rows": 50,
+                    "columns": [
+                        { "name": "item", "label": "Item", "type": "text" },
+                        { "name": "qty", "label": "Quantity", "type": "integer" },
+                        { "name": "price", "label": "Unit weight", "type": "decimal", "unit": "kg" },
+                        { "name": "weight", "label": "Weight", "type": "calculated", "unit": "kg", "calc": { "op": "product", "fields": ["qty", "price"], "decimals": 2 } }
+                    ]
+                },
+                { "name": "total", "label": "Total weight", "type": "calculated", "unit": "kg", "calc": { "op": "sum", "column": { "table": "deliveries", "column": "weight" }, "decimals": 2 } },
+                { "name": "rows", "label": "Lines", "type": "calculated", "calc": { "op": "count", "column": { "table": "deliveries", "column": "item" }, "decimals": 0 } }
+            ],
+            "values": {
+                "deliveries": [
+                    { "id": "r1", "item": "Rice", "qty": 3, "price": "25.5" },
+                    { "id": "r2", "item": "Oil", "qty": 2, "price": "4.25" },
+                    { "id": "r3", "item": "Salt" }
+                ]
+            },
+            "expect": {
+                "values": {
+                    "deliveries": [
+                        { "id": "r1", "item": "Rice", "qty": 3, "price": "25.5", "weight": "76.5" },
+                        { "id": "r2", "item": "Oil", "qty": 2, "price": "4.25", "weight": "8.5" },
+                        { "id": "r3", "item": "Salt" }
+                    ],
+                    "total": "85",
+                    "rows": "3"
+                }
+            }
+        },
+        {
+            "name": "rules inside a table row read that row",
+            "fields": [
+                {
+                    "name": "checks", "label": "Checks", "type": "table", "min_rows": 0, "max_rows": 50,
+                    "columns": [
+                        { "name": "ok", "label": "OK", "type": "yes_no" },
+                        { "name": "fault", "label": "Fault", "type": "text", "rules": [{ "when": { "all": [{ "field": "ok", "op": "eq", "value": "no" }] }, "then": "show" }] }
+                    ]
+                }
+            ],
+            "values": { "checks": [{ "id": "a", "ok": true, "fault": "x" }, { "id": "b", "ok": false, "fault": "Leak" }] },
+            "expect": { "values": { "checks": [{ "id": "a", "ok": true }, { "id": "b", "ok": false, "fault": "Leak" }] } }
+        },
+        {
+            "name": "ratings compare as numbers",
+            "fields": [
+                { "name": "condition", "label": "Condition", "type": "rating", "scale": 5 },
+                { "name": "defect", "label": "Defect", "type": "textarea", "rules": [{ "when": { "all": [{ "field": "condition", "op": "lte", "value": "2" }] }, "then": "require" }] }
+            ],
+            "values": { "condition": 2 },
+            "expect": { "required": { "defect": true } }
+        }
+    ]
+}

@@ -1,19 +1,21 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EntryBadges, when } from '@/components/entries';
-import { EntryForm, Input } from '@/components/entry-form';
+import { EntryForm } from '@/components/entry-form';
 import { LocationControl } from '@/components/location-control';
 import { ActivityEnd, CalculationCard, EstimateCard, ReadingPicker, ShiftPicker } from '@/components/recording-controls';
 import { ScreenHeader } from '@/components/screen-header';
 import { TripStops } from '@/components/trip-stops';
 import { Button } from '@/components/ui/button';
+import { DateTimeField } from '@/components/ui/date-time';
+import { Sheet } from '@/components/ui/sheet';
 import { Banner, Card, SectionTitle } from '@/components/ui/misc';
 import { estimate, phoneCalculation, readingAt, readingChoices, recordingOf, shiftAt } from '@/logbook/activity';
-import { assetProblem, offered, readingsForAsset, subjectOf } from '@/logbook/assets';
-import { nowFor, text } from '@/logbook/fields';
+import { assetProblem, offered, readingsForAsset, routeClash, subjectOf } from '@/logbook/assets';
+import { canFill, nowFor, text } from '@/logbook/fields';
 import { editable, fileCounts } from '@/logbook/sync';
 import { reviews, type EntryDetail } from '@/logbook/transport';
 import type { EntryLocation, Item, LocalFile, StoredVersion, Values } from '@/logbook/types';
@@ -22,6 +24,7 @@ import { toast } from '@/store/toast';
 import { useAuth } from '@/store/auth';
 import { useTrips } from '@/store/trips';
 import { useWork } from '@/store/work';
+import type { Occurrence } from '@/logbook/work';
 import { assignedOnly, dispatchOf, legs, localDay, stopProblems, stopsSetting, type Stop } from '@/logbook/vehicle-trips';
 
 /** "YYYY-MM-DD HH:MM" on the phone's clock, to and from the ISO time kept. */
@@ -65,6 +68,18 @@ export default function EntryScreen() {
 
   if (version === undefined) return <View className="flex-1 bg-canvas" />;
 
+  if (editable(item) && version && !canFill(version)) {
+    // ADR-0037 A14: a newer sheet than this build can check is never filled here.
+    return (
+      <View className="flex-1 bg-canvas">
+        <ScreenHeader title="Entry" icon="arrow-back" onIcon={() => router.back()} />
+        <View className="p-4">
+          <Banner tone="info">Update the app to fill this sheet. It uses form features this version of the app does not have; it can be filled on the web meanwhile.</Banner>
+        </View>
+      </View>
+    );
+  }
+
   return editable(item) && version ? <EditEntry key={item.id} item={item} version={version} /> : <ReadEntry item={item} version={version} />;
 }
 
@@ -81,13 +96,21 @@ function EditEntry({ item, version }: { item: Item; version: StoredVersion }) {
   const [occurred, setOccurred] = useState(localTime(item.occurredAt));
   const [errors, setErrors] = useState<Record<string, string>>(item.error?.fields ?? {});
   const [busy, setBusy] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   // GPS (ADR-0028): only on sheets that take a location.
   const settings = kit?.sheets.find((s) => s.id === item.sheet.id)?.location ?? null;
   const openTrip = useTrips((s) => s.active);
   const trip = settings && openTrip && openTrip.logbook === item.logbook ? openTrip : null;
   const [location, setLocation] = useState<EntryLocation | null>(item.location ?? null);
   // A new entry on the trip's own sheet is linked to it unless the person unticks it.
-  const [trackId, setTrackId] = useState<string | null>(() => item.trackId ?? (trip && item.serverId === null && trip.sheet.id === item.sheet.id && item.trackId === undefined ? trip.id : null));
+  // ADR-0031: the asset this entry is about; a trip recorded with another car is not linked.
+  const subject = subjectOf(kit, item.sheet.id);
+  const chosenAsset = subject && typeof values[subject] === 'string' ? (values[subject] as string) : null;
+  const assetLabel = (kit?.resources ?? []).find((r) => r.id === chosenAsset);
+  const clash = routeClash(trip, chosenAsset, assetLabel ? `${assetLabel.code} · ${assetLabel.name}` : undefined);
+  const [trackId, setTrackId] = useState<string | null>(() =>
+    item.trackId ?? (trip && item.serverId === null && trip.sheet.id === item.sheet.id && item.trackId === undefined && !routeClash(trip, chosenAsset) ? trip.id : null),
+  );
   const place = settings ? { location, trackId } : {};
 
   // ADR-0030: how the sheet is recorded. Absent from older servers: nothing new is shown or sent.
@@ -96,9 +119,7 @@ function EditEntry({ item, version }: { item: Item; version: StoredVersion }) {
   const me = useAuth((s) => s.me?.user.id ?? null);
   const due = useWork((s) => s.due);
   const missedReadings = useWork((s) => s.missed);
-  // ADR-0031: the asset this entry is about narrows the readings it can answer.
-  const subject = subjectOf(kit, item.sheet.id);
-  const chosenAsset = subject && typeof values[subject] === 'string' ? (values[subject] as string) : null;
+  // ADR-0031: the asset this entry is about also narrows the readings it can answer.
   const choices =
     recording?.mode === 'scheduled' || item.occurrenceId
       ? readingsForAsset(readingChoices([...due, ...missedReadings], item.sheet.id, item.occurrenceId ?? null), chosenAsset, item.occurrenceId ?? null)
@@ -164,6 +185,8 @@ function EditEntry({ item, version }: { item: Item; version: StoredVersion }) {
         return;
       }
       const own: Record<string, string> = {};
+      // The server's check: an entry and its route are about the same car.
+      if (trip && trackId === trip.id && clash) own.location = clash;
       // Never sent with an asset the sheet no longer offers; never moved to another one.
       if (assetIssue && subject) own[subject] = 'Choose an asset this log sheet records.';
       if (shifts.length > 0 && recording?.shifts === 'required' && !shiftId) own.shift_id = 'Choose the shift.';
@@ -175,6 +198,7 @@ function EditEntry({ item, version }: { item: Item; version: StoredVersion }) {
       if (Object.keys(own).length > 0) {
         await save();
         setErrors((e) => ({ ...e, ...own }));
+        if (own.shift_id) setDetailsOpen(true);
         toast('Some answers need attention.', 'error');
         return;
       }
@@ -197,12 +221,13 @@ function EditEntry({ item, version }: { item: Item; version: StoredVersion }) {
 
   const returned = item.serverStatus === 'returned';
   const counts = fileCounts({ files, serverFiles: item.serverFiles, removedFiles: removed });
+  const fileTotal = Object.values(counts).reduce((a, b) => a + b, 0);
 
   return (
     <View className="flex-1 bg-canvas">
       <ScreenHeader
         title={item.reference ?? item.sheet.name}
-        subtitle={`${item.sheet.code} · ${item.logbook} · version ${version.version}`}
+        subtitle={item.logbook}
         icon="arrow-back"
         onIcon={() => {
           void save().finally(() => router.back());
@@ -229,44 +254,32 @@ function EditEntry({ item, version }: { item: Item; version: StoredVersion }) {
             <Text className="text-base font-medium text-slate-800">
               When it happened<Text className="text-red-600"> *</Text>
             </Text>
-            <View className="flex-row gap-2">
-              <View className="flex-1">
-                <Input
-                  value={occurred}
-                  placeholder="YYYY-MM-DD HH:MM"
-                  keyboard="numbers-and-punctuation"
-                  onChange={(t) => {
-                    touch();
-                    setOccurred(t);
-                  }}
-                />
-              </View>
-              <Button
-                title="Now"
-                variant="outline"
-                size="lg"
-                onPress={() => {
-                  touch();
-                  setOccurred(nowFor('datetime').replace('T', ' '));
-                }}
-              />
-            </View>
+            <DateTimeField
+              mode="datetime"
+              value={occurred}
+              onChange={(t) => {
+                touch();
+                setOccurred(t);
+                setErrors(({ occurred_at: _gone, ...rest }) => rest);
+              }}
+            />
             {errors.occurred_at ? <Text className="text-sm text-red-700">{errors.occurred_at}</Text> : null}
           </View>
 
-          {isEvent && (
-            <ActivityEnd
-              started={occurred}
-              value={ended}
-              error={errors.activity_ended_at}
-              onChange={(t) => {
-                touch();
-                setEnded(t);
-                setErrors(({ activity_ended_at: _gone, ...rest }) => rest);
-              }}
+          {/* Reading and shift are chosen for the person; one row shows them, a sheet changes them. */}
+          {(choices.length > 0 || shifts.length > 0) && (
+            <DetailsRow
+              lines={[
+                ...(choices.length > 0 ? [{ label: 'Reading', value: extra ? 'An extra reading' : readingName(choices, reading) }] : []),
+                ...(shifts.length > 0
+                  ? [{ label: 'Shift', value: shifts.find((x) => x.id === shiftId)?.name ?? (recording?.shifts === 'required' ? 'Choose the shift' : 'No shift') }]
+                  : []),
+              ]}
+              error={errors.shift_id}
+              onPress={() => setDetailsOpen(true)}
             />
           )}
-
+          <Sheet visible={detailsOpen} onClose={() => setDetailsOpen(false)} title={choices.length > 0 && shifts.length > 0 ? 'Reading and shift' : choices.length > 0 ? 'Reading' : 'Shift'}>
           {choices.length > 0 && (
             <ReadingPicker
               choices={choices}
@@ -293,6 +306,8 @@ function EditEntry({ item, version }: { item: Item; version: StoredVersion }) {
               }}
             />
           )}
+          <Button title="Done" size="lg" onPress={() => setDetailsOpen(false)} />
+          </Sheet>
 
           {settings && (
             <LocationControl
@@ -300,6 +315,7 @@ function EditEntry({ item, version }: { item: Item; version: StoredVersion }) {
               value={location}
               trackId={trackId}
               trip={trip}
+              clash={clash}
               error={errors.location}
               onChange={(next) => {
                 touch();
@@ -365,13 +381,22 @@ function EditEntry({ item, version }: { item: Item; version: StoredVersion }) {
             />
           )}
 
+          {/* The end comes last: it is filled in when the work is done. */}
+          {isEvent && (
+            <ActivityEnd
+              started={occurred}
+              value={ended}
+              error={errors.activity_ended_at}
+              onChange={(t) => {
+                touch();
+                setEnded(t);
+                setErrors(({ activity_ended_at: _gone, ...rest }) => rest);
+              }}
+            />
+          )}
+
           <EstimateCard estimate={preview} />
 
-          <Text className="text-xs text-slate-500">
-            {Object.values(counts).reduce((a, b) => a + b, 0)} files · saved on this phone as you type
-          </Text>
-
-          <Button title={returned ? 'Send correction' : 'Finish and send'} icon="paper-plane-outline" size="lg" loading={busy} onPress={() => void send()} />
           {item.serverId === null && item.status === 'draft' && (
             <Button
               title="Discard draft"
@@ -384,9 +409,47 @@ function EditEntry({ item, version }: { item: Item; version: StoredVersion }) {
             />
           )}
         </ScrollView>
+        {/* Send stays in reach however long the sheet is. */}
+        <View className="gap-1 border-t border-slate-200 bg-white px-4 pt-3" style={{ paddingBottom: insets.bottom + 10 }}>
+          <Button title={returned ? 'Send correction' : 'Finish and send'} icon="paper-plane-outline" size="lg" loading={busy} onPress={() => void send()} />
+          <Text className="text-center text-xs text-slate-500">
+            {fileTotal > 0 ? `${fileTotal} ${fileTotal === 1 ? 'file' : 'files'} · ` : ''}Saved on this phone as you type
+          </Text>
+        </View>
       </KeyboardAvoidingView>
     </View>
   );
+}
+
+/** The reading and shift chosen for the entry, in one tappable row. */
+function DetailsRow({ lines, error, onPress }: { lines: { label: string; value: string }[]; error?: string; onPress: () => void }) {
+  return (
+    <View className="gap-1">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${lines.map((l) => `${l.label}: ${l.value}`).join(', ')}. Change`}
+        onPress={onPress}
+        className={`flex-row items-center gap-3 rounded-2xl border bg-white px-4 py-3 active:bg-slate-50 ${error ? 'border-red-300' : 'border-slate-200'}`}>
+        <View className="flex-1 gap-0.5">
+          {lines.map((l) => (
+            <Text key={l.label} className="text-sm text-slate-600">
+              {`${l.label}: `}
+              <Text className="font-semibold text-slate-900">{l.value}</Text>
+            </Text>
+          ))}
+        </View>
+        <Text className="text-sm font-semibold text-brand-600">Change</Text>
+      </Pressable>
+      {error ? <Text className="text-sm text-red-700">{error}</Text> : null}
+    </View>
+  );
+}
+
+function readingName(choices: Occurrence[], id: string | null): string {
+  const o = choices.find((c) => c.id === id);
+  if (!o) return 'Matched by its time';
+  const d = new Date(o.dueAt);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} reading${o.state === 'missed' ? ' (missed)' : o.state === 'overdue' ? ' (late)' : ''}`;
 }
 
 function ReadEntry({ item, version }: { item: Item; version: StoredVersion | null }) {
@@ -451,7 +514,7 @@ function ReadEntry({ item, version }: { item: Item; version: StoredVersion | nul
           <Banner tone="info">The template of this entry is not on this phone. Its answers are on the web.</Banner>
         ) : (
           <Card className="gap-3">
-            {version.fields.map((field) => {
+            {version.fields.filter((field) => field.type !== 'section').map((field) => {
               const fieldFiles = files.filter((f) => f.field === field.name);
               const shown = field.type === 'file' ? fieldFiles.map((f) => f.name).join(', ') : text(field, item.values[field.name], people);
               return (

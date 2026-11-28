@@ -1,5 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { Fuel, Gauge, UserRound } from 'lucide-react';
+import { Fuel, Gauge, Route, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { EmptyState } from '@miles/ui/components/empty-state';
 import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
@@ -16,12 +16,45 @@ import {
     type AssetIdentity,
     type AssetOperations,
 } from '@/components/asset-overview';
+import {
+    AssetFilesPanel,
+    AvailabilityPanel,
+    OperationalBadge,
+    type AssetAvailability,
+} from '@/components/asset-availability';
+import {
+    AssetDetailsPanel,
+    AssetSummary,
+    LifecycleCustodyPanel,
+    PackageButton,
+    type AssetRegistration,
+    type Custodian,
+    type CustodianOptions,
+} from '@/components/asset-profile';
 import { PageHeader } from '@/components/page-header';
 import { Toggle } from '@/components/work';
+import type { AssetMaintenance } from '@/components/maintenance';
+import { AssetMaintenancePanel } from '@/components/maintenance';
+import type { AssetRentals } from '@/components/rentals';
+import { AssetRentalsPanel } from '@/components/rentals';
+import type { AssetAvailabilityData } from '@/components/availability';
+import { AssetBookingsPanel } from '@/components/availability';
+import type {
+    AssetAccountability,
+    AssetDocument,
+} from '@/components/accountability';
+import {
+    AssetCostsPanel,
+    AssetDocumentsPanel,
+    AssetLabelPanel,
+    AssetTransfersPanel,
+} from '@/components/accountability';
+import { distance, duration } from '@/lib/tracks';
 import { edit, index as resourcesIndex } from '@/routes/resources';
 import * as assignmentRoutes from '@/routes/resources/assignments';
 import * as fuelRates from '@/routes/resources/fuel-rates';
 import * as meterEvents from '@/routes/resources/meter-events';
+import { index as routesIndex, show as routeShow } from '@/routes/tracks';
 
 type Rate = {
     id: string;
@@ -56,17 +89,57 @@ type Assignment = {
     by: string;
     endedAt: string | null;
     state: 'current' | 'upcoming' | 'over' | 'cancelled';
+    /** ADR-0034: operator (may use it) or custodian (accountable). */
+    role: 'operator' | 'custodian';
+};
+
+type RouteRow = {
+    id: string;
+    driver: string;
+    logbook: string | null;
+    sheet: string | null;
+    status: 'recording' | 'paused' | 'ended';
+    startedAt: string;
+    endedAt: string | null;
+    distanceM: number;
+    movingSeconds: number;
 };
 
 type Props = AssetOperations & {
+    /** GPS routes recorded with this asset, latest first (50 at most). */
+    routes: RouteRow[];
+    routesTotal: number;
+    routesDistanceM: number;
     /** ADR-0032: who the asset is assigned to (a vehicle's drivers). */
     assignments: Assignment[];
     members: { value: string; label: string }[];
     today: string;
-    resource: AssetIdentity & { active: boolean };
+    resource: AssetIdentity &
+        AssetAvailability &
+        AssetRegistration & { active: boolean };
+    /** ADR-0034: lifecycle and custody. */
+    lifecycleLabels: Record<string, string>;
+    lifecycleNext: { value: string; label: string }[];
+    custodian: Custodian;
+    custodianOptions: CustodianOptions;
+    conditionLabels: Record<string, string>;
+    /** ADR-0033: labels of the operational statuses. */
+    operationalLabels: Record<string, string>;
+    /** ADR-0033: photos and documents. */
+    files: AssetDocument[];
     currentRate: string | null;
     rates: Rate[];
     meterEvents: MeterEventRow[];
+    /** ADR-0034 phase 2: preventive plans and maintenance records. */
+    maintenance: AssetMaintenance;
+    /** ADR-0034 phase 3: transfers, disposal, costs. */
+    accountability: AssetAccountability;
+    /** ADR-0035: its rental agreements (null without rental access). */
+    rentals: AssetRentals;
+    /** ADR-0036: free now, its holds and booking rule (null without access). */
+    availability: AssetAvailabilityData;
+    /** The QR label's scan address (asset managers). */
+    qr: string | null;
     history: { id: string; action: string; user: string; at: string }[];
     labels: Record<string, string>;
     now: string;
@@ -96,10 +169,37 @@ export default function ResourceShow({
     assignments,
     members,
     today,
+    routes,
+    routesTotal,
+    routesDistanceM,
+    operationalLabels,
+    files,
+    lifecycleLabels,
+    lifecycleNext,
+    custodian,
+    custodianOptions,
+    conditionLabels,
+    maintenance,
+    accountability,
+    rentals,
+    availability,
+    qr,
     ...ops
 }: Props) {
     const [tab, setTab] = useState<
-        'overview' | 'assigned' | 'fuel' | 'meters' | 'history'
+        | 'overview'
+        | 'details'
+        | 'maintenance'
+        | 'transfers'
+        | 'rentals'
+        | 'bookings'
+        | 'costs'
+        | 'assigned'
+        | 'routes'
+        | 'files'
+        | 'fuel'
+        | 'meters'
+        | 'history'
     >('overview');
     const isVehicle = resource.category === 'Vehicles';
     const current = rates.find((r) => r.id === currentRate) ?? null;
@@ -115,7 +215,7 @@ export default function ResourceShow({
                             href={resourcesIndex()}
                             className="hover:underline"
                         >
-                            Resources
+                            Assets
                         </Link>{' '}
                         ·{' '}
                         {[resource.category, resource.type, resource.location]
@@ -123,21 +223,57 @@ export default function ResourceShow({
                             .join(' · ')}
                     </>
                 }
-                badges={<Status value={resource.status} />}
+                badges={
+                    <>
+                        <Status value={resource.status} />
+                        {resource.lifecycleStage !== 'active' && (
+                            <span className="text-xs text-muted-foreground">
+                                {lifecycleLabels[resource.lifecycleStage]}
+                            </span>
+                        )}
+                        {resource.kind === 'asset' && (
+                            <OperationalBadge
+                                status={resource.operationalStatus}
+                                labels={operationalLabels}
+                            />
+                        )}
+                    </>
+                }
                 actions={
-                    canManage && (
-                        <Button asChild size="sm" variant="outline">
-                            <Link href={edit(resource.id)}>Change</Link>
-                        </Button>
-                    )
+                    <>
+                        <PackageButton
+                            resourceId={resource.id}
+                            suggested={ops.suggested}
+                            logbooks={ops.logbooks}
+                        />
+                        {canManage && (
+                            <Button asChild size="sm" variant="outline">
+                                <Link href={edit(resource.id)}>Change</Link>
+                            </Button>
+                        )}
+                    </>
                 }
             />
 
-            <div className="mb-4 flex gap-2" role="tablist">
+            <div className="mb-4 flex flex-wrap gap-2" role="tablist">
                 {(
                     [
                         ['overview', 'Overview'],
+                        ['details', 'Details'],
+                        ['maintenance', 'Maintenance'],
+                        ['transfers', 'Transfers'],
+                        ...(availability
+                            ? ([['bookings', 'Bookings']] as const)
+                            : []),
+                        ...(rentals && resource.kind === 'asset'
+                            ? ([['rentals', 'Rentals']] as const)
+                            : []),
+                        ...(accountability.can.costs
+                            ? ([['costs', 'Costs']] as const)
+                            : []),
                         ['assigned', isVehicle ? 'Drivers' : 'Assigned to'],
+                        ['routes', 'Routes'],
+                        ['files', 'Photos & documents'],
                         ['fuel', 'Fuel rates'],
                         ['meters', 'Meters'],
                         ['history', 'History'],
@@ -155,6 +291,120 @@ export default function ResourceShow({
                     </Button>
                 ))}
             </div>
+
+            {tab === 'overview' && (
+                <AssetSummary
+                    items={[
+                        {
+                            label: 'Availability',
+                            value:
+                                resource.kind === 'asset'
+                                    ? (operationalLabels[
+                                          resource.operationalStatus
+                                      ] ?? resource.operationalStatus)
+                                    : 'Monitored place',
+                            tone:
+                                resource.operationalStatus === 'out_of_service'
+                                    ? 'danger'
+                                    : resource.operationalStatus ===
+                                            'available' ||
+                                        resource.kind !== 'asset'
+                                      ? undefined
+                                      : 'warning',
+                        },
+                        {
+                            label: 'Condition',
+                            value: resource.condition
+                                ? conditionLabels[resource.condition]
+                                : 'Not recorded',
+                            tone:
+                                resource.condition === 'poor' ||
+                                resource.condition === 'unusable'
+                                    ? 'danger'
+                                    : undefined,
+                        },
+                        {
+                            label: 'Custodian',
+                            value: custodian?.holder ?? 'Nobody yet',
+                        },
+                        {
+                            label: 'Location',
+                            value: resource.location ?? 'Not set',
+                        },
+                        {
+                            label: 'Open issues',
+                            value: String(
+                                ops.exceptions.filter(
+                                    (x) =>
+                                        x.status !== 'resolved' &&
+                                        x.status !== 'closed',
+                                ).length,
+                            ),
+                            tone: ops.exceptions.some(
+                                (x) =>
+                                    x.severity === 'critical' &&
+                                    x.status !== 'resolved' &&
+                                    x.status !== 'closed',
+                            )
+                                ? 'danger'
+                                : undefined,
+                        },
+                        {
+                            label: 'Missed checks (30 days)',
+                            value: String(ops.checks.missed),
+                            tone: ops.checks.missed > 0 ? 'warning' : undefined,
+                        },
+                    ]}
+                />
+            )}
+
+            {tab === 'overview' && (
+                <LifecycleCustodyPanel
+                    resourceId={resource.id}
+                    stage={resource.lifecycleStage}
+                    labels={lifecycleLabels}
+                    next={lifecycleNext}
+                    custodian={custodian}
+                    options={custodianOptions}
+                    members={members}
+                    conditions={conditionLabels}
+                    canManage={canManage}
+                />
+            )}
+
+            {tab === 'details' && (
+                <AssetDetailsPanel
+                    asset={resource}
+                    conditions={conditionLabels}
+                />
+            )}
+
+            {tab === 'overview' && resource.kind === 'asset' && (
+                <AvailabilityPanel
+                    resourceId={resource.id}
+                    asset={resource}
+                    labels={operationalLabels}
+                    canManage={canManage}
+                />
+            )}
+
+            {tab === 'files' && (
+                <div className="grid gap-6">
+                    <AssetDocumentsPanel
+                        files={files}
+                        types={accountability.documentTypes}
+                        canManage={canManage}
+                    />
+                    <AssetFilesPanel
+                        files={files}
+                        canManage={canManage}
+                        resourceId={resource.id}
+                    />
+                    {qr && (
+                        <AssetLabelPanel resourceId={resource.id} url={qr} />
+                    )}
+                </div>
+            )}
 
             {tab === 'overview' && (
                 <AssetOverview
@@ -209,6 +459,11 @@ export default function ResourceShow({
                                     <div>
                                         <p className="flex items-center gap-2 font-medium">
                                             {a.user}
+                                            {a.role === 'custodian' && (
+                                                <span className="ml-2 text-xs font-normal text-muted-foreground">
+                                                    custodian
+                                                </span>
+                                            )}
                                             <Badge>
                                                 {ASSIGNMENT_STATES[a.state]}
                                             </Badge>
@@ -412,6 +667,110 @@ export default function ResourceShow({
                         </ul>
                     )}
                 </Panel>
+            )}
+
+            {tab === 'routes' && (
+                <Panel>
+                    <PanelHeader title="Routes" />
+                    {routesTotal > 0 && (
+                        <div className="flex items-center justify-between gap-3 border-b px-4 py-2 text-sm">
+                            <span className="text-muted-foreground">
+                                {routesTotal}{' '}
+                                {routesTotal === 1 ? 'route' : 'routes'} ·{' '}
+                                {distance(routesDistanceM)} in all
+                            </span>
+                            <Button asChild size="sm" variant="outline">
+                                <Link
+                                    href={routesIndex({
+                                        query: { resource: resource.id },
+                                    })}
+                                >
+                                    Open on the map
+                                </Link>
+                            </Button>
+                        </div>
+                    )}
+                    {routes.length === 0 ? (
+                        <PanelBody>
+                            <EmptyState icon={Route} title="No routes yet">
+                                Routes appear here when a driver records a trip
+                                with this vehicle on the phone.
+                            </EmptyState>
+                        </PanelBody>
+                    ) : (
+                        <ul className="divide-y">
+                            {routes.map((r) => (
+                                <li key={r.id}>
+                                    <Link
+                                        href={routeShow(r.id)}
+                                        className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-muted"
+                                    >
+                                        <span className="min-w-0">
+                                            <span className="font-medium">
+                                                {r.startedAt}
+                                                {r.endedAt
+                                                    ? ` to ${r.endedAt.slice(11)}`
+                                                    : ''}
+                                            </span>
+                                            <span className="block text-muted-foreground">
+                                                {[r.driver, r.logbook, r.sheet]
+                                                    .filter(Boolean)
+                                                    .join(' · ')}
+                                            </span>
+                                        </span>
+                                        <span className="shrink-0 text-right">
+                                            <span className="block font-medium">
+                                                {distance(r.distanceM)}
+                                            </span>
+                                            <span className="block text-muted-foreground">
+                                                {r.status === 'ended'
+                                                    ? `moving ${duration(r.movingSeconds)}`
+                                                    : r.status === 'recording'
+                                                      ? 'Recording'
+                                                      : 'Paused'}
+                                            </span>
+                                        </span>
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </Panel>
+            )}
+
+            {tab === 'maintenance' && (
+                <AssetMaintenancePanel
+                    resourceId={resource.id}
+                    data={maintenance}
+                />
+            )}
+
+            {tab === 'transfers' && (
+                <AssetTransfersPanel
+                    resourceId={resource.id}
+                    data={accountability}
+                    conditions={conditionLabels}
+                />
+            )}
+
+            {tab === 'bookings' && availability && (
+                <AssetBookingsPanel
+                    resourceId={resource.id}
+                    data={availability}
+                />
+            )}
+
+            {tab === 'rentals' && rentals && (
+                <AssetRentalsPanel resourceId={resource.id} data={rentals} />
+            )}
+
+            {tab === 'costs' && (
+                <AssetCostsPanel
+                    resourceId={resource.id}
+                    data={accountability}
+                    canManage={canManage}
+                    today={today}
+                />
             )}
 
             {tab === 'history' && (

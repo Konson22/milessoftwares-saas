@@ -77,7 +77,7 @@ final class StarterTemplates
                 'code' => 'VEH',
                 'description' => 'Every trip by the driver assigned to the vehicle: start, stops, odometer, fuel and purpose.',
                 'review_required' => true,
-                'asset_types' => ['vehicle'],
+                'asset_types' => ['vehicle', 'motorcycle'],
                 // ADR-0032: the driver is the author, records only vehicles assigned to them, and each stop.
                 'recording' => ['mode' => 'event', 'shifts' => 'off', 'subject' => 'vehicle', 'stops' => 'optional', 'assigned_only' => true, 'activity' => [
                     'resource_field' => 'vehicle', 'measure' => 'odometer', 'start_field' => 'start_mileage', 'end_field' => 'end_mileage',
@@ -117,7 +117,7 @@ final class StarterTemplates
                 'code' => 'INS',
                 'description' => 'A routine inspection of one asset, with a failed check raising an exception.',
                 'review_required' => true,
-                'asset_types' => ['generator', 'water_pump', 'air_conditioner', 'refrigerator', 'general_equipment', 'vehicle'],
+                'asset_types' => ['generator', 'water_pump', 'air_conditioner', 'refrigerator', 'general_equipment', 'vehicle', 'motorcycle', 'computer', 'solar_system', 'medical_device'],
                 'recording' => ['mode' => 'scheduled', 'shifts' => 'optional', 'subject' => 'equipment'],
                 'fields' => [
                     $asset('equipment', 'Equipment'),
@@ -133,7 +133,7 @@ final class StarterTemplates
                 'code' => 'MNT',
                 'description' => 'Repairs and servicing on one asset.',
                 'review_required' => true,
-                'asset_types' => ['generator', 'water_pump', 'air_conditioner', 'refrigerator', 'general_equipment', 'vehicle'],
+                'asset_types' => ['generator', 'water_pump', 'air_conditioner', 'refrigerator', 'general_equipment', 'vehicle', 'motorcycle', 'computer', 'solar_system', 'medical_device'],
                 'recording' => ['mode' => 'event', 'shifts' => 'off', 'subject' => 'equipment'],
                 'fields' => [
                     $asset('equipment', 'Equipment'),

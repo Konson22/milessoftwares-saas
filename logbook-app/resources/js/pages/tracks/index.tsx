@@ -285,7 +285,7 @@ export default function Tracks({
                     />
                     <Figure
                         icon={Car}
-                        value={selected.resource?.label ?? '—'}
+                        value={selected.resource?.label ?? 'No vehicle'}
                         label="Vehicle"
                     />
                     <Figure
@@ -309,7 +309,7 @@ function TripDetails({ trip }: { trip: Selected }) {
                 />
                 <dl className="divide-y text-sm">
                     <Row icon={Car} label="Vehicle">
-                        {trip.resource?.label ?? '—'}
+                        {trip.resource?.label ?? 'None: logbook only'}
                     </Row>
                     <Row icon={User} label="Driver">
                         {trip.user?.name ?? '—'}

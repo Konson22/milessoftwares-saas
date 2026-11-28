@@ -69,3 +69,24 @@ export function readingsForAsset(choices: Occurrence[], assetId: string | null, 
   if (!assetId) return choices;
   return choices.filter((o) => o.id === keep || !o.resourceId || o.resourceId === assetId);
 }
+
+/**
+ * The cars (or other assets) a GPS route on this sheet may be recorded
+ * with, as the server checks them. A sheet that names a main asset needs
+ * one of the assets it records (assigned to the driver on `day` on an
+ * "assigned only" sheet); a sheet that names none takes any asset, or
+ * none: the route then belongs to the logbook only.
+ */
+export function routeCars(kit: Kit | null, sheetId: string, fields: FieldDef[], day: string): { cars: KitResource[]; required: boolean } {
+  const sheet = kit?.sheets.find((s) => s.id === sheetId);
+  const subject = sheet?.subject ?? null;
+  if (!subject) return { cars: kit?.resources ?? [], required: sheet?.location?.resource_required ?? false };
+  const field = fields.find((f) => f.name === subject) ?? { name: subject, label: subject, type: 'resource', required: true };
+  return { cars: offered(kit, sheetId, field, day), required: true };
+}
+
+/** Why an entry about `assetId` cannot be linked to the route, or null. */
+export function routeClash(route: { resource: { id: string; label: string } | null } | null, assetId: string | null, label?: string): string | null {
+  if (!route?.resource || !assetId || route.resource.id === assetId) return null;
+  return `The trip in progress is recorded with ${route.resource.label}; this entry is about ${label ?? 'another vehicle'}. Choose the same vehicle to link it.`;
+}

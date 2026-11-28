@@ -25,6 +25,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable $closes_at
  * @property string|null $responsible_id
  * @property string|null $resource_id ADR-0031: the asset it is for
+ * @property string $subject_key ADR-0037: whom or what it is for ('' when shared)
+ * @property string|null $department_id ADR-0037: the department that completes it
+ * @property string|null $shift_id ADR-0037: the shift it is for
  * @property string $status
  * @property string|null $log_entry_id
  * @property CarbonImmutable|null $submitted_at

@@ -304,7 +304,7 @@ function unreachable(error: unknown): string {
   const base =
     __DEV__ && DEV_SERVER
       ? DEV_SERVER.includes('127.0.0.1') || DEV_SERVER.includes('localhost')
-        ? `Cannot reach the sign-in service at ${DEV_SERVER}. On the computer, run: adb reverse tcp:80 tcp:80`
+        ? `Cannot reach the sign-in service at ${DEV_SERVER}. On the computer, run: npm run usb:reverse (adb reverse tcp:8080 tcp:80)`
         : `Cannot reach the sign-in service at ${DEV_SERVER}. Check that the phone and the computer are on the same network.`
       : 'Cannot reach the sign-in service. Check the connection.';
   return `${base}\n(${cause(error)})`;

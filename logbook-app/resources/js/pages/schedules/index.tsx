@@ -27,7 +27,7 @@ import {
 } from '@/components/work';
 import type { Option } from '@/lib/logbook';
 import type { Channel, OccurrenceRow, ScheduleRow } from '@/lib/work';
-import { recurrenceLabel } from '@/lib/work';
+import { RESPONSIBILITIES, recurrenceLabel } from '@/lib/work';
 import { end, index, pause, resume, store, update } from '@/routes/schedules';
 
 type Props = {
@@ -273,7 +273,11 @@ function ScheduleItem({
                             ? `opens ${s.times[0].opens}, due ${s.times[0].due}`
                             : `${s.times.length} readings: ${s.times.map((t) => t.due).join(', ')}`}
                         , late for {s.lateMinutes} min ({s.timezone}) ·{' '}
-                        {s.responsible?.name ?? 'anyone who writes on it'} ·{' '}
+                        {s.responsible?.name ??
+                            (s.responsibility === 'shared'
+                                ? 'anyone assigned'
+                                : `one each: ${s.responsibility === 'individual' ? 'per person' : `per ${s.responsibility}`}`)}{' '}
+                        ·{' '}
                         {s.completion === 'reviewed'
                             ? 'done once reviewed'
                             : 'done once submitted'}
@@ -377,6 +381,7 @@ function ScheduleForm({
         starts_on: initial?.startsOn ?? new Date().toISOString().slice(0, 10),
         ends_on: initial?.endsOn ?? '',
         responsible_id: initial?.responsible?.id ?? '',
+        responsibility: (initial?.responsibility ?? 'shared') as string,
         resource_id: initial?.resource?.id ?? '',
         completion: initial?.completion ?? 'submitted',
         reminders: initial?.reminders ?? ['due', 'after:0'],
@@ -480,6 +485,14 @@ function ScheduleForm({
                 value={data.ends_on}
                 onChange={(ends_on) => set({ ends_on })}
                 error={errors.ends_on}
+            />
+            <SelectField
+                label="Who completes the expected entries"
+                value={data.responsibility}
+                onChange={(responsibility) => set({ responsibility })}
+                options={RESPONSIBILITIES}
+                hint="From the sheet's assignments (Configuration › Assignments)."
+                error={errors.responsibility}
             />
             <SelectField
                 label="Responsible"

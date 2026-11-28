@@ -31,7 +31,7 @@ export type TaskRow = {
 
 export type WorkFile = {
     id: string;
-    kind: 'brief' | 'evidence';
+    kind: 'brief' | 'evidence' | 'photo' | 'document';
     name: string;
     size: number;
     mime: string | null;
@@ -129,6 +129,9 @@ export type ExceptionRow = {
     source: 'reading' | 'check' | 'manual';
     severity: 'low' | 'medium' | 'high' | 'critical';
     status: string;
+    category: string | null;
+    /** The restriction it puts on its asset while not cleared. */
+    restricts: 'restricted' | 'out_of_service' | null;
     overdue: boolean;
     logbook: string | null;
     sheet: SheetRef | null;
@@ -178,6 +181,8 @@ export type ScheduleRow = {
     /** ADR-0031: the asset this schedule expects readings for. */
     resource?: { id: string; label: string } | null;
     completion: 'submitted' | 'reviewed';
+    /** ADR-0037 A9: how expected entries are made from the sheet's assignments. */
+    responsibility: Responsibility;
     reminders: string[];
     reminderChannels: Channel[] | null;
     active: boolean;
@@ -277,3 +282,24 @@ export function localInput(iso: string | null): string {
 
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
+
+/** ADR-0037 A9; the same list as SheetAssignments::RESPONSIBILITIES. */
+export type Responsibility =
+    'shared' | 'individual' | 'asset' | 'department' | 'shift';
+
+export const RESPONSIBILITIES: { value: Responsibility; label: string }[] = [
+    {
+        value: 'shared',
+        label: 'Shared: one expected entry, any assigned person completes it',
+    },
+    {
+        value: 'individual',
+        label: 'Individual: each assigned person completes their own',
+    },
+    { value: 'asset', label: 'Per asset: one expected entry for each asset' },
+    {
+        value: 'department',
+        label: 'Per department: each assigned department completes one',
+    },
+    { value: 'shift', label: 'Per shift: one expected entry for each shift' },
+];

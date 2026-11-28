@@ -3,13 +3,21 @@
 namespace App\Http\Controllers;
 
 use App\Logbook\Access;
+use App\Logbook\AssetCodes;
+use App\Logbook\AssetDocuments;
+use App\Logbook\AssetPackages;
+use App\Logbook\AssetQr;
 use App\Logbook\AssetTemplates;
 use App\Logbook\Assignments;
+use App\Logbook\Attachments;
 use App\Logbook\AuditTrail;
+use App\Logbook\Availability;
+use App\Logbook\Departments;
 use App\Logbook\Exceptions;
 use App\Logbook\Fields;
 use App\Logbook\Fuel;
 use App\Logbook\Investigations;
+use App\Logbook\Lifecycle;
 use App\Logbook\Models\AssetTemplate;
 use App\Logbook\Models\AuditEvent;
 use App\Logbook\Models\Entry;
@@ -20,11 +28,15 @@ use App\Logbook\Models\LogException;
 use App\Logbook\Models\LogResource;
 use App\Logbook\Models\LogSheet;
 use App\Logbook\Models\MeterEvent;
+use App\Logbook\Models\Person;
 use App\Logbook\Models\ResourceAssignment;
 use App\Logbook\Models\ResourceCategory;
 use App\Logbook\Models\Schedule;
 use App\Logbook\Models\ScheduleOccurrence;
 use App\Logbook\Models\Task;
+use App\Logbook\Models\Track;
+use App\Logbook\Models\VehicleDetail;
+use App\Logbook\Models\WorkFile;
 use App\Logbook\Recording;
 use App\Logbook\ResourceCategories;
 use App\Logbook\Schedules;
@@ -32,9 +44,13 @@ use App\Logbook\SheetAssets;
 use App\Logbook\Sheets;
 use App\Logbook\StarterTemplates;
 use App\Logbook\Tasks;
+use App\Logbook\Tracks;
+use App\Logbook\Vehicles;
+use App\Logbook\WorkFiles;
 use App\Models\Workspace;
 use App\Models\WorkspaceMember;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -91,6 +107,7 @@ class ResourceController extends Controller
             ->selectRaw('category_id, count(*) as n')->groupBy('category_id')->pluck('n', 'category_id');
 
         return ResourceCategories::all()->map(fn (ResourceCategory $c) => [
+            'key' => $c->key,
             'id' => $c->id, 'name' => $c->name, 'description' => $c->description, 'types' => $c->types ?? [],
             'active' => $c->active, 'assets' => (int) ($counts[$c->id] ?? 0),
         ])->values()->all();
@@ -116,6 +133,13 @@ class ResourceController extends Controller
                 'status' => $resource->status, 'description' => $resource->description, 'locationId' => $resource->location_id,
                 'manufacturer' => $resource->manufacturer, 'model' => $resource->model, 'serialNumber' => $resource->serial_number,
                 'responsibleId' => $resource->responsible_id,
+                'departmentId' => $resource->department_id, 'acquiredOn' => $resource->acquired_on?->toDateString(),
+                'barcode' => $resource->barcode, 'ownershipType' => $resource->ownership_type,
+                'purchaseCost' => $resource->purchase_cost, 'purchaseCurrency' => $resource->purchase_currency,
+                'supplier' => $resource->supplier, 'purchaseReference' => $resource->purchase_reference,
+                'warrantyExpiresOn' => $resource->warranty_expires_on?->toDateString(), 'usefulLifeMonths' => $resource->useful_life_months,
+                'commissionedOn' => $resource->commissioned_on?->toDateString(), 'condition' => $resource->condition,
+                'vehicle' => Vehicles::formRow($resource),
                 'metadata' => collect($resource->metadata ?? [])->map(fn ($m, $name) => ['name' => $name, ...$m])->values(),
                 'template' => $resource->template === null ? null : ['name' => $resource->template['name'] ?? '', 'version' => $resource->template['version'] ?? 1],
             ],
@@ -124,6 +148,11 @@ class ResourceController extends Controller
             'locations' => Location::query()->with('parent.parent')->where('active', true)->orderBy('name')->get()
                 ->map(fn (Location $l) => ['value' => $l->id, 'label' => $l->path()])->values(),
             'members' => WorkspaceMember::options(),
+            'departments' => collect(Departments::names())->map(fn (string $name, string $id) => ['value' => $id, 'label' => $name])->values(),
+            'ownership' => collect(LogResource::OWNERSHIP)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
+            'conditions' => collect(LogResource::CONDITIONS)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
+            'fuels' => collect(VehicleDetail::FUELS)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
+            'currency' => Workspace::current()->currency ?? 'USD',
             'categories' => ResourceCategories::options(),
             // Types already used, per category: offered next to the category's suggested ones.
             'usedTypes' => (object) LogResource::query()->whereNotNull('category_id')->distinct()->orderBy('type')->get(['category_id', 'type'])
@@ -152,10 +181,23 @@ class ResourceController extends Controller
                 'description' => $resource->description, 'location' => $resource->location?->path(), 'active' => $resource->active,
                 'kind' => $resource->kind, 'status' => $resource->status, 'manufacturer' => $resource->manufacturer, 'model' => $resource->model,
                 'serialNumber' => $resource->serial_number, 'responsible' => $resource->responsible?->name,
+                // ADR-0033: owning department, acquisition and operational status.
+                'departmentId' => $resource->department_id, 'department' => Departments::names()[$resource->department_id ?? ''] ?? null,
+                'acquiredOn' => $resource->acquired_on?->toDateString(),
+                'operationalStatus' => $resource->operational_status, 'operationalNote' => $resource->operational_note,
+                'operationalChangedAt' => $local($resource->operational_changed_at),
+                ...Vehicles::assetRow($resource),
                 'metadata' => array_values($resource->metadata ?? []),
                 'template' => $resource->template === null ? null : ['name' => $resource->template['name'] ?? '', 'version' => $resource->template['version'] ?? 1],
             ],
             ...$this->operations($resource, $local),
+            // ADR-0034 phase 2: plans, records and the open issues a request may cover.
+            'maintenance' => MaintenanceController::forAsset($resource),
+            'accountability' => AccountabilityController::forAsset($resource),
+            'rentals' => RentalController::forAsset($resource),
+            // ADR-0036: free now, what holds it next, its booking rule (null without access).
+            'availability' => BookingPolicyController::forAsset($resource),
+            'qr' => Gate::allows('manage-assets') ? route('scan', ['token' => AssetQr::token($resource)]) : null,
             'currentRate' => $current?->id,
             'rates' => $rates->map(fn (FuelRate $r) => [
                 'id' => $r->id, 'fuelType' => $r->fuel_type, 'method' => $r->method, 'rate' => (float) $r->rate, 'unit' => $r->unit(),
@@ -172,10 +214,10 @@ class ResourceController extends Controller
                 ->orderByDesc('created_at')->limit(50)->get()
                 ->map(fn (AuditEvent $e) => ['id' => $e->id, 'action' => $e->action, 'user' => $e->user_name, 'at' => $local($e->created_at)])->values(),
             // ADR-0032: who the asset is assigned to, latest first; ended ones stay listed.
-            'assignments' => ResourceAssignment::query()->where('log_resource_id', $resource->id)->with(['user:id,name', 'creator:id,name'])
+            'assignments' => ResourceAssignment::query()->where('log_resource_id', $resource->id)->with(['user:id,name', 'creator:id,name', 'person:id,name', 'location.parent'])
                 ->orderByRaw('ended_at is not null')->orderByDesc('starts_on')->orderByDesc('created_at')->limit(100)->get()
                 ->map(fn (ResourceAssignment $a) => [
-                    'id' => $a->id, 'user' => $a->user->name, 'userId' => $a->user_id,
+                    'id' => $a->id, 'user' => $a->holder(), 'userId' => $a->user_id, 'role' => $a->role, 'condition' => $a->condition,
                     'from' => $a->starts_on->toDateString(), 'to' => $a->ends_on?->toDateString(), 'note' => $a->note,
                     'by' => $a->creator->name, 'endedAt' => $local($a->ended_at),
                     'state' => match (true) {
@@ -185,12 +227,102 @@ class ResourceController extends Controller
                         default => 'current',
                     },
                 ])->values(),
-            'members' => Gate::allows('logbook.manage') ? WorkspaceMember::options() : [],
+            // GPS routes recorded with this asset (a car's trips), the ones this person may see.
+            'routes' => Tracks::visible()->where('log_resource_id', $resource->id)->with(['user:id,name', 'logbook:id,name', 'sheet:id,code'])
+                ->orderByDesc('started_at')->limit(50)->get()
+                ->map(fn (Track $t) => [
+                    'id' => $t->id, 'driver' => $t->user->name, 'logbook' => $t->logbook?->name, 'sheet' => $t->sheet?->code,
+                    'status' => $t->status, 'startedAt' => $local($t->started_at), 'endedAt' => $local($t->ended_at),
+                    'distanceM' => (int) $t->distance_m, 'movingSeconds' => (int) $t->moving_seconds,
+                ])->values(),
+            'routesTotal' => Tracks::visible()->where('log_resource_id', $resource->id)->count(),
+            'routesDistanceM' => (int) Tracks::visible()->where('log_resource_id', $resource->id)->sum('distance_m'),
+            'members' => Gate::allows('manage-assets') ? WorkspaceMember::options() : [],
             'today' => Assignments::today(),
             'labels' => Fuel::LABELS,
             'now' => CarbonImmutable::now($tz)->format('Y-m-d\TH:i'),
-            'canManage' => Gate::allows('logbook.manage'),
+            'canManage' => Gate::allows('manage-assets'),
+            'operationalLabels' => LogResource::OPERATIONAL,
+            'lifecycleLabels' => LogResource::LIFECYCLE,
+            'lifecycleNext' => Lifecycle::options($resource),
+            'custodian' => ($c = Assignments::custodianRow($resource->id)) === null ? null : [
+                'holder' => $c->holder(), 'type' => match (true) {
+                    $c->user_id !== null => 'user', $c->person_id !== null => 'person', $c->department_id !== null => 'department', default => 'location',
+                }, 'from' => $c->starts_on->toDateString(), 'condition' => $c->condition,
+            ],
+            'custodianOptions' => Gate::allows('manage-assets') ? [
+                'people' => Person::query()->whereNull('user_id')->where('employment_status', '!=', 'left')->orderBy('name')->get(['id', 'name'])
+                    ->map(fn (Person $p) => ['value' => $p->id, 'label' => $p->name])->values(),
+                'departments' => collect(Departments::names())->map(fn (string $name, string $id) => ['value' => $id, 'label' => $name])->values(),
+                'locations' => Location::query()->with('parent.parent')->where('active', true)->orderBy('name')->get()
+                    ->map(fn (Location $l) => ['value' => $l->id, 'label' => $l->path()])->values(),
+            ] : null,
+            'conditionLabels' => LogResource::CONDITIONS,
+            'files' => WorkFile::query()->where('resource_id', $resource->id)->latest()->get()
+                ->map(fn (WorkFile $f) => [...AssetDocuments::row($f), 'at' => $local($f->created_at)])->values(),
         ]);
+    }
+
+    /** ADR-0034 §8: an audited move to another lifecycle stage. */
+    public function lifecycle(Request $request, string $resource): RedirectResponse
+    {
+        $resource = LogResource::query()->findOrFail($resource);
+        $data = $request->validate([
+            'lifecycle_stage' => ['required', Rule::in(array_keys(LogResource::LIFECYCLE))],
+            'lifecycle_note' => ['nullable', 'string', 'max:500'],
+        ]);
+        Lifecycle::change($resource, $data['lifecycle_stage'], $data['lifecycle_note'] ?? null, $this->user());
+
+        return back()->with('success', "{$resource->label()} is now ".mb_strtolower(LogResource::LIFECYCLE[$resource->lifecycle_stage]).'.');
+    }
+
+    /** ADR-0034 §9: a new custodian (a member, a person without a login, a department or a location). */
+    public function custodian(Request $request, string $resource): RedirectResponse
+    {
+        $resource = LogResource::query()->findOrFail($resource);
+        $data = $request->validate([
+            'target_type' => ['required', Rule::in(Assignments::CUSTODIAN_TARGETS)],
+            'target_id' => ['required', 'uuid'],
+            'starts_on' => ['nullable', 'date_format:Y-m-d'],
+            'condition' => ['nullable', Rule::in(array_keys(LogResource::CONDITIONS))],
+            'note' => ['nullable', 'string', 'max:500'],
+        ]);
+        $assignment = Assignments::makeCustodian($resource, $data, $this->user());
+
+        return back()->with('success', "{$assignment->holder()} is now the custodian of {$resource->label()}.");
+    }
+
+    /** ADR-0033 §2.6: an audited change of the asset's operational status. */
+    public function changeStatus(Request $request, string $resource): RedirectResponse
+    {
+        $resource = LogResource::query()->findOrFail($resource);
+        $data = $request->validate([
+            'operational_status' => ['required', Rule::in(array_keys(LogResource::OPERATIONAL))],
+            'operational_note' => ['nullable', 'string', 'max:500'],
+        ]);
+        Availability::change($resource, $data['operational_status'], $data['operational_note'] ?? null, $this->user());
+
+        return back()->with('success', "{$resource->label()} is now ".mb_strtolower(LogResource::OPERATIONAL[$resource->operational_status]).'.');
+    }
+
+    /** A photo or document of the asset (ADR-0033). */
+    public function upload(Request $request, string $resource): RedirectResponse
+    {
+        $resource = LogResource::query()->findOrFail($resource);
+        $data = $request->validate([
+            'file' => ['required', 'file', 'max:'.Attachments::MAX_KILOBYTES, 'mimes:'.Attachments::MIMES],
+            'kind' => ['required', Rule::in(WorkFiles::ASSET_KINDS)],
+        ]);
+        WorkFiles::add($resource, $data['kind'], $data['file'], $this->user());
+
+        return back()->with('success', 'File added.');
+    }
+
+    public function removeFile(string $file): RedirectResponse
+    {
+        WorkFiles::remove(WorkFile::query()->whereNotNull('resource_id')->findOrFail($file), $this->user());
+
+        return back()->with('success', 'File removed.');
     }
 
     public function storeRate(Request $request, string $resource): RedirectResponse
@@ -241,11 +373,13 @@ class ResourceController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $this->resourceInput($request);
+        $vehicle = Vehicles::input($request);
         $template = AssetTemplates::find($request->input('template'));
         $fuel = $this->fuelInput($request);
-        $resource = DB::transaction(function () use ($data, $template, $fuel) {
+        $resource = DB::transaction(function () use ($data, $template, $fuel, $vehicle) {
             $resource = LogResource::query()->create([...$data, 'template' => $template !== null ? AssetTemplates::snapshot($template) : null]);
             AuditTrail::record('resource.created', $resource, $this->user(), ['template' => $template['name'] ?? null, 'kind' => $resource->kind]);
+            Vehicles::save($resource, $vehicle, $this->user());
             if ($fuel !== null) {
                 Fuel::addRate($resource, $fuel, $this->user());
             }
@@ -260,16 +394,26 @@ class ResourceController extends Controller
     {
         $resource = LogResource::query()->findOrFail($resource);
         $data = $this->resourceInput($request, $resource);
-        DB::transaction(function () use ($data, $resource) {
-            $tracked = ['code', 'name', 'category_id', 'type', 'kind', 'status', 'location_id', 'manufacturer', 'model', 'serial_number', 'responsible_id'];
+        $vehicle = Vehicles::input($request, $resource);
+        DB::transaction(function () use ($data, $resource, $vehicle) {
+            $tracked = [
+                'code', 'name', 'category_id', 'type', 'kind', 'status', 'location_id', 'manufacturer', 'model', 'serial_number', 'responsible_id',
+                'department_id', 'acquired_on', 'barcode', 'ownership_type', 'purchase_cost', 'purchase_currency', 'supplier', 'purchase_reference',
+                'warranty_expires_on', 'useful_life_months', 'commissioned_on', 'condition',
+            ];
             $before = $resource->only($tracked);
             $resource->update($data);
             $after = $resource->only($tracked);
+            foreach (['acquired_on', 'warranty_expires_on', 'commissioned_on'] as $date) {
+                $before[$date] = $before[$date] instanceof CarbonInterface ? $before[$date]->toDateString() : $before[$date];
+                $after[$date] = $after[$date] instanceof CarbonInterface ? $after[$date]->toDateString() : $after[$date];
+            }
             $changed = array_keys(array_diff_assoc(array_map('strval', $after), array_map('strval', $before)));
             $action = $resource->wasChanged('status') ? 'resource.'.($resource->status === 'active' ? 'restored' : $resource->status) : 'resource.updated';
             AuditTrail::record($action, $resource, $this->user(), [
                 'from' => array_intersect_key($before, array_flip($changed)), 'to' => array_intersect_key($after, array_flip($changed)),
             ]);
+            Vehicles::save($resource, $vehicle, $this->user());
         });
 
         return back()->with('success', "{$resource->label()} saved.");
@@ -314,18 +458,33 @@ class ResourceController extends Controller
             throw ValidationException::withMessages(['code' => 'Another log sheet has this code.']);
         }
         $sheet = DB::transaction(function () use ($logbook, $data, $template, $resource) {
-            $sheet = Sheets::create($logbook, [
-                'name' => $data['name'], 'code' => $data['code'], 'description' => $template['description'], 'review_required' => $template['review_required'],
-            ], $template['fields'], $this->user(), 'starter '.$data['template'].' for '.$resource->code);
-            if (isset($template['recording']) || isset($template['location'])) {
-                Sheets::saveDraft($sheet, $template['fields'], $this->user(), $template['location'] ?? null, isset($template['location']), $template['recording'] ?? null, isset($template['recording']));
-            }
+            $sheet = AssetPackages::create($logbook, $data['template'], $template, $resource, $this->user(), $data['name'], $data['code']);
             SheetAssets::link($sheet->fresh(['draftVersion', 'publishedVersion']), $resource, $this->user());
 
             return $sheet;
         });
 
         return to_route('sheets.template', $sheet->id)->with('success', "{$sheet->code} created for {$resource->code}. Review its fields, then publish.");
+    }
+
+    /** ADR-0034 §5: every log sheet the asset's type suggests, set up at once; applying twice changes nothing. */
+    public function applyPackage(Request $request, string $resource): RedirectResponse
+    {
+        $resource = LogResource::query()->findOrFail($resource);
+        $logbook = Access::managedLogbook((string) $request->validate(['logbook_id' => ['required', 'uuid']])['logbook_id']);
+        abort_unless($logbook->isActive(), 409, 'This logbook is archived.');
+        $done = AssetPackages::apply($resource, $logbook, $this->user());
+        $parts = array_filter([
+            $done['created'] === [] ? null : 'created '.implode(', ', $done['created']),
+            $done['linked'] === [] ? null : 'linked '.implode(', ', $done['linked']),
+            $done['kept'] === [] ? null : count($done['kept']).' already set up',
+        ]);
+        $message = $parts === [] ? 'Nothing to set up for this asset type.' : ucfirst(implode('; ', $parts)).'.';
+        if ($done['refused'] !== []) {
+            $message .= ' Not linked: '.implode('; ', array_map(fn ($code, $why) => "{$code} ({$why})", array_keys($done['refused']), $done['refused']));
+        }
+
+        return back()->with('success', $message.($done['created'] === [] ? '' : ' Review the new sheets, then publish them.'));
     }
 
     /** Assets linked from the log sheet's side. */
@@ -358,7 +517,7 @@ class ResourceController extends Controller
             'templates' => AssetTemplates::all(withInactive: true),
             'starters' => collect(StarterTemplates::all())->map(fn ($t, $key) => ['value' => $key, 'label' => $t['name']])->values(),
             'categories' => ResourceCategories::options(),
-            'canManage' => Gate::allows('logbook.manage'),
+            'canManage' => Gate::allows('manage-assets'),
         ]);
     }
 
@@ -408,7 +567,7 @@ class ResourceController extends Controller
         $linked = LogSheet::query()->whereIn('id', DB::table('log_sheet_resources')->where('log_resource_id', $resource->id)->select('log_sheet_id'))
             ->with(['logbook:id,name,status', 'publishedVersion', 'draftVersion'])->orderBy('code')->get();
         $visibleSheets = Access::sheets()->pluck('id')->flip();
-        $manages = Gate::allows('logbook.manage');
+        $manages = Gate::allows('manage-assets');
         $occurrences = fn () => Schedules::visible()->where('resource_id', $resource->id);
         $starters = StarterTemplates::all();
 
@@ -491,6 +650,16 @@ class ResourceController extends Controller
         if (is_string($request->input('code'))) {
             $request->merge(['code' => strtoupper(trim($request->input('code')))]);
         }
+        // ADR-0034 §6: a new asset without a code gets the next one for its category (VEH-0001…).
+        if ($resource === null && in_array($request->input('code'), [null, ''], true) && is_string($request->input('type'))) {
+            $request->merge(['code' => AssetCodes::next($request->input('category_id'), $request->input('type'))]);
+        }
+        if (is_string($request->input('barcode'))) {
+            $request->merge(['barcode' => trim($request->input('barcode'))]);
+        }
+        if (is_string($request->input('purchase_currency'))) {
+            $request->merge(['purchase_currency' => strtoupper(trim($request->input('purchase_currency')))]);
+        }
         $organizationId = app(CurrentTenant::class)->require()->id;
         $data = $request->validate([
             'code' => ['required', 'string', 'max:32', 'regex:/^[A-Z0-9][A-Z0-9-]*$/', Rule::unique('log_resources', 'code')->where('organization_id', $organizationId)->ignore($resource?->id)],
@@ -505,6 +674,20 @@ class ResourceController extends Controller
             'model' => ['nullable', 'string', 'max:120'],
             'serial_number' => ['nullable', 'string', 'max:120'],
             'responsible_id' => ['nullable', 'uuid'],
+            'department_id' => ['nullable', 'uuid', Rule::in(array_keys(Departments::names()))],
+            'acquired_on' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
+            // ADR-0034 §6: identification, ownership and acquisition, operation.
+            'barcode' => ['nullable', 'string', 'max:64', Rule::unique('log_resources', 'barcode')->where('organization_id', $organizationId)->ignore($resource?->id)],
+            'ownership_type' => ['nullable', Rule::in(array_keys(LogResource::OWNERSHIP))],
+            'purchase_cost' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
+            'purchase_currency' => ['nullable', 'required_with:purchase_cost', 'string', 'size:3', 'alpha'],
+            'supplier' => ['nullable', 'string', 'max:160'],
+            'purchase_reference' => ['nullable', 'string', 'max:80'],
+            'warranty_expires_on' => ['nullable', 'date_format:Y-m-d'],
+            'useful_life_months' => ['nullable', 'integer', 'min:1', 'max:1200'],
+            'commissioned_on' => ['nullable', 'date_format:Y-m-d'],
+            'condition' => ['nullable', Rule::in(array_keys(LogResource::CONDITIONS))],
+            'lifecycle_stage' => ['nullable', Rule::in(['registered', 'received', 'commissioned', 'active'])],
             'metadata' => ['nullable', 'array'],
             'active' => ['boolean'],
         ], ['code.regex' => 'Letters, digits and dashes, such as GEN-01.', 'code.unique' => 'Another resource has this code.']);
@@ -531,6 +714,24 @@ class ResourceController extends Controller
         foreach (['description', 'location_id', 'manufacturer', 'model', 'serial_number', 'responsible_id'] as $key) {
             $value = $data[$key] ?? null;
             $out[$key] = is_string($value) && trim($value) !== '' ? trim($value) : null;
+        }
+        // ADR-0033/0034: older forms send none of these, and keep what is there.
+        foreach ([
+            'department_id', 'acquired_on', 'barcode', 'ownership_type', 'purchase_cost', 'purchase_currency', 'supplier',
+            'purchase_reference', 'warranty_expires_on', 'useful_life_months', 'commissioned_on', 'condition',
+        ] as $key) {
+            if ($request->has($key)) {
+                $value = $data[$key] ?? null;
+                $out[$key] = is_string($value) && trim($value) !== '' ? trim($value) : (is_int($value) || is_float($value) ? $value : null);
+            }
+        }
+        if (array_key_exists('purchase_cost', $out) && $out['purchase_cost'] === null) {
+            $out['purchase_currency'] = null;
+        }
+        // A new asset may start before it is in use (registered, received, commissioned); later stages
+        // move only through the audited lifecycle change.
+        if ($resource === null && isset($data['lifecycle_stage'])) {
+            $out['lifecycle_stage'] = $data['lifecycle_stage'];
         }
         // The details form sends every detail; the older quick form sends none and keeps them.
         if ($request->has('metadata')) {

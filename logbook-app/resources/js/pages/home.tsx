@@ -1,8 +1,11 @@
 import { Head, Link } from '@inertiajs/react';
 import {
+    CalendarClock,
     CalendarDays,
     ClipboardCheck,
+    KeyRound,
     FileText,
+    Handshake,
     ListTodo,
     Plus,
     TriangleAlert,
@@ -39,6 +42,12 @@ import { PageHeader } from '@/components/page-header';
 import type { WritableSheet } from '@/lib/logbook';
 import { create, index as entries } from '@/routes/entries';
 import { index as exceptionsPage } from '@/routes/exceptions';
+import type { BookingTiles } from '@/pages/reports/bookings';
+import type { RentalTiles } from '@/pages/reports/rentals';
+import { index as checkoutsPage } from '@/routes/checkouts';
+import { index as rentalsPage } from '@/routes/rentals';
+import { index as requestsPage } from '@/routes/requests';
+import { calendar as bookingCalendar } from '@/routes/resources';
 import { index as reviews } from '@/routes/reviews';
 import { index as schedulesPage } from '@/routes/schedules';
 import { index as tasksPage } from '@/routes/tasks';
@@ -47,6 +56,8 @@ type Props = {
     week: Week;
     charts: Charts;
     operations: Operations;
+    rentals: RentalTiles | null;
+    bookings: BookingTiles | null;
     figures: Figures;
     myDrafts: number;
     awaitingMyReview: number | null;
@@ -64,6 +75,8 @@ export default function Home({
     week,
     charts,
     operations,
+    rentals,
+    bookings,
     figures,
     myDrafts,
     awaitingMyReview,
@@ -154,6 +167,86 @@ export default function Home({
                         href={schedulesPage({ query: { state: 'missed' } })}
                     />
                 </div>
+
+                {/* Rentals and hire (ADR-0035): counts only, no amounts */}
+                {rentals && (
+                    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                        <StatCard
+                            label="Hired out"
+                            value={rentals.hiredOut}
+                            hint={`${rentals.hiredIn} hired in`}
+                            icon={Handshake}
+                            accent="blue"
+                            href={rentalsPage({ query: { tab: 'on_hire' } })}
+                        />
+                        <StatCard
+                            label="Returns due in 7 days"
+                            value={rentals.dueSoon}
+                            hint={`${rentals.startingThisWeek} hires start this week`}
+                            icon={Handshake}
+                            accent="amber"
+                            href={rentalsPage({ query: { tab: 'due' } })}
+                        />
+                        <StatCard
+                            label="Overdue returns"
+                            value={rentals.overdue}
+                            hint="past the agreed return"
+                            icon={Handshake}
+                            accent={rentals.overdue > 0 ? 'red' : 'emerald'}
+                            href={rentalsPage({ query: { tab: 'due' } })}
+                        />
+                        <StatCard
+                            label="Returns to verify"
+                            value={rentals.toVerify}
+                            hint="before agreements close"
+                            icon={Handshake}
+                            accent="slate"
+                            href={rentalsPage({ query: { tab: 'awaiting' } })}
+                        />
+                    </div>
+                )}
+
+                {/* Bookings (ADR-0036): what is out now, apart from what is booked ahead */}
+                {bookings && (
+                    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                        <StatCard
+                            label="Checked out now"
+                            value={bookings.now.out}
+                            hint={`${bookings.now.awaitingConfirmation} waiting for the receiver`}
+                            icon={KeyRound}
+                            accent="blue"
+                            href={checkoutsPage({ query: { tab: 'out' } })}
+                        />
+                        <StatCard
+                            label="Overdue check-ins"
+                            value={bookings.now.overdue}
+                            hint="still holding the asset"
+                            icon={KeyRound}
+                            accent={
+                                bookings.now.overdue > 0 ? 'red' : 'emerald'
+                            }
+                            href={checkoutsPage({ query: { tab: 'overdue' } })}
+                        />
+                        <StatCard
+                            label="Requests waiting"
+                            value={bookings.now.awaitingDecision}
+                            hint={`${bookings.now.awaitingAllocation} approved, to allocate`}
+                            icon={ClipboardCheck}
+                            accent="amber"
+                            href={requestsPage({ query: { tab: 'review' } })}
+                        />
+                        <StatCard
+                            label="Bookings starting in 7 days"
+                            value={bookings.coming.week}
+                            hint={`${bookings.coming.today} today · ${bookings.coming.flagged} affected`}
+                            icon={CalendarClock}
+                            accent={
+                                bookings.coming.flagged > 0 ? 'red' : 'slate'
+                            }
+                            href={bookingCalendar()}
+                        />
+                    </div>
+                )}
 
                 {/* Entries over time, and how scheduled entries went */}
                 <div className="grid gap-5 xl:grid-cols-3">

@@ -23,6 +23,11 @@ use Miles\PlatformClient\Tenancy\CurrentTenant;
  * - A sheet version takes no location (default), the entry's location, or
  *   a route. Recording is always started by the person on their phone;
  *   setting a sheet to routes starts nothing.
+ * - A route belongs to its logbook (through the sheet) and, when one is
+ *   chosen, to a car or other asset. On a sheet that names a main asset
+ *   the car is required, must be one the sheet records, and on an
+ *   "assigned only" sheet one assigned to the driver that day. An entry
+ *   linked to a route names the route's car.
  * - A route is created and filled by the phone, keyed by its own ids: the
  *   track by UUID, each point and event by the phone's sequence number. A
  *   resent request adds nothing.
@@ -132,11 +137,8 @@ final class Tracks
                     return [null, 'routes_off', 'This log sheet does not record routes.'];
                 }
                 $resourceId = $data['resource_id'] ?? null;
-                if ($resourceId !== null && ! LogResource::query()->whereKey($resourceId)->where('active', true)->exists()) {
-                    return [null, 'resource_unknown', 'This vehicle or resource is not available.'];
-                }
-                if ($resourceId === null && $settings['resource_required']) {
-                    return [null, 'resource_required', 'Choose the vehicle or resource for this route.'];
+                if (($why = self::carRefusal($sheet, $by, $resourceId, $settings, self::clock($data['started_at']))) !== null) {
+                    return [null, ...$why];
                 }
                 $taskId = $data['task_id'] ?? null;
                 if ($taskId !== null && ! Task::query()->whereKey($taskId)->where('assignee_id', $by->id)->exists()) {
@@ -367,6 +369,60 @@ final class Tracks
         }
 
         return ['location' => $place, 'log_track_id' => $track];
+    }
+
+    /**
+     * Why the car (or other asset) cannot be the route's, or null. A
+     * sheet that names a main asset needs one of the assets it records;
+     * a sheet that names none takes any active asset, or none (the route
+     * then belongs to the logbook only).
+     *
+     * @param  array{mode: string, required: bool, resource_required: bool, accuracy_m: int|null}  $settings
+     * @return array{0: string, 1: string}|null
+     */
+    public static function carRefusal(LogSheet $sheet, User $by, ?string $resourceId, array $settings, CarbonImmutable $startedAt): ?array
+    {
+        $version = $sheet->publishedVersion;
+        $subject = Recording::subjectField($version);
+        if ($resourceId === null) {
+            return $subject !== null || $settings['resource_required']
+                ? ['resource_required', 'Choose the vehicle for this route.']
+                : null;
+        }
+        if ($subject === null) {
+            return LogResource::query()->whereKey($resourceId)->where('active', true)->exists()
+                ? null : ['resource_unknown', 'This vehicle or resource is not available.'];
+        }
+        $field = collect($version->fields ?? [])->firstWhere('name', $subject);
+        $type = is_array($field) && is_string($field['resource_type'] ?? null) ? $field['resource_type'] : null;
+        if (! SheetAssets::allows($resourceId, $type, true, SheetAssets::linkedIds($sheet->id))) {
+            return ['resource_unknown', 'This log sheet does not record this vehicle.'];
+        }
+        if (Assignments::required($version) && ! Assignments::allows($resourceId, $by->id, Assignments::localDay($startedAt))) {
+            $code = LogResource::query()->whereKey($resourceId)->value('code') ?? 'This vehicle';
+
+            return ['resource_unassigned', "{$code} is not assigned to you today. A manager assigns vehicles."];
+        }
+
+        return null;
+    }
+
+    /**
+     * At submission: an entry and its route are about the same car. A
+     * route recorded with one vehicle never backs an entry about another;
+     * a route with no car (the logbook's only) backs any entry.
+     */
+    public static function checkCar(Entry $entry): void
+    {
+        if ($entry->log_track_id === null || $entry->resource_id === null) {
+            return;
+        }
+        $route = Track::query()->whereKey($entry->log_track_id)->with('resource:id,code')->first();
+        if ($route === null || $route->log_resource_id === null || $route->log_resource_id === $entry->resource_id) {
+            return;
+        }
+        $named = LogResource::query()->whereKey($entry->resource_id)->value('code') ?? 'another vehicle';
+        throw ValidationException::withMessages(['location' => "The route was recorded with {$route->resource?->code}; this entry is about {$named}. Choose the same vehicle, or unlink the route."]);
     }
 
     /** At submission: a sheet that requires a location gets one. */

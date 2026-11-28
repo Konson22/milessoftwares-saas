@@ -63,6 +63,7 @@ import {
     TimelineView,
     TrendsView,
 } from '@/components/report-views';
+import { useCan } from '@/lib/access';
 import { formatDate } from '@/lib/logbook';
 import {
     activitiesCsv,
@@ -289,6 +290,7 @@ export default function Reports({
         return v !== undefined && v !== null && v !== '';
     }).length;
     const tooMany = counts.total > pdfLimit;
+    const canExport = useCan()('logbook.reports.export');
     const [showFilters, setShowFilters] = useState(
         active > 0 && !(active <= 2 && (filters.from || filters.to)),
     );
@@ -318,76 +320,84 @@ export default function Reports({
             <PageHeader
                 title="Reports"
                 actions={
-                    <>
-                        {view === 'activities' && (
-                            <Button asChild variant="outline">
-                                <a href={activitiesCsv({ query }).url}>
-                                    <FileSpreadsheet /> Export activities
-                                </a>
-                            </Button>
-                        )}
-                        {view === 'activities' && (
-                            <Button asChild variant="outline">
-                                <a href={stopsCsv({ query }).url}>
-                                    <FileSpreadsheet /> Export stops
-                                </a>
-                            </Button>
-                        )}
-                        {(view === 'assets' || view === 'compliance') && (
-                            <>
+                    canExport && (
+                        <>
+                            {view === 'activities' && (
                                 <Button asChild variant="outline">
-                                    <a
-                                        href={
-                                            summaryExport(
-                                                { report: view, format: 'csv' },
-                                                { query },
-                                            ).url
-                                        }
-                                    >
-                                        <FileSpreadsheet />{' '}
-                                        {view === 'assets'
-                                            ? 'Assets CSV'
-                                            : 'Compliance CSV'}
+                                    <a href={activitiesCsv({ query }).url}>
+                                        <FileSpreadsheet /> Export activities
                                     </a>
                                 </Button>
+                            )}
+                            {view === 'activities' && (
                                 <Button asChild variant="outline">
-                                    <a
-                                        href={
-                                            summaryExport(
-                                                { report: view, format: 'pdf' },
-                                                { query },
-                                            ).url
-                                        }
-                                    >
-                                        <FileDown />{' '}
-                                        {view === 'assets'
-                                            ? 'Assets PDF'
-                                            : 'Compliance PDF'}
+                                    <a href={stopsCsv({ query }).url}>
+                                        <FileSpreadsheet /> Export stops
                                     </a>
                                 </Button>
-                            </>
-                        )}
-                        <Button asChild variant="outline">
-                            <a href={csv({ query }).url}>
-                                <FileSpreadsheet /> Export CSV
-                            </a>
-                        </Button>
-                        {tooMany ? (
-                            <Button
-                                variant="outline"
-                                disabled
-                                title={`At most ${pdfLimit} entries per PDF: narrow the filters`}
-                            >
-                                <FileDown /> Export PDF
-                            </Button>
-                        ) : (
+                            )}
+                            {(view === 'assets' || view === 'compliance') && (
+                                <>
+                                    <Button asChild variant="outline">
+                                        <a
+                                            href={
+                                                summaryExport(
+                                                    {
+                                                        report: view,
+                                                        format: 'csv',
+                                                    },
+                                                    { query },
+                                                ).url
+                                            }
+                                        >
+                                            <FileSpreadsheet />{' '}
+                                            {view === 'assets'
+                                                ? 'Assets CSV'
+                                                : 'Compliance CSV'}
+                                        </a>
+                                    </Button>
+                                    <Button asChild variant="outline">
+                                        <a
+                                            href={
+                                                summaryExport(
+                                                    {
+                                                        report: view,
+                                                        format: 'pdf',
+                                                    },
+                                                    { query },
+                                                ).url
+                                            }
+                                        >
+                                            <FileDown />{' '}
+                                            {view === 'assets'
+                                                ? 'Assets PDF'
+                                                : 'Compliance PDF'}
+                                        </a>
+                                    </Button>
+                                </>
+                            )}
                             <Button asChild variant="outline">
-                                <a href={pdf({ query }).url}>
+                                <a href={csv({ query }).url}>
+                                    <FileSpreadsheet /> Export CSV
+                                </a>
+                            </Button>
+                            {tooMany ? (
+                                <Button
+                                    variant="outline"
+                                    disabled
+                                    title={`At most ${pdfLimit} entries per PDF: narrow the filters`}
+                                >
                                     <FileDown /> Export PDF
-                                </a>
-                            </Button>
-                        )}
-                    </>
+                                </Button>
+                            ) : (
+                                <Button asChild variant="outline">
+                                    <a href={pdf({ query }).url}>
+                                        <FileDown /> Export PDF
+                                    </a>
+                                </Button>
+                            )}
+                        </>
+                    )
                 }
             />
 

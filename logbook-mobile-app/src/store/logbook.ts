@@ -40,7 +40,8 @@ interface LogbookState {
   syncDue(): Promise<void>;
   retryFailed(): Promise<number>;
   /** A new draft; from a reminder, for its expected entry (one draft per expected entry). */
-  start(sheet: KitSheet, options?: { occurrenceId?: string; dispatch?: Dispatch }): Promise<Item>;
+  /** resourceId: an inspection started from an asset's page (ADR-0034 phase 4) names that asset. */
+  start(sheet: KitSheet, options?: { occurrenceId?: string; dispatch?: Dispatch; resourceId?: string }): Promise<Item>;
   /** Keeps what was typed. A returned entry being corrected becomes a draft until it is sent again. */
   saveDraft(
     item: Item,
@@ -178,7 +179,9 @@ export const useLogbook = create<LogbookState>((set, get) => ({
     const item: Item =
       options.dispatch && sheet.subject
         ? { ...made, dispatchId: options.dispatch.id, values: { ...made.values, [sheet.subject]: options.dispatch.resourceId } }
-        : made;
+        : options.resourceId && sheet.subject
+          ? { ...made, values: { ...made.values, [sheet.subject]: options.resourceId } }
+          : made;
     await store.saveItem(item);
     await get().reload();
     return item;

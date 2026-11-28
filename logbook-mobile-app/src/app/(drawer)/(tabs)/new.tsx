@@ -4,9 +4,9 @@ import { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, SectionList, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { SearchBox } from '@/components/entries';
+import { EntryRow, SearchBox } from '@/components/entries';
 import { ScreenHeader } from '@/components/screen-header';
-import { Banner, EmptyState, groupedRow, IconTile } from '@/components/ui/misc';
+import { Banner, EmptyState, groupedRow, IconTile, ListGroup } from '@/components/ui/misc';
 import { colors } from '@/lib/theme';
 import type { KitSheet } from '@/logbook/types';
 import { useLogbook } from '@/store/logbook';
@@ -21,6 +21,8 @@ export default function NewEntryScreen() {
   const kitError = useLogbook((s) => s.kitError);
   const downloadSheets = useLogbook((s) => s.downloadSheets);
   const start = useLogbook((s) => s.start);
+  // Begun and not sent: finishing one beats starting the same sheet again.
+  const drafts = useLogbook((s) => s.items).filter((i) => i.status === 'draft').sort((x, y) => y.updatedAt.localeCompare(x.updatedAt));
   const [q, setQ] = useState('');
   const [opening, setOpening] = useState<string | null>(null);
 
@@ -44,7 +46,7 @@ export default function NewEntryScreen() {
 
   return (
     <View className="flex-1 bg-canvas">
-      <ScreenHeader menu title="New entry" subtitle="Choose a log sheet" />
+      <ScreenHeader menu title="New entry" subtitle="Tap a log sheet to start" />
       <SectionList
         sections={sections}
         keyExtractor={(s) => s.id}
@@ -54,7 +56,14 @@ export default function NewEntryScreen() {
         ListHeaderComponent={
           <View className="gap-3 pb-2">
             {kitError && !kit && <Banner tone="warning">The log sheets could not be downloaded. Connect, then pull down to try again.</Banner>}
-            <SearchBox value={q} onChange={setQ} placeholder="Search log sheets" />
+            {drafts.length > 0 && q.trim() === '' && (
+              <ListGroup title="Continue where you left off">
+                {drafts.slice(0, 3).map((item) => (
+                  <EntryRow key={item.id} item={item} flat />
+                ))}
+              </ListGroup>
+            )}
+            {(kit?.sheets.length ?? 0) > 6 && <SearchBox value={q} onChange={setQ} placeholder="Search log sheets" />}
           </View>
         }
         renderSectionHeader={({ section }) => (
@@ -77,9 +86,9 @@ export default function NewEntryScreen() {
               <View className="flex-1 gap-0.5">
                 <Text className="text-[15px] font-semibold text-slate-900">{sheet.name}</Text>
                 <Text className="text-xs text-slate-500">
-                  {sheet.code} · version {sheet.version.version ?? '?'}
-                  {sheet.reviewRequired ? ' · reviewed' : ''}
-                  {ready ? '' : ' · not on this phone yet'}
+                  {sheet.code}
+                  {sheet.reviewRequired ? ' · checked by a reviewer' : ''}
+                  {ready ? '' : ' · pull down to download'}
                 </Text>
                 {sheet.description ? (
                   <Text className="text-sm text-slate-600" numberOfLines={2}>

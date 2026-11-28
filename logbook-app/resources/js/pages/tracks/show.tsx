@@ -213,8 +213,9 @@ export default function TrackShow({
                                 <Detail label="Person">
                                     {track.user?.name}
                                 </Detail>
-                                <Detail label="Vehicle or resource">
-                                    {track.resource?.label}
+                                <Detail label="Vehicle">
+                                    {track.resource?.label ??
+                                        `None: ${track.logbook} only`}
                                 </Detail>
                                 <Detail label="Log sheet">
                                     {track.sheet.label} · {track.logbook}

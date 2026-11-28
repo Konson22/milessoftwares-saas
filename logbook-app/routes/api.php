@@ -1,7 +1,10 @@
 <?php
 
+use App\Http\Controllers\Api\AssetController;
+use App\Http\Controllers\Api\BookingController;
 use App\Http\Controllers\Api\EntryController;
 use App\Http\Controllers\Api\KitController;
+use App\Http\Controllers\Api\RentalController as ApiRentalController;
 use App\Http\Controllers\Api\ReviewController;
 use App\Http\Controllers\Api\TrackController;
 use App\Http\Controllers\Api\WorkController;
@@ -63,6 +66,31 @@ Route::prefix(app(PlatformConfig::class)->path().'/api/v1')
         Route::post('tasks/{task}/complete', [WorkController::class, 'complete'])->whereUuid('task')->name('tasks.complete');
         Route::post('tasks/{task}/evidence', [WorkController::class, 'evidence'])->whereUuid('task')->name('tasks.evidence');
         Route::get('due', [WorkController::class, 'due'])->name('due');
+        // Assets on the phone (ADR-0034 phase 4): mine, scan, field actions, counts.
+        Route::get('assets', [AssetController::class, 'mine'])->name('assets.mine');
+        Route::get('assets/scan', [AssetController::class, 'scan'])->middleware('throttle:60,1')->name('assets.scan');
+        Route::get('assets/{resource}', [AssetController::class, 'show'])->whereUuid('resource')->name('assets.show');
+        Route::post('assets/{resource}/issues', [AssetController::class, 'reportIssue'])->whereUuid('resource')->middleware('throttle:60,1')->name('assets.issues');
+        Route::post('assets/{resource}/maintenance', [AssetController::class, 'requestMaintenance'])->whereUuid('resource')->middleware('throttle:60,1')->name('assets.maintenance');
+        Route::post('transfers/{transfer}/receive', [AssetController::class, 'receiveTransfer'])->whereUuid('transfer')->name('transfers.receive');
+        Route::get('verifications', [AssetController::class, 'verifications'])->name('verifications.index');
+        Route::get('verifications/{verification}', [AssetController::class, 'verification'])->whereUuid('verification')->name('verifications.show');
+        Route::post('verifications/{verification}/items/{item}', [AssetController::class, 'checkItem'])->whereUuid(['verification', 'item'])->name('verifications.check');
+        Route::post('verifications/{verification}/found', [AssetController::class, 'addFound'])->whereUuid('verification')->middleware('throttle:120,1')->name('verifications.found');
+        // Rentals: today's handovers and returns (ADR-0035 R3).
+        Route::get('rentals', [ApiRentalController::class, 'today'])->name('rentals.today');
+        Route::get('rentals/{rental}', [ApiRentalController::class, 'show'])->whereUuid('rental')->name('rentals.show');
+        Route::post('rentals/{rental}/items/{item}/handover', [ApiRentalController::class, 'handover'])->whereUuid(['rental', 'item'])->name('rentals.handover');
+        Route::post('rentals/{rental}/items/{item}/return', [ApiRentalController::class, 'receive'])->whereUuid(['rental', 'item'])->name('rentals.return');
+        // Bookings (ADR-0036 phase 5): browse and request, my bookings, release and check-in by scan.
+        Route::get('bookings', [BookingController::class, 'overview'])->name('bookings.index');
+        Route::get('bookings/assets', [BookingController::class, 'bookable'])->middleware('throttle:60,1')->name('bookings.assets');
+        Route::get('bookings/assets/{resource}', [BookingController::class, 'asset'])->middleware('throttle:60,1')->name('bookings.asset');
+        Route::post('bookings/requests', [BookingController::class, 'store'])->middleware('throttle:60,1')->name('bookings.requests.store');
+        Route::post('bookings/allocations/{allocation}/checkout', [BookingController::class, 'release'])->whereUuid('allocation')->middleware('throttle:60,1')->name('bookings.release');
+        Route::post('bookings/checkouts/{checkout}/confirm', [BookingController::class, 'confirm'])->whereUuid('checkout')->name('bookings.confirm');
+        Route::post('bookings/checkouts/{checkout}/decline', [BookingController::class, 'decline'])->whereUuid('checkout')->name('bookings.decline');
+        Route::post('bookings/checkouts/{checkout}/return', [BookingController::class, 'receive'])->whereUuid('checkout')->middleware('throttle:60,1')->name('bookings.return');
         Route::get('notifications', [WorkController::class, 'notifications'])->name('notifications.index');
         Route::post('notifications/read', [WorkController::class, 'read'])->name('notifications.read');
 

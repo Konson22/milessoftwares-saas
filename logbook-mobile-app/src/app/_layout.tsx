@@ -19,6 +19,7 @@ import { colors } from '@/lib/theme';
 import { useAuth, useScope } from '@/store/auth';
 import { useLogbook } from '@/store/logbook';
 import { useTrips } from '@/store/trips';
+import { useField } from '@/store/field';
 import { useWork } from '@/store/work';
 
 void SplashScreen.preventAutoHideAsync();
@@ -49,12 +50,15 @@ function SyncRunner() {
       void useLogbook.getState().syncDue();
       // Task work kept offline (ADR-0026): sent as soon as it can be.
       void useWork.getState().flush();
+      // Asset and rental work kept offline (ADR-0034 phase 4).
+      void useField.getState().flush();
       void useTrips.getState().sync();
     };
     const network = Network.addNetworkStateListener((state) => {
       if (state.isConnected && state.isInternetReachable !== false) {
         void useLogbook.getState().sync({ pull: true });
         void useWork.getState().refresh();
+        void useField.getState().refresh();
         void useTrips.getState().sync();
       }
     });
@@ -163,6 +167,12 @@ export default function RootLayout() {
             <Stack.Screen name="task/[id]" />
             <Stack.Screen name="trip" />
             <Stack.Screen name="trips" />
+            <Stack.Screen name="assets" />
+            <Stack.Screen name="asset/[id]" />
+            <Stack.Screen name="scan" />
+            <Stack.Screen name="count/[id]" />
+            <Stack.Screen name="rentals" />
+            <Stack.Screen name="bookings" />
           </Stack.Protected>
         </Stack>
         <Toast />

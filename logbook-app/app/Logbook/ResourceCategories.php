@@ -32,7 +32,7 @@ final class ResourceCategories
     public const DEFAULTS = [
         'vehicles' => [
             'name' => 'Vehicles', 'description' => 'Cars, pickups, trucks, motorbikes, ambulances and buses.',
-            'types' => ['Car', 'Pickup', 'Truck', 'Motorbike', 'Ambulance', 'Bus', 'Van', 'Tractor', 'Boat'],
+            'types' => ['Car', 'Pickup', 'Truck', 'Motorcycle', 'Ambulance', 'Bus', 'Van', 'Tractor', 'Boat'],
             'words' => ['vehicle', 'car', 'pickup', 'pick-up', 'truck', 'lorry', 'motorbike', 'motorcycle', 'boda', 'ambulance', 'bus', 'van', 'tractor', 'cruiser', 'hilux', 'jeep', 'suv', 'boat', 'tuk'],
         ],
         'generators' => [
@@ -42,7 +42,7 @@ final class ResourceCategories
         ],
         'power' => [
             'name' => 'Power and solar', 'description' => 'Solar systems, inverters, batteries and UPS units.',
-            'types' => ['Solar system', 'Inverter', 'Battery bank', 'UPS'],
+            'types' => ['Solar power system', 'Inverter', 'Battery bank', 'UPS'],
             'words' => ['solar', 'inverter', 'battery', 'ups', 'power'],
         ],
         'cooling' => [
@@ -57,13 +57,28 @@ final class ResourceCategories
         ],
         'it' => [
             'name' => 'IT equipment', 'description' => 'Computers, servers, printers and network equipment.',
-            'types' => ['Laptop', 'Desktop computer', 'Server', 'Printer', 'Router'],
-            'words' => ['computer', 'laptop', 'server', 'printer', 'router', 'network', 'it'],
+            'types' => ['Laptop', 'Desktop computer', 'Server', 'Printer', 'Router', 'Network switch', 'Wireless access point'],
+            'words' => ['computer', 'laptop', 'server', 'printer', 'router', 'network', 'switch', 'access point', 'it'],
         ],
         'medical' => [
             'name' => 'Medical equipment', 'description' => 'Oxygen concentrators, sterilisers and diagnostic equipment.',
             'types' => ['Oxygen concentrator', 'Steriliser', 'Ultrasound', 'X-ray'],
             'words' => ['medical', 'oxygen', 'concentrator', 'steril', 'ultrasound', 'x-ray', 'xray', 'microscope'],
+        ],
+        'machinery' => [
+            'name' => 'Machinery and tools', 'description' => 'Machines, workshop equipment and power tools.',
+            'types' => ['Machine', 'Compressor', 'Welding machine', 'Power tool', 'Tool kit'],
+            'words' => ['machine', 'machinery', 'compressor', 'welder', 'welding', 'drill', 'grinder', 'lathe', 'tool'],
+        ],
+        'office' => [
+            'name' => 'Office equipment and furniture', 'description' => 'Copiers, projectors, desks, chairs, cabinets and safes.',
+            'types' => ['Photocopier', 'Projector', 'Desk', 'Chair', 'Cabinet', 'Safe'],
+            'words' => ['photocopier', 'copier', 'projector', 'shredder', 'desk', 'chair', 'cabinet', 'furniture', 'table', 'safe'],
+        ],
+        'warehouse' => [
+            'name' => 'Warehouse equipment', 'description' => 'Forklifts, pallet trucks, racking and scales.',
+            'types' => ['Forklift', 'Pallet truck', 'Racking', 'Weighing scale'],
+            'words' => ['forklift', 'pallet', 'racking', 'shelving', 'scale', 'trolley'],
         ],
         'buildings' => [
             'name' => 'Buildings and rooms', 'description' => 'Stores, warehouses, offices and other places that are checked.',
@@ -72,7 +87,7 @@ final class ResourceCategories
         ],
         'other' => [
             'name' => 'Other equipment', 'description' => 'Anything that fits no other category.',
-            'types' => ['Equipment', 'Tool', 'Machine'],
+            'types' => ['Equipment'],
             'words' => [],
         ],
     ];
@@ -93,19 +108,38 @@ final class ResourceCategories
             ->orderBy('sort')->orderBy('name')->get();
     }
 
-    /** Writes the default categories for the current workspace if it has none. */
+    /**
+     * Writes the default categories the current workspace does not have
+     * yet (by key), so defaults added later reach existing workspaces too.
+     * Ones the workspace renamed, changed or archived are left alone.
+     */
     public static function ensure(): void
     {
-        if (ResourceCategory::query()->exists()) {
+        $have = ResourceCategory::query()->whereNotNull('key')->pluck('key')->all();
+        $missing = array_diff(array_keys(self::DEFAULTS), $have);
+        if ($missing === []) {
             return;
         }
-        DB::transaction(function () {
-            $sort = 0;
+        DB::transaction(function () use ($missing) {
+            $sort = (int) ResourceCategory::query()->max('sort');
+            // A new workspace keeps the list order; an existing one gets the new ones before "Other".
+            $other = ResourceCategory::query()->where('key', 'other')->first();
             foreach (self::DEFAULTS as $key => $default) {
+                if (! in_array($key, $missing, true)) {
+                    continue;
+                }
+                $name = $default['name'];
+                // A workspace's own category may already carry the name.
+                if (ResourceCategory::query()->whereRaw('lower(name) = ?', [mb_strtolower($name)])->exists()) {
+                    continue;
+                }
                 ResourceCategory::query()->create([
-                    'key' => $key, 'name' => $default['name'], 'description' => $default['description'],
+                    'key' => $key, 'name' => $name, 'description' => $default['description'],
                     'types' => $default['types'], 'sort' => $sort += 10, 'active' => true,
                 ]);
+            }
+            if ($other !== null) {
+                $other->forceFill(['sort' => $sort + 10])->save();
             }
         });
     }
@@ -181,9 +215,21 @@ final class ResourceCategories
             return true;
         }
         $lower = mb_strtolower(trim($wanted));
+        if (mb_strtolower($resource->type) === $lower) {
+            return true;
+        }
+        $category = $resource->category;
+        if ($category === null) {
+            return false;
+        }
+        // The category by its name or, for a default, its first name, singular too:
+        // a sheet for "Generator" records every asset in Generators (a Diesel generator too).
+        $names = [mb_strtolower($category->name)];
+        if ($category->key !== null && isset(self::DEFAULTS[$category->key])) {
+            $names[] = mb_strtolower(self::DEFAULTS[$category->key]['name']);
+        }
 
-        return mb_strtolower($resource->type) === $lower
-            || ($resource->category !== null && mb_strtolower($resource->category->name) === $lower);
+        return in_array($lower, $names, true) || in_array($lower.'s', $names, true);
     }
 
     /**

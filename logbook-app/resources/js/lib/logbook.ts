@@ -1,4 +1,5 @@
 import type { Tone } from '@miles/ui/components/status-badge';
+import type { LogicCalc, LogicRule } from '@/lib/form-logic';
 
 export type Option = { value: string; label: string };
 
@@ -15,7 +16,15 @@ export type FieldType =
     | 'yes_no'
     | 'file'
     | 'user'
-    | 'resource';
+    | 'resource'
+    // ADR-0037 A3.
+    | 'section'
+    | 'checklist'
+    | 'rating'
+    | 'signature'
+    | 'location'
+    | 'calculated'
+    | 'table';
 
 /** A template field, as app/Logbook/Fields.php keeps it. */
 export type FieldDef = {
@@ -50,6 +59,20 @@ export type FieldDef = {
     assigned_only?: boolean;
     /** Readings that add up (litres, hours); levels such as temperatures do not. */
     summable?: boolean;
+    /** ADR-0037 A4: show, require or warn when conditions on fields above hold. */
+    rules?: LogicRule[];
+    /** ADR-0037 A5: a calculated field's operation. */
+    calc?: LogicCalc;
+    /** Checklist items. */
+    items?: { value: string; label: string }[];
+    /** Rating: 1 to scale, with optional words at each end. */
+    scale?: number;
+    low_label?: string;
+    high_label?: string;
+    /** Table: its columns and how many rows. */
+    columns?: FieldDef[];
+    min_rows?: number;
+    max_rows?: number;
 };
 
 /** A resource as pickers show it. */
@@ -113,6 +136,22 @@ export type Answer = {
     /** Set when the reading is outside the field's normal range. */
     outOfRange: { direction: 'low' | 'high'; range: string } | null;
     files: FileRef[];
+    /** ADR-0037: warnings its rules give, a section's text, a table's rows. */
+    warnings?: string[];
+    help?: string | null;
+    table?: {
+        columns: { name: string; label: string; unit: string | null }[];
+        rows: { id: string; cells: (string | null)[] }[];
+        summary: Record<
+            string,
+            {
+                sum: string | null;
+                average: string | null;
+                min: string | null;
+                max: string | null;
+            }
+        >;
+    } | null;
 };
 
 export type EntryRow = {
@@ -166,6 +205,17 @@ const STATUS: Record<string, { label: string; tone: Tone }> = {
     open: { label: 'Open', tone: 'warning' },
     resolved: { label: 'Resolved', tone: 'info' },
     closed: { label: 'Closed', tone: 'success' },
+    awaiting_parts: { label: 'Awaiting parts', tone: 'warning' },
+    deferred: { label: 'Deferred', tone: 'neutral' },
+    duplicate: { label: 'Duplicate', tone: 'neutral' },
+    // Maintenance
+    requested: { label: 'Requested', tone: 'warning' },
+    approved: { label: 'Approved', tone: 'info' },
+    assigned: { label: 'Work order', tone: 'info' },
+    verified: { label: 'Verified', tone: 'success' },
+    rejected: { label: 'Rejected', tone: 'neutral' },
+    out_of_service: { label: 'Out of service', tone: 'danger' },
+    restricted: { label: 'Restricted', tone: 'warning' },
     low: { label: 'Low', tone: 'neutral' },
     normal: { label: 'Normal', tone: 'neutral' },
     medium: { label: 'Medium', tone: 'warning' },

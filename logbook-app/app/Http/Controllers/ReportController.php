@@ -163,13 +163,24 @@ class ReportController extends Controller
         $filters = $request->validate(Reports::rules());
         $tz = Workspace::current()->timezone ?? 'UTC';
         [$title, $columns, $rows] = $report === 'assets' ? self::assetTable($filters) : self::complianceTable($filters);
-        $applied = Reports::describe($filters);
-        $name = 'logbook-'.$report.'-'.now($tz)->format('Y-m-d');
 
+        return self::download($title, $columns, $rows, Reports::describe($filters), 'logbook-'.$report.'-'.now($tz)->format('Y-m-d'), $format, $this->user()->name);
+    }
+
+    /**
+     * A summary table as CSV (with what it holds on the first line) or as
+     * a landscape PDF. Shared by the asset, compliance and booking reports.
+     *
+     * @param  list<string>  $columns
+     * @param  list<list<mixed>>  $rows
+     * @param  list<string>  $applied
+     */
+    public static function download(string $title, array $columns, array $rows, array $applied, string $name, string $format, string $printedBy): StreamedResponse|HttpResponse
+    {
         if ($format === 'pdf') {
             return Pdf::loadView('logbook.summary-pdf', [
                 'organization' => Workspace::current()?->display_name, 'title' => $title, 'applied' => $applied,
-                'columns' => $columns, 'rows' => $rows, 'timezone' => $tz, 'printedBy' => $this->user()->name,
+                'columns' => $columns, 'rows' => $rows, 'timezone' => Workspace::current()->timezone ?? 'UTC', 'printedBy' => $printedBy,
             ])->setPaper('a4', 'landscape')->download($name.'.pdf');
         }
 

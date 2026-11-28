@@ -1,9 +1,14 @@
 <?php
 
+use App\Logbook\Models\AssetCheckout;
+use App\Logbook\Models\AssetRequest;
 use App\Logbook\Models\Dispatch;
 use App\Logbook\Models\Entry;
+use App\Logbook\Models\Maintenance;
+use App\Logbook\Models\RentalAgreement;
 use App\Logbook\Models\ResourceAssignment;
 use App\Logbook\Models\Track;
+use Illuminate\Support\Facades\DB;
 use Miles\PlatformClient\Tenancy\CurrentTenant;
 
 it('seeds a workspace with demo data once, through the domain rules', function () {
@@ -18,7 +23,7 @@ it('seeds a workspace with demo data once, through the domain rules', function (
         expect(Entry::query()->whereNotNull('reference')->count())->toBeGreaterThan(5)
             ->and(Track::query()->where('status', 'ended')->where('distance_m', '>', 1000)->exists())->toBeTrue();
         // ADR-0032: drivers assigned, trips planned (done, ahead, cancelled), trips with their stops.
-        expect(ResourceAssignment::query()->count())->toBe(4)
+        expect(ResourceAssignment::query()->where('note', 'Regular driver')->count())->toBe(4)
             ->and(Dispatch::query()->where('status', 'planned')->count())->toBe(3)
             ->and(Dispatch::query()->where('status', 'cancelled')->count())->toBe(1)
             ->and(Entry::query()->whereNotNull('stops')->whereNotNull('activity_ended_at')->exists())->toBeTrue();
@@ -26,7 +31,20 @@ it('seeds a workspace with demo data once, through the domain rules', function (
         if ($done !== null) {
             expect(Entry::query()->whereKey($done->log_entry_id)->value('dispatch_id'))->toBe($done->id);
         }
+        // ADR-0034 to 0036: bookings in every state, check-outs (one late, one overdue, one hire), hires, a planned service.
+        expect(AssetRequest::query()->pluck('status')->sort()->values()->all())->toBe(['allocated', 'allocated', 'allocated', 'approved', 'closed', 'submitted'])
+            ->and(AssetCheckout::query()->where('status', 'returned')->where('returned_at', '>', DB::raw('due_at'))->count())->toBe(1)
+            ->and(AssetCheckout::query()->where('status', 'out')->where('due_at', '<', now())->whereNull('rental_item_id')->count())->toBe(1)
+            ->and(AssetCheckout::query()->where('status', 'out')->whereNotNull('rental_item_id')->count())->toBe(1)
+            ->and(RentalAgreement::query()->pluck('status')->sort()->values()->all())->toBe(['active', 'reserved'])
+            ->and(Maintenance::query()->where('blocks_use', true)->whereNotNull('planned_from')->count())->toBe(1);
     });
+
+    // The asset pages open on it.
+    foreach (['requests?tab=all', 'checkouts?tab=overdue', 'rentals', 'resources/calendar', 'reports/bookings', 'maintenance', 'transfers'] as $page) {
+        $this->get(p($page))->assertOk();
+    }
+    $this->get(p())->assertInertia(fn ($page) => $page->where('bookings.now.overdue', 1)->where('rentals.hiredOut', 1));
 
     // The dashboard's charts read it: two weeks of days, the week's schedules, open work by status.
     $this->get(p())->assertInertia(fn ($page) => $page->component('home')

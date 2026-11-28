@@ -1,11 +1,12 @@
 import { router, usePage } from '@inertiajs/react';
-import { Paperclip, Trash2 } from 'lucide-react';
+import { MapPin, Paperclip, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@miles/ui/components/ui/button';
 import { Input } from '@miles/ui/components/ui/input';
 import { Label } from '@miles/ui/components/ui/label';
 import type { FieldDef, FileRef, Option, ResourceOption } from '@/lib/logbook';
-import { fieldVisible, fileSize } from '@/lib/logbook';
+import { fileSize } from '@/lib/logbook';
+import { calculate, evaluate, type LogicField } from '@/lib/form-logic';
 import {
     destroy as destroyAttachment,
     show as showAttachment,
@@ -32,6 +33,7 @@ export function EntryFields({
     resources = [],
     files,
     entryId,
+    prefix = 'values.',
 }: {
     fields: FieldDef[];
     values: Values;
@@ -44,36 +46,77 @@ export function EntryFields({
     files?: Record<string, FileRef[]>;
     /** Saved entry id: files can be attached once the entry exists. */
     entryId?: string | null;
+    /** Where this form's errors are keyed ("values.", or "values.table.0." for a row). */
+    prefix?: string;
 }) {
+    // ADR-0037: the server's rules, sections and calculations, run as the form is filled.
+    const logic = evaluate(fields as LogicField[], values);
+
     return (
         <div className="grid gap-5">
             {fields.map((field) => {
-                // Hidden by its condition: not asked, and cleared on save.
-                if (!fieldVisible(field, values, fields)) {
+                // Hidden by its rules or section: not asked, and cleared on save.
+                if (logic.visible[field.name] === false) {
                     return null;
                 }
-                const id = `field-${field.name}`;
-                const error = errors[`values.${field.name}`];
+                const id = `field-${prefix}${field.name}`;
+                const error = errors[`${prefix}${field.name}`];
+                const warnings = logic.warnings[field.name] ?? [];
+
+                if (field.type === 'section') {
+                    return (
+                        <div
+                            key={field.name}
+                            className="border-b pt-2 pb-1 first:pt-0"
+                        >
+                            <h3 className="text-base font-semibold">
+                                {field.label}
+                            </h3>
+                            {field.help && (
+                                <p className="text-sm text-muted-foreground">
+                                    {field.help}
+                                </p>
+                            )}
+                        </div>
+                    );
+                }
 
                 return (
                     <div key={field.name} className="grid gap-1.5">
                         <Label htmlFor={id}>
                             {field.label}
-                            {field.required && (
+                            {logic.required[field.name] && (
                                 <span className="text-destructive"> *</span>
                             )}
                         </Label>
-                        <Control
-                            id={id}
-                            field={field}
-                            value={values[field.name]}
-                            onChange={(v) => onChange(field.name, v)}
-                            members={members}
-                            resources={resources}
-                            invalid={!!error}
-                            files={files?.[field.name]}
-                            entryId={entryId}
-                        />
+                        {field.type === 'calculated' ? (
+                            <Calculated
+                                field={field}
+                                value={logic.values[field.name]}
+                                error={logic.errors[field.name]}
+                            />
+                        ) : field.type === 'table' ? (
+                            <TableControl
+                                field={field}
+                                value={values[field.name]}
+                                onChange={(v) => onChange(field.name, v)}
+                                errors={errors}
+                                prefix={`${prefix}${field.name}.`}
+                                members={members}
+                            />
+                        ) : (
+                            <Control
+                                id={id}
+                                field={field}
+                                value={values[field.name]}
+                                onChange={(v) => onChange(field.name, v)}
+                                members={members}
+                                resources={resources}
+                                invalid={!!error}
+                                files={files?.[field.name]}
+                                entryId={entryId}
+                            />
+                        )}
                         {field.assigned_only && (
                             <p className="text-xs text-muted-foreground">
                                 {(field.resource_ids ?? []).length === 0
@@ -86,12 +129,175 @@ export function EntryFields({
                                 {field.help}
                             </p>
                         )}
+                        {warnings.map((w) => (
+                            <p
+                                key={w}
+                                className="text-xs font-medium text-amber-800"
+                            >
+                                {w}
+                            </p>
+                        ))}
                         {error && (
                             <p className="text-xs text-destructive">{error}</p>
                         )}
                     </div>
                 );
             })}
+        </div>
+    );
+}
+
+/** A calculated value: worked out as the form is filled, recomputed by the server on save. */
+function Calculated({
+    field,
+    value,
+    error,
+}: {
+    field: FieldDef;
+    value: unknown;
+    error?: string;
+}) {
+    return (
+        <div className="flex max-w-xs items-center gap-2 rounded-md border bg-muted px-3 py-2 text-sm">
+            <span className="font-medium tabular-nums">
+                {value === undefined || value === null
+                    ? error
+                        ? error
+                        : 'Fill in the fields it uses'
+                    : String(value)}
+            </span>
+            {field.unit && value !== undefined && value !== null && (
+                <span className="text-muted-foreground">{field.unit}</span>
+            )}
+        </div>
+    );
+}
+
+type Row = Record<string, unknown> & { id: string };
+
+function rowId(): string {
+    return typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/**
+ * Repeating rows (ADR-0037 A6): each row keeps its id, its columns' rules
+ * and calculations run within the row, and number columns are totalled.
+ */
+function TableControl({
+    field,
+    value,
+    onChange,
+    errors,
+    prefix,
+    members,
+}: {
+    field: FieldDef;
+    value: unknown;
+    onChange: (rows: Row[]) => void;
+    errors: Record<string, string>;
+    prefix: string;
+    members: Option[];
+}) {
+    const rows: Row[] = Array.isArray(value) ? (value as Row[]) : [];
+    const columns = field.columns ?? [];
+    const max = field.max_rows ?? 50;
+    const set = (i: number, name: string, v: unknown) =>
+        onChange(rows.map((r, k) => (k === i ? { ...r, [name]: v } : r)));
+    const numeric = columns.filter((c) =>
+        ['integer', 'decimal', 'rating', 'calculated'].includes(c.type),
+    );
+    const computed = evaluate([field as LogicField], { [field.name]: rows })
+        .values[field.name] as Row[] | undefined;
+    const totals = numeric.map((c) => {
+        const at = (op: string) =>
+            calculate(
+                {
+                    op,
+                    column: { table: 't', column: c.name },
+                    decimals: 2,
+                },
+                { t: computed ?? [] },
+            )[0];
+        return {
+            column: c,
+            sum: c.summable === false ? null : at('sum'),
+            average: at('average'),
+        };
+    });
+
+    return (
+        <div className="grid gap-3">
+            {rows.length === 0 && (
+                <p className="text-sm text-muted-foreground">No rows yet.</p>
+            )}
+            {rows.map((row, i) => (
+                <div key={row.id} className="rounded-md border p-3">
+                    <div className="mb-2 flex items-center justify-between">
+                        <span className="text-sm font-medium">Row {i + 1}</span>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            aria-label={`Remove row ${i + 1}`}
+                            onClick={() =>
+                                onChange(rows.filter((_, k) => k !== i))
+                            }
+                        >
+                            <Trash2 />
+                        </Button>
+                    </div>
+                    <EntryFields
+                        fields={columns}
+                        values={row}
+                        onChange={(name, v) => set(i, name, v)}
+                        errors={errors}
+                        members={members}
+                        prefix={`${prefix}${i}.`}
+                    />
+                </div>
+            ))}
+            <div className="flex flex-wrap items-center gap-3">
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={rows.length >= max}
+                    onClick={() => onChange([...rows, { id: rowId() }])}
+                >
+                    <Plus /> Add a row
+                </Button>
+                <span className="text-xs text-muted-foreground">
+                    {rows.length} of at most {max}
+                    {(field.min_rows ?? 0) > 0
+                        ? `, at least ${field.min_rows}`
+                        : ''}
+                </span>
+            </div>
+            {rows.length > 0 && totals.length > 0 && (
+                <dl className="grid gap-1 text-sm sm:grid-cols-2">
+                    {totals.map((t) => (
+                        <div key={t.column.name} className="flex gap-2">
+                            <dt className="text-muted-foreground">
+                                {t.column.label}:
+                            </dt>
+                            <dd className="tabular-nums">
+                                {t.sum !== null && t.sum !== undefined
+                                    ? `total ${t.sum}`
+                                    : ''}
+                                {t.sum !== null &&
+                                t.sum !== undefined &&
+                                t.average
+                                    ? ' · '
+                                    : ''}
+                                {t.average ? `average ${t.average}` : '—'}
+                                {t.column.unit ? ` ${t.column.unit}` : ''}
+                            </dd>
+                        </div>
+                    ))}
+                </dl>
+            )}
         </div>
     );
 }
@@ -299,6 +505,110 @@ function Control({
                         )}
                 </select>
             );
+        case 'checklist': {
+            const marks =
+                value && typeof value === 'object' && !Array.isArray(value)
+                    ? (value as Record<string, string>)
+                    : {};
+            return (
+                <div id={id} className="grid gap-1.5">
+                    {(field.items ?? []).map((item) => (
+                        <div
+                            key={item.value}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-1.5 text-sm"
+                        >
+                            <span>{item.label}</span>
+                            <span className="flex gap-3">
+                                {(
+                                    [
+                                        ['pass', 'Pass'],
+                                        ['fail', 'Fail'],
+                                        ['na', 'N/A'],
+                                    ] as const
+                                ).map(([state, label]) => (
+                                    <label
+                                        key={state}
+                                        className="flex items-center gap-1"
+                                    >
+                                        <input
+                                            type="radio"
+                                            name={`${id}-${item.value}`}
+                                            className="size-4"
+                                            checked={
+                                                marks[item.value] === state
+                                            }
+                                            onChange={() =>
+                                                onChange({
+                                                    ...marks,
+                                                    [item.value]: state,
+                                                })
+                                            }
+                                        />
+                                        {label}
+                                    </label>
+                                ))}
+                            </span>
+                        </div>
+                    ))}
+                </div>
+            );
+        }
+        case 'rating': {
+            const scale = field.scale ?? 5;
+            return (
+                <div id={id} className="grid gap-1">
+                    <div className="flex flex-wrap gap-1.5">
+                        {Array.from({ length: scale }, (_, k) => k + 1).map(
+                            (n) => (
+                                <Button
+                                    key={n}
+                                    type="button"
+                                    size="sm"
+                                    variant={
+                                        Number(value) === n
+                                            ? 'default'
+                                            : 'outline'
+                                    }
+                                    aria-pressed={Number(value) === n}
+                                    onClick={() =>
+                                        onChange(Number(value) === n ? null : n)
+                                    }
+                                >
+                                    {n}
+                                </Button>
+                            ),
+                        )}
+                    </div>
+                    {(field.low_label || field.high_label) && (
+                        <p className="text-xs text-muted-foreground">
+                            1 = {field.low_label ?? 'lowest'} · {scale} ={' '}
+                            {field.high_label ?? 'highest'}
+                        </p>
+                    )}
+                </div>
+            );
+        }
+        case 'signature':
+            return (
+                <div className="grid max-w-md gap-1">
+                    <Input
+                        {...common}
+                        type="text"
+                        value={text}
+                        placeholder="Type your full name to sign"
+                        maxLength={120}
+                        onChange={(e) => onChange(e.target.value)}
+                        className="font-serif italic"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                        Your typed name is your signature on this entry.
+                    </p>
+                </div>
+            );
+        case 'location':
+            return (
+                <LocationControl id={id} value={value} onChange={onChange} />
+            );
         case 'file':
             return (
                 <FileControl
@@ -320,6 +630,76 @@ function Control({
                 />
             );
     }
+}
+
+/** A GPS point from the browser, with its accuracy; never typed. */
+function LocationControl({
+    id,
+    value,
+    onChange,
+}: {
+    id: string;
+    value: unknown;
+    onChange: (value: unknown) => void;
+}) {
+    const [state, setState] = useState<string | null>(null);
+    const point =
+        value && typeof value === 'object'
+            ? (value as { lat: number; lng: number; accuracy?: number })
+            : null;
+
+    return (
+        <div id={id} className="grid gap-1 text-sm">
+            {point && (
+                <p className="tabular-nums">
+                    {point.lat}, {point.lng}
+                    {point.accuracy !== undefined && ` (±${point.accuracy} m)`}
+                </p>
+            )}
+            <div className="flex gap-2">
+                <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                        if (!('geolocation' in navigator)) {
+                            setState('This browser cannot give a location.');
+                            return;
+                        }
+                        setState('Finding your location…');
+                        navigator.geolocation.getCurrentPosition(
+                            (p) => {
+                                setState(null);
+                                onChange({
+                                    lat: Number(p.coords.latitude.toFixed(6)),
+                                    lng: Number(p.coords.longitude.toFixed(6)),
+                                    accuracy: Math.round(p.coords.accuracy),
+                                });
+                            },
+                            () =>
+                                setState(
+                                    'The location could not be found. Allow location access and try again.',
+                                ),
+                            { enableHighAccuracy: true, timeout: 20000 },
+                        );
+                    }}
+                >
+                    <MapPin /> {point ? 'Record again' : 'Record location'}
+                </Button>
+                {point && (
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => onChange(null)}
+                    >
+                        Clear
+                    </Button>
+                )}
+            </div>
+            {state && <p className="text-xs text-muted-foreground">{state}</p>}
+        </div>
+    );
 }
 
 /**

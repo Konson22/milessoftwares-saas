@@ -41,6 +41,8 @@ type Resource = {
 
 type Category = {
     id: string;
+    /** The default it started as (vehicles, generators…), null for the workspace's own. */
+    key: string | null;
     name: string;
     description: string | null;
     /** Types suggested in it (Car, Pickup...). */
@@ -74,9 +76,18 @@ export default function Resources({
     locations: places,
     categories,
 }: Props) {
-    const manage = useCan()('logbook.manage');
+    const can = useCan();
+    const manage = can('logbook.manage') || can('logbook.assets.manage');
     const [q, setQ] = useState('');
-    const [category, setCategory] = useState('');
+    // ?category=vehicles opens the register on one category (the Vehicles menu item).
+    const [category, setCategory] = useState(() => {
+        const key =
+            typeof window === 'undefined'
+                ? null
+                : new URLSearchParams(window.location.search).get('category');
+
+        return categories.find((c) => c.key === key)?.id ?? '';
+    });
     const [kind, setKind] = useState('');
     const [status, setStatus] = useState('current');
     const placeOptions = places
@@ -115,9 +126,9 @@ export default function Resources({
 
     return (
         <>
-            <Head title="Resources" />
+            <Head title="Assets" />
             <PageHeader
-                title="Resources and locations"
+                title="Assets and locations"
                 actions={
                     <>
                         <Button asChild variant="outline" size="sm">

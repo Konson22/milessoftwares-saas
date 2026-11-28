@@ -440,93 +440,189 @@ function Answers({
                 </div>
             )}
             <dl className="grid gap-4 sm:grid-cols-2">
-                {answers.map((a) => (
-                    <div
-                        key={a.name}
-                        className={`grid gap-0.5 ${a.type === 'textarea' || a.type === 'file' ? 'sm:col-span-2' : ''}`}
-                    >
-                        <dt className="text-xs text-muted-foreground">
-                            {a.label}
-                            {changed.includes(a.name) && (
-                                <span className="ml-2 rounded bg-amber-100 px-1 text-amber-900">
-                                    changed
-                                </span>
+                {answers.map((a) =>
+                    a.type === 'section' ? (
+                        <div
+                            key={a.name}
+                            className="border-b pt-2 sm:col-span-2"
+                        >
+                            <h3 className="text-sm font-semibold">{a.label}</h3>
+                            {a.help && (
+                                <p className="text-xs text-muted-foreground">
+                                    {a.help}
+                                </p>
                             )}
-                        </dt>
-                        <dd className="text-sm whitespace-pre-line">
-                            {a.type === 'file' ? (
-                                a.files.length === 0 ? (
-                                    '—'
-                                ) : (
-                                    <ul className="grid gap-1">
-                                        {a.files.map((f) => (
-                                            <li
-                                                key={f.id}
-                                                className="flex items-center gap-2"
-                                            >
-                                                <Paperclip className="size-4 text-muted-foreground" />
-                                                <a
-                                                    href={attachment(f.id).url}
-                                                    className="hover:underline"
+                        </div>
+                    ) : (
+                        <div
+                            key={a.name}
+                            className={`grid gap-0.5 ${a.type === 'textarea' || a.type === 'file' || a.type === 'table' || a.type === 'checklist' ? 'sm:col-span-2' : ''}`}
+                        >
+                            <dt className="text-xs text-muted-foreground">
+                                {a.label}
+                                {changed.includes(a.name) && (
+                                    <span className="ml-2 rounded bg-amber-100 px-1 text-amber-900">
+                                        changed
+                                    </span>
+                                )}
+                            </dt>
+                            <dd className="text-sm whitespace-pre-line">
+                                {a.table ? (
+                                    <AnswerTable table={a.table} />
+                                ) : a.type === 'file' ? (
+                                    a.files.length === 0 ? (
+                                        '—'
+                                    ) : (
+                                        <ul className="grid gap-1">
+                                            {a.files.map((f) => (
+                                                <li
+                                                    key={f.id}
+                                                    className="flex items-center gap-2"
                                                 >
-                                                    {f.name}
-                                                </a>
-                                                <span className="text-xs text-muted-foreground">
-                                                    {fileSize(f.size)}
-                                                </span>
-                                                {f.mime?.startsWith(
-                                                    'image/',
-                                                ) && (
+                                                    <Paperclip className="size-4 text-muted-foreground" />
                                                     <a
                                                         href={
-                                                            attachment(f.id, {
-                                                                query: {
-                                                                    inline: 1,
-                                                                },
-                                                            }).url
+                                                            attachment(f.id).url
                                                         }
-                                                        target="_blank"
-                                                        rel="noreferrer"
-                                                        className="text-xs underline"
+                                                        className="hover:underline"
                                                     >
-                                                        View
+                                                        {f.name}
                                                     </a>
-                                                )}
-                                            </li>
-                                        ))}
-                                    </ul>
-                                )
-                            ) : a.text === null ? (
-                                '—'
-                            ) : (
-                                <span className="inline-flex flex-wrap items-center gap-2">
-                                    <span
-                                        className={
-                                            a.outOfRange
-                                                ? 'font-semibold text-amber-900'
-                                                : undefined
-                                        }
-                                    >
-                                        {a.text}
-                                        {a.unit ? ` ${a.unit}` : ''}
-                                    </span>
-                                    {a.outOfRange && (
-                                        <span className="inline-flex items-center gap-1 rounded-sm border border-amber-300 bg-amber-50 px-1.5 text-xs font-medium text-amber-900">
-                                            {a.outOfRange.direction === 'low'
-                                                ? 'Below range'
-                                                : 'Above range'}
-                                            <span className="font-normal">
-                                                (normal {a.outOfRange.range})
-                                            </span>
+                                                    <span className="text-xs text-muted-foreground">
+                                                        {fileSize(f.size)}
+                                                    </span>
+                                                    {f.mime?.startsWith(
+                                                        'image/',
+                                                    ) && (
+                                                        <a
+                                                            href={
+                                                                attachment(
+                                                                    f.id,
+                                                                    {
+                                                                        query: {
+                                                                            inline: 1,
+                                                                        },
+                                                                    },
+                                                                ).url
+                                                            }
+                                                            target="_blank"
+                                                            rel="noreferrer"
+                                                            className="text-xs underline"
+                                                        >
+                                                            View
+                                                        </a>
+                                                    )}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    )
+                                ) : a.text === null ? (
+                                    '—'
+                                ) : (
+                                    <span className="inline-flex flex-wrap items-center gap-2">
+                                        <span
+                                            className={
+                                                a.outOfRange
+                                                    ? 'font-semibold text-amber-900'
+                                                    : undefined
+                                            }
+                                        >
+                                            {a.text}
+                                            {a.unit ? ` ${a.unit}` : ''}
                                         </span>
-                                    )}
-                                </span>
-                            )}
-                        </dd>
-                    </div>
-                ))}
+                                        {a.outOfRange && (
+                                            <span className="inline-flex items-center gap-1 rounded-sm border border-amber-300 bg-amber-50 px-1.5 text-xs font-medium text-amber-900">
+                                                {a.outOfRange.direction ===
+                                                'low'
+                                                    ? 'Below range'
+                                                    : 'Above range'}
+                                                <span className="font-normal">
+                                                    (normal {a.outOfRange.range}
+                                                    )
+                                                </span>
+                                            </span>
+                                        )}
+                                    </span>
+                                )}
+                                {(a.warnings ?? []).map((w) => (
+                                    <span
+                                        key={w}
+                                        className="mt-1 block text-xs font-medium text-amber-800"
+                                    >
+                                        {w}
+                                    </span>
+                                ))}
+                            </dd>
+                        </div>
+                    ),
+                )}
             </dl>
         </>
+    );
+}
+
+/** A table answer (ADR-0037 A6): its rows, then totals and averages of number columns. */
+function AnswerTable({ table }: { table: NonNullable<Answer['table']> }) {
+    if (table.rows.length === 0) {
+        return <>—</>;
+    }
+    const summed = table.columns.filter((c) => table.summary[c.name]);
+
+    return (
+        <div className="overflow-x-auto rounded-md border">
+            <table className="w-full text-sm">
+                <thead className="bg-muted text-left text-xs text-muted-foreground">
+                    <tr>
+                        {table.columns.map((c) => (
+                            <th
+                                key={c.name}
+                                className="px-3 py-1.5 font-medium"
+                            >
+                                {c.label}
+                                {c.unit ? ` (${c.unit})` : ''}
+                            </th>
+                        ))}
+                    </tr>
+                </thead>
+                <tbody className="divide-y">
+                    {table.rows.map((row) => (
+                        <tr key={row.id}>
+                            {row.cells.map((cell, k) => (
+                                <td
+                                    key={k}
+                                    className="px-3 py-1.5 tabular-nums"
+                                >
+                                    {cell ?? '—'}
+                                </td>
+                            ))}
+                        </tr>
+                    ))}
+                </tbody>
+                {summed.length > 0 && (
+                    <tfoot className="border-t bg-muted text-xs">
+                        <tr>
+                            {table.columns.map((c) => {
+                                const s = table.summary[c.name];
+                                return (
+                                    <td
+                                        key={c.name}
+                                        className="px-3 py-1.5 tabular-nums"
+                                    >
+                                        {s
+                                            ? s.sum !== null
+                                                ? `Total ${s.sum}`
+                                                : s.average !== null
+                                                  ? `Average ${s.average}`
+                                                  : ''
+                                            : ''}
+                                    </td>
+                                );
+                            })}
+                        </tr>
+                    </tfoot>
+                )}
+            </table>
+        </div>
     );
 }
 

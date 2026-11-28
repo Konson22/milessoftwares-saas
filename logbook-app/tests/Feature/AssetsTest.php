@@ -60,7 +60,7 @@ function reading(LogSheet $sheet, string $assetId, string $temperature, string $
 }
 
 it('registers an asset from a starter template, keeping a snapshot and its own details', function () {
-    $this->get(p('resources/create'))->assertOk()->assertInertia(fn ($page) => $page->component('resources/form')->has('templates', 7));
+    $this->get(p('resources/create'))->assertOk()->assertInertia(fn ($page) => $page->component('resources/form')->has('templates', count(AssetTemplates::starters())));
 
     $this->post(p('resources'), [
         'template' => 'starter:generator', 'code' => 'gen-01', 'name' => 'Main generator', 'type' => 'Generator', 'kind' => 'asset',

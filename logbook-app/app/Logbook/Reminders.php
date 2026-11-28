@@ -187,6 +187,7 @@ final class Reminders
             'task' => Tasks::remind($reminder),
             'occurrence' => Schedules::remind($reminder),
             'exception' => Exceptions::remind($reminder),
+            'document' => AssetDocuments::remind($reminder),
             default => 'skipped: unknown',
         };
     }

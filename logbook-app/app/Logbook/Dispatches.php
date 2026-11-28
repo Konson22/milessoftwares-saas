@@ -2,9 +2,13 @@
 
 namespace App\Logbook;
 
+use App\Logbook\Models\AssetAllocation;
+use App\Logbook\Models\AssetReservation;
 use App\Logbook\Models\Dispatch;
 use App\Logbook\Models\Entry;
+use App\Logbook\Models\LogResource;
 use App\Logbook\Models\LogSheet;
+use App\Logbook\Models\Person;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -63,12 +67,40 @@ final class Dispatches
         if ($time !== null && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time) !== 1) {
             $errors['planned_time'] = 'Give the time as hours and minutes.';
         }
+        // ADR-0036 phase 4: planned from a vehicle booking, the trip stays inside it.
+        $allocation = null;
+        $own = [];
+        if (is_string($data['allocation_id'] ?? null) && $data['allocation_id'] !== '' && $errors === []) {
+            $allocation = AssetAllocation::query()->find($data['allocation_id']);
+            $hold = $allocation?->reservation()->first();
+            if ($allocation === null || $allocation->status !== 'active' || $hold === null || ! in_array($hold->status, ['confirmed', 'active'], true)) {
+                $errors['allocation_id'] = 'The booking is no longer current.';
+            } elseif ($allocation->log_resource_id !== $resourceId) {
+                $errors['resource_id'] = 'The trip is on the booked vehicle.';
+            } elseif ($day < substr(AssetAvailability::local($hold->starts_at), 0, 10) || $day > substr(AssetAvailability::local($hold->ends_at->subSecond()), 0, 10)) {
+                $errors['planned_on'] = 'Choose a day of the booking ('.AssetAvailability::local($hold->starts_at).' to '.AssetAvailability::local($hold->ends_at).').';
+            } else {
+                $own = [(string) $hold->id];
+            }
+        }
+        // The driver holds the licence class the vehicle (or its booking rule) asks for.
+        if ($errors === [] && ($class = self::licenceClass($resourceId)) !== null) {
+            $person = Person::query()->where('user_id', $userId)->first();
+            if ($person === null || ! $person->licensedFor($class, (string) $day)) {
+                $errors['user_id'] = Tasks::name($userId)." has no valid class {$class} licence on {$day} (see People).";
+            }
+        }
         if ($errors !== []) {
             throw ValidationException::withMessages($errors);
         }
         $text = fn (string $key, int $max) => is_string($data[$key] ?? null) && trim($data[$key]) !== '' ? mb_substr(trim($data[$key]), 0, $max) : null;
 
-        $dispatch = DB::transaction(function () use ($sheet, $resourceId, $userId, $day, $time, $text, $by) {
+        $dispatch = DB::transaction(function () use ($sheet, $resourceId, $userId, $day, $time, $text, $by, $allocation, $own) {
+            // ADR-0036: the shared check. A trip is refused while the vehicle is
+            // hired out, booked, out of service or under blocking maintenance;
+            // other trips the same day do not clash.
+            [$from, $to] = AssetAvailability::day($day, $time);
+            AssetAvailability::claim([$resourceId], $from, $to, AssetAvailability::TRIP, $own, 'resource_id');
             $dispatch = Dispatch::query()->create([
                 'logbook_id' => $sheet->logbook_id,
                 'log_sheet_id' => $sheet->id,
@@ -79,7 +111,9 @@ final class Dispatches
                 'destination' => $text('destination', 200),
                 'purpose' => $text('purpose', 500),
                 'created_by' => $by->id,
+                'asset_allocation_id' => $allocation?->id,
             ]);
+            self::hold($dispatch);
             AuditTrail::record('dispatch.planned', $dispatch, $by, [
                 'sheet' => $sheet->code, 'resource_id' => $resourceId, 'user_id' => $userId, 'user' => Tasks::name($userId), 'day' => $day,
             ]);
@@ -89,6 +123,19 @@ final class Dispatches
         });
 
         return $dispatch;
+    }
+
+    /** The licence class a driver needs for the vehicle: its booking rule's, else the vehicle's own. */
+    public static function licenceClass(string $resourceId): ?string
+    {
+        $resource = LogResource::query()->with('vehicle')->find($resourceId);
+        if ($resource === null) {
+            return null;
+        }
+        $policy = BookingPolicies::for($resource);
+        $class = $policy !== null && $policy->licence_class !== null ? $policy->licence_class : $resource->vehicle?->licence_class;
+
+        return is_string($class) && trim($class) !== '' ? trim($class) : null;
     }
 
     /** Cancels a trip not started yet. */
@@ -103,11 +150,31 @@ final class Dispatches
             }
             $reason = is_string($reason) && trim($reason) !== '' ? mb_substr(trim($reason), 0, 500) : null;
             $dispatch->forceFill(['status' => 'cancelled', 'cancelled_at' => now(), 'cancelled_by' => $by->id, 'cancel_reason' => $reason])->save();
+            AssetAvailability::settle('trip', $dispatch->id, 'cancelled', $by->id, $reason);
             AuditTrail::record('dispatch.cancelled', $dispatch, $by, ['reason' => $reason]);
             Notifications::later(self::class, 'notifyCancelled', [$dispatch->id, $by->id]);
 
             return $dispatch;
         });
+    }
+
+    /**
+     * The trip's hold on the vehicle (ADR-0036): its local day, from the
+     * planned time when there is one. Not exclusive: several trips a day
+     * share the vehicle, but bookings and hires do not overlap them.
+     */
+    public static function hold(Dispatch $dispatch): void
+    {
+        [$from, $to] = AssetAvailability::day($dispatch->planned_on->toDateString(), $dispatch->planned_time);
+        $status = match ($dispatch->status) {
+            'planned' => 'confirmed', 'started' => 'active', 'done' => 'completed', default => 'cancelled',
+        };
+        AssetAvailability::hold($dispatch->log_resource_id, 'trip', $dispatch->id, [
+            'status' => $status, 'exclusive' => false, 'starts_at' => $from, 'ends_at' => $to,
+            'for_user_id' => $dispatch->user_id, 'operator_id' => $dispatch->user_id,
+            'purpose' => mb_substr('Trip'.($dispatch->destination !== null ? " to {$dispatch->destination}" : ''), 0, 500),
+            'created_by' => $dispatch->created_by, 'confirmed_by' => $dispatch->created_by, 'confirmed_at' => $dispatch->created_at,
+        ], 'resource_id');
     }
 
     /**
@@ -128,6 +195,7 @@ final class Dispatches
     public static function started(Dispatch $dispatch, Entry $entry): void
     {
         $dispatch->forceFill(['status' => 'started', 'log_entry_id' => $entry->id])->save();
+        AssetAvailability::settle('trip', $dispatch->id, 'active');
     }
 
     /** Its entry was recorded. */
@@ -135,6 +203,7 @@ final class Dispatches
     {
         if ($entry->dispatch_id !== null) {
             Dispatch::query()->whereKey($entry->dispatch_id)->where('status', '!=', 'cancelled')->update(['status' => 'done', 'log_entry_id' => $entry->id]);
+            AssetAvailability::settle('trip', $entry->dispatch_id, 'completed');
         }
     }
 
@@ -142,7 +211,10 @@ final class Dispatches
     public static function reopened(Entry $entry): void
     {
         if ($entry->dispatch_id !== null) {
-            Dispatch::query()->whereKey($entry->dispatch_id)->where('status', 'started')->update(['status' => 'planned', 'log_entry_id' => null]);
+            if (Dispatch::query()->whereKey($entry->dispatch_id)->where('status', 'started')->update(['status' => 'planned', 'log_entry_id' => null]) > 0) {
+                AssetReservation::query()->where('source', 'trip')->where('source_id', $entry->dispatch_id)->where('status', 'active')
+                    ->update(['status' => 'confirmed', 'updated_at' => now()]);
+            }
         }
     }
 

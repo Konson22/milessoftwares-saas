@@ -1,5 +1,6 @@
 import { ApiError, request } from '@/lib/api/client';
 
+import { KEYED, type AssetRow, type CountRow, type FieldAction, type FieldTransport } from './field-actions';
 import type { ServerEntry, Transport } from './sync';
 import { TransportError } from './sync';
 import type { ServerTrack, TrackTransport } from './tracks';
@@ -24,8 +25,8 @@ export const api: Transport = {
   kit: () => call(() => request<Kit>('GET', 'v1/kit')),
   version: (id) =>
     call(async () => {
-      const v = await request<{ id: string; sheetId: string; version: number; fields: StoredVersion['fields'] }>('GET', `v1/sheet-versions/${id}`);
-      return { id: v.id, sheetId: v.sheetId, version: v.version, fields: v.fields };
+      const v = await request<{ id: string; sheetId: string; version: number; fields: StoredVersion['fields']; engine?: number }>('GET', `v1/sheet-versions/${id}`);
+      return { id: v.id, sheetId: v.sheetId, version: v.version, fields: v.fields, engine: v.engine ?? 1 };
     }),
   create: (body) => call(() => request<ServerEntry>('POST', 'v1/entries', body)),
   update: (id, body) => call(() => request<ServerEntry>('PUT', `v1/entries/${id}`, body)),
@@ -118,4 +119,183 @@ export const operations = {
     form.append('file', { uri: file.uri, name: file.name, type: file.mime } as unknown as Blob);
     return request<{ id: string }>('POST', `v1/tasks/${taskId}/evidence`, undefined, { form, timeoutMs: 120_000 });
   },
+};
+
+/** ADR-0034 phase 4: an asset as the phone opens it (Api\AssetController / AssetPhone::detail). */
+export type AssetDetail = Omit<AssetRow, 'roles' | 'openIssues'> & {
+  description: string | null;
+  operationalNote: string | null;
+  custodian: string | null;
+  mine: boolean;
+  assignedToday: boolean;
+  issues: { id: string; reference: string; title: string; severity: string; status: string; restriction: string }[];
+  maintenance: { id: string; reference: string; title: string; status: string; dueOn: string | null }[];
+  documents: { name: string; type: string | null; expiresOn: string | null; expired: boolean }[];
+  rental: { state: string; agreement: string; reference: string; until: string } | null;
+  transfer: { id: string; reference: string; status: string; to: string; canReceive: boolean } | null;
+  sheets: { id: string; code: string; name: string }[];
+  can: { reportIssue: boolean; requestMaintenance: boolean };
+  /** ADR-0036 phase 5: the booking to release here, the check-out to confirm or check in. */
+  booking?: AssetBooking;
+};
+
+/** ADR-0036 phase 5 (Api\BookingController / BookingPhone). */
+export type PhoneCheckout = {
+  id: string;
+  reference: string;
+  status: 'pending' | 'out' | 'returned' | 'lost' | 'cancelled';
+  statusLabel: string;
+  resourceId: string;
+  asset: string;
+  holder: string;
+  mine: boolean;
+  releasedAt: string;
+  dueAt: string;
+  overdue: boolean;
+  rental: boolean;
+  measure: 'odometer' | 'hour_meter' | null;
+  openingReading: string | null;
+  openingCondition: string | null;
+  accessories: string[];
+  needsReturnSheet: boolean;
+  can: { confirm: boolean; decline: boolean; receive: boolean };
+};
+
+export type PhoneRelease = {
+  allocationId: string;
+  request: string;
+  purpose: string;
+  resourceId: string;
+  asset: string;
+  for: string;
+  from: string;
+  to: string;
+  hints: { accessories: string[]; measure: 'odometer' | 'hour_meter' | null; lastReading: number | null; condition: string | null; needsCheckoutSheet: boolean; needsReturnSheet: boolean };
+};
+
+export type AssetBooking = { checkout: PhoneCheckout | null; release: PhoneRelease | null; canRequest: boolean };
+
+export type PhoneRequest = {
+  id: string;
+  reference: string;
+  status: string;
+  statusLabel: string;
+  purpose: string;
+  project: string | null;
+  from: string;
+  to: string;
+  question: string | null;
+  note: string | null;
+  lines: string[];
+  assets: string[];
+};
+
+export type PhoneBookings = {
+  can: { request: boolean; desk: boolean };
+  categories: { value: string; label: string }[];
+  requests: PhoneRequest[];
+  checkouts: PhoneCheckout[];
+  desk: { ready: PhoneRelease[]; out: PhoneCheckout[]; overdue: number } | null;
+};
+
+export type BookableAsset = {
+  id: string;
+  code: string;
+  name: string;
+  label: string;
+  type: string;
+  category: string | null;
+  location: string | null;
+  condition: string | null;
+  free: boolean;
+  approval: boolean;
+  busy: string[];
+};
+
+export type CountSession = {
+  id: string;
+  reference: string;
+  title: string;
+  status: string;
+  results: Record<string, string>;
+  items: { id: string; resourceId: string; label: string; expected: boolean; result: string | null; condition: string | null; note: string | null }[];
+};
+
+/** ADR-0035 R3: an agreement as the phone gets it (Api\RentalController). */
+export type PhoneRental = {
+  id: string;
+  reference: string;
+  direction: 'outbound' | 'inbound';
+  status: string;
+  party: string;
+  startsAt: string;
+  endsAt: string;
+  overdue: boolean;
+  revision: number;
+  items: {
+    id: string;
+    resourceId: string;
+    label: string;
+    condition: string | null;
+    operationalStatus: string;
+    measure: 'odometer' | 'hour_meter' | null;
+    openingReading: string | null;
+    closingReading: string | null;
+    handedOverAt: string | null;
+    returnedAt: string | null;
+    verified: boolean;
+    next: 'handover' | 'return' | null;
+  }[];
+};
+
+const fieldPath = (a: FieldAction): string => {
+  switch (a.kind) {
+    case 'issue':
+      return `v1/assets/${a.target}/issues`;
+    case 'maintenance':
+      return `v1/assets/${a.target}/maintenance`;
+    case 'receive':
+      return `v1/transfers/${a.target}/receive`;
+    case 'check':
+      return `v1/verifications/${a.target}/items/${a.item}`;
+    case 'found':
+      return `v1/verifications/${a.target}/found`;
+    case 'handover':
+      return `v1/rentals/${a.target}/items/${a.item}/handover`;
+    case 'return':
+      return `v1/rentals/${a.target}/items/${a.item}/return`;
+    case 'book':
+      return 'v1/bookings/requests';
+    case 'release':
+      return `v1/bookings/allocations/${a.target}/checkout`;
+    case 'confirm':
+      return `v1/bookings/checkouts/${a.target}/confirm`;
+    case 'decline':
+      return `v1/bookings/checkouts/${a.target}/decline`;
+    case 'checkin':
+      return `v1/bookings/checkouts/${a.target}/return`;
+  }
+};
+
+/** Field work on assets and rentals: the outbox in logbook/field-actions.ts, and the online reads. */
+export const field: FieldTransport & {
+  asset(id: string): Promise<AssetDetail>;
+  scan(code: string): Promise<AssetDetail>;
+  count(id: string): Promise<CountSession>;
+  rentals(): Promise<{ data: PhoneRental[] }>;
+  bookings(): Promise<PhoneBookings>;
+  bookable(query: { from: string; to: string; category?: string | null }): Promise<{ assets: BookableAsset[] }>;
+} = {
+  mine: () => call(() => request<{ assets: AssetRow[]; verifications: CountRow[] }>('GET', 'v1/assets')),
+  send: (a) => call(() => request<unknown>('POST', fieldPath(a), KEYED.includes(a.kind) ? { ...a.body, key: a.id } : a.body)),
+  asset: (id) => request<AssetDetail>('GET', `v1/assets/${id}`),
+  scan: (code) => request<AssetDetail>('GET', `v1/assets/scan?code=${encodeURIComponent(code)}`),
+  count: (id) => request<CountSession>('GET', `v1/verifications/${id}`),
+  rentals: () => request<{ data: PhoneRental[] }>('GET', 'v1/rentals'),
+  bookings: () => request<PhoneBookings>('GET', 'v1/bookings'),
+  bookable: ({ from, to, category }) =>
+    request<{ assets: BookableAsset[] }>(
+      'GET',
+      `v1/bookings/assets?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}${category ? `&category=${encodeURIComponent(category)}` : ''}`,
+    ),
 };

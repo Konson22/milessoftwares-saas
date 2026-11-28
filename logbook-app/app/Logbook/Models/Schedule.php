@@ -28,6 +28,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property CarbonImmutable $starts_on
  * @property CarbonImmutable|null $ends_on
  * @property string|null $responsible_id
+ * @property 'shared'|'individual'|'asset'|'department'|'shift' $responsibility ADR-0037 A9
  * @property string|null $resource_id ADR-0031: the asset it is for
  * @property string $completion
  * @property list<string>|null $reminders

@@ -6,6 +6,7 @@ use App\Logbook\Access;
 use App\Logbook\Assignments;
 use App\Logbook\Entries;
 use App\Logbook\Fields;
+use App\Logbook\FormLogic;
 use App\Logbook\Models\Attachment;
 use App\Logbook\Models\Entry;
 use App\Logbook\Models\Logbook;
@@ -126,9 +127,22 @@ abstract class Controller
         $people = Entries::people($fields, $values);
         $names = $files->pluck('name', 'id')->all();
         $deviations = array_column(Fields::deviations($fields, $values), null, 'name');
+        // ADR-0037: hidden fields (by rules or section) are left out; warnings and table rows shown.
+        $logic = FormLogic::evaluate($fields, $values);
+        $fields = array_values(array_filter($fields, fn (array $f) => $logic['visible'][$f['name']] ?? true));
 
         return array_map(fn (array $field) => [
             'name' => $field['name'],
+            'warnings' => $logic['warnings'][$field['name']] ?? [],
+            'help' => $field['type'] === 'section' ? ($field['help'] ?? null) : null,
+            'table' => $field['type'] === 'table' ? [
+                'columns' => array_map(fn (array $c) => ['name' => $c['name'], 'label' => $c['label'], 'unit' => $c['unit'] ?? null], $field['columns'] ?? []),
+                'rows' => array_map(fn (array $row) => [
+                    'id' => (string) ($row['id'] ?? ''),
+                    'cells' => array_map(fn (array $c) => Fields::text($c, $row[$c['name']] ?? null, $people), $field['columns'] ?? []),
+                ], is_array($values[$field['name']] ?? null) ? array_values($values[$field['name']]) : []),
+                'summary' => Fields::columnSummary($field, $values[$field['name']] ?? []),
+            ] : null,
             'label' => $field['label'],
             'type' => $field['type'],
             'text' => Fields::text($field, $values[$field['name']] ?? null, $people, $names),

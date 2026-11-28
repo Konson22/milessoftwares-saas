@@ -24,6 +24,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property string $status
  * @property bool $review_required
  * @property string|null $published_version_id
+ * @property string|null $category_id ADR-0037
+ * @property CarbonImmutable|null $effective_from ADR-0037: first day it takes entries
+ * @property CarbonImmutable|null $effective_to ADR-0037: last day it takes entries
  * @property string $created_by
  * @property CarbonImmutable|null $archived_at
  * @property CarbonImmutable|null $created_at
@@ -42,13 +45,20 @@ class LogSheet extends Model
 
     protected function casts(): array
     {
-        return ['review_required' => 'boolean', 'archived_at' => 'immutable_datetime'];
+        return ['review_required' => 'boolean', 'archived_at' => 'immutable_datetime', 'effective_from' => 'immutable_date', 'effective_to' => 'immutable_date'];
     }
 
     /** Accepts entries: published, not archived, in an active logbook. */
     public function open(): bool
     {
         return $this->status === 'active' && $this->published_version_id !== null && $this->logbook->isActive();
+    }
+
+    /** ADR-0037: whether a day (Y-m-d) is inside the sheet's effective days. */
+    public function effectiveOn(string $day): bool
+    {
+        return ($this->effective_from === null || $this->effective_from->toDateString() <= $day)
+            && ($this->effective_to === null || $this->effective_to->toDateString() >= $day);
     }
 
     /** @return BelongsTo<Logbook, $this> */

@@ -1,3 +1,4 @@
+import type { LogicCalc, LogicRule } from '@/logbook/form-logic';
 import type { Assignment, Dispatch, Stop } from '@/logbook/vehicle-trips';
 
 /*
@@ -19,7 +20,15 @@ export type FieldType =
   | 'yes_no'
   | 'file'
   | 'user'
-  | 'resource';
+  | 'resource'
+  // ADR-0037 A3.
+  | 'section'
+  | 'checklist'
+  | 'rating'
+  | 'signature'
+  | 'location'
+  | 'calculated'
+  | 'table';
 
 /** A field of a published template version (logbook-app App\Logbook\Fields). */
 export type FieldDef = {
@@ -42,6 +51,22 @@ export type FieldDef = {
   show_if?: { field: string; in: string[] };
   /** Resource fields: only resources of this type. */
   resource_type?: string;
+  /** ADR-0037 A4: show, require or warn when conditions on fields above hold. */
+  rules?: LogicRule[];
+  /** ADR-0037 A5: a calculated field's operation. */
+  calc?: LogicCalc;
+  /** Checklist items. */
+  items?: { value: string; label: string }[];
+  /** Rating: 1 to scale. */
+  scale?: number;
+  low_label?: string;
+  high_label?: string;
+  /** Table: its columns and how many rows. */
+  columns?: FieldDef[];
+  min_rows?: number;
+  max_rows?: number;
+  raise_exception?: boolean;
+  summable?: boolean;
 };
 
 /** A resource from the kit (ADR-0026 §2.10). */
@@ -92,6 +117,8 @@ export type StoredVersion = {
   sheetId: string;
   version: number;
   fields: FieldDef[];
+  /** ADR-0037 A14: 2 for sections, rules, calculations, tables and the new types. Absent: 1. */
+  engine?: number;
 };
 
 export type KitSheet = {

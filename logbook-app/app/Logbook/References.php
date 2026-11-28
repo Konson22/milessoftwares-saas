@@ -25,8 +25,22 @@ final class References
 
     public const INVESTIGATIONS = ['sequence' => 'investigation', 'prefix' => 'INV'];
 
+    public const MAINTENANCE = ['sequence' => 'maintenance', 'prefix' => 'MR'];
+
+    public const TRANSFERS = ['sequence' => 'transfer', 'prefix' => 'TR'];
+
+    public const DISPOSALS = ['sequence' => 'disposal', 'prefix' => 'DSP'];
+
+    public const VERIFICATIONS = ['sequence' => 'verification', 'prefix' => 'VC'];
+
+    public const RENTALS = ['sequence' => 'rental', 'prefix' => 'RNT'];
+
+    public const REQUESTS = ['sequence' => 'asset_request', 'prefix' => 'REQ'];
+
+    public const CHECKOUTS = ['sequence' => 'asset_checkout', 'prefix' => 'CKO'];
+
     /** Sheet codes that would read like a task or exception reference. */
-    public const RESERVED_CODES = ['TASK', 'EXC', 'INV'];
+    public const RESERVED_CODES = ['TASK', 'EXC', 'INV', 'MR', 'TR', 'DSP', 'VC', 'RNT', 'REQ', 'CKO'];
 
     /**
      * @param  string  $code  the sheet code (also the prefix), or a sequence key with $prefix

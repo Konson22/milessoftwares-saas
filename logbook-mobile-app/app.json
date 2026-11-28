@@ -9,7 +9,10 @@
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.tatook.logbook"
+      "bundleIdentifier": "com.tatook.logbook",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.tatook.logbook",
@@ -38,6 +41,13 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Miles Logbook scans asset labels with the camera.",
+          "recordAudioAndroid": false
+        }
+      ],
       "expo-secure-store",
       [
         "expo-splash-screen",

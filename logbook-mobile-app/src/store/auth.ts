@@ -30,7 +30,8 @@ export type SignInWith =
 export interface Me {
   user: { id: string; name: string; email: string };
   organization: { id: string; name: string; slug: string };
-  can: { write: boolean; review: boolean };
+  /** Older servers send only write and review. */
+  can: { write: boolean; review: boolean; rentals?: boolean; verify?: boolean; requestMaintenance?: boolean; bookings?: boolean };
 }
 
 interface Saved {

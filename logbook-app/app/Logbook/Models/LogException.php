@@ -40,6 +40,16 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property CarbonImmutable|null $closed_at
  * @property string|null $closed_by
  * @property CarbonImmutable|null $reopened_at
+ * @property string|null $category
+ * @property string|null $impact
+ * @property string $restriction
+ * @property string|null $rental_agreement_id raised under a rental (ADR-0035)
+ * @property string|null $client_key the phone's key when it raised it (ADR-0034 phase 4)
+ * @property CarbonImmutable|null $cleared_at
+ * @property string|null $cleared_by
+ * @property string|null $clearance_note
+ * @property CarbonImmutable|null $deferred_until
+ * @property string|null $duplicate_of_id
  * @property int $revision
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
@@ -54,9 +64,24 @@ class LogException extends Model
 {
     use TenantModel;
 
-    public const STATUSES = ['open', 'in_progress', 'resolved', 'closed'];
+    public const STATUSES = ['open', 'in_progress', 'awaiting_parts', 'deferred', 'resolved', 'closed', 'duplicate'];
 
-    public const OPEN = ['open', 'in_progress'];
+    /** Not yet resolved (ADR-0034 §2.5): still the asset's problem. */
+    public const OPEN = ['open', 'in_progress', 'awaiting_parts', 'deferred'];
+
+    /** Being worked on: may be resolved by whoever works it. */
+    public const WORKING = ['in_progress', 'awaiting_parts'];
+
+    public const CATEGORIES = [
+        'mechanical' => 'Mechanical', 'electrical' => 'Electrical', 'safety' => 'Safety', 'damage' => 'Damage',
+        'leak' => 'Leak or spill', 'tyres' => 'Tyres or wheels', 'performance' => 'Performance',
+        'cleanliness' => 'Cleanliness', 'missing' => 'Missing or lost', 'other' => 'Other',
+    ];
+
+    public const IMPACTS = ['none' => 'No effect on use', 'reduced' => 'Works, but reduced', 'stopped' => 'Cannot be used'];
+
+    /** While the issue is open, what the asset may do (ADR-0034 §14). */
+    public const RESTRICTIONS = ['none' => 'No restriction', 'restricted' => 'Restricted use', 'out_of_service' => 'Out of service'];
 
     public const SEVERITIES = ['low', 'medium', 'high', 'critical'];
 
@@ -64,7 +89,7 @@ class LogException extends Model
 
     protected $guarded = ['id', 'organization_id'];
 
-    protected $attributes = ['status' => 'open', 'severity' => 'medium', 'revision' => 1];
+    protected $attributes = ['status' => 'open', 'severity' => 'medium', 'restriction' => 'none', 'revision' => 1];
 
     protected function casts(): array
     {
@@ -74,6 +99,8 @@ class LogException extends Model
             'resolved_at' => 'immutable_datetime',
             'closed_at' => 'immutable_datetime',
             'reopened_at' => 'immutable_datetime',
+            'cleared_at' => 'immutable_datetime',
+            'deferred_until' => 'immutable_date',
         ];
     }
 
@@ -82,9 +109,15 @@ class LogException extends Model
         return in_array($this->status, self::OPEN, true);
     }
 
+    /** Restricts the asset until someone clears it. */
+    public function restricts(): bool
+    {
+        return $this->restriction !== 'none' && $this->cleared_at === null && $this->status !== 'duplicate';
+    }
+
     public function overdue(?CarbonImmutable $now = null): bool
     {
-        return $this->isOpen() && $this->due_at !== null && $this->due_at->lt($now ?? CarbonImmutable::now());
+        return $this->isOpen() && $this->status !== 'deferred' && $this->due_at !== null && $this->due_at->lt($now ?? CarbonImmutable::now());
     }
 
     /** @return BelongsTo<Logbook, $this> */

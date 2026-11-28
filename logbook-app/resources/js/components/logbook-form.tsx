@@ -10,6 +10,7 @@ export type LogbookData = {
     icon: string | null;
     restricted: boolean;
     departmentId: string | null;
+    categoryId?: string | null;
 };
 
 export type DepartmentOption = { id: string; name: string };
@@ -28,8 +29,11 @@ export function LogbookForm({
     onDone,
     departments,
     canFileUnderWorkspace,
+    categories = [],
 }: {
     initial: LogbookData;
+    /** ADR-0037: logbook categories. */
+    categories?: { value: string; label: string }[];
     departments: DepartmentOption[];
     canFileUnderWorkspace: boolean;
     url: string;
@@ -45,6 +49,7 @@ export function LogbookForm({
         department_id:
             initial.departmentId ??
             (canFileUnderWorkspace ? '' : (departments[0]?.id ?? '')),
+        category_id: initial.categoryId ?? '',
     });
     const [busy, setBusy] = useState(false);
 
@@ -56,7 +61,7 @@ export function LogbookForm({
                 setBusy(true);
                 router.visit(url, {
                     method,
-                    data,
+                    data: { ...data, category_id: data.category_id || null },
                     preserveScroll: true,
                     onSuccess: () => onDone?.(),
                     onFinish: () => setBusy(false),
@@ -89,6 +94,18 @@ export function LogbookForm({
                         : 'Its members must have a Logbook role for the whole workspace.'
                 }
             />
+            {categories.length > 0 && (
+                <SelectField
+                    label="Category"
+                    value={data.category_id}
+                    onChange={(category_id) =>
+                        setData({ ...data, category_id })
+                    }
+                    options={categories}
+                    empty="No category"
+                    error={errors.category_id}
+                />
+            )}
             <TextArea
                 label="Description"
                 value={data.description}

@@ -5,9 +5,11 @@ namespace App\Logbook\Models;
 use App\Logbook\Models\Concerns\TenantModel;
 use App\Logbook\ResourceCategories;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * Something the logs are about, registered once (ADR-0026 §2.10,
@@ -28,9 +30,27 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  * @property string|null $model
  * @property string|null $serial_number
  * @property string|null $responsible_id
+ * @property string|null $qr_token ADR-0034: the opaque label token
  * @property array<string, mixed>|null $metadata
  * @property array<string, mixed>|null $template the template as it was at registration
  * @property bool $active true only while status is active
+ * @property string|null $department_id Central's department that owns it (ADR-0033)
+ * @property CarbonImmutable|null $acquired_on
+ * @property string $operational_status available, restricted, under_maintenance, out_of_service or inactive
+ * @property string|null $operational_note why it is not simply available
+ * @property CarbonImmutable|null $operational_changed_at
+ * @property string|null $barcode an existing barcode or label number (ADR-0034)
+ * @property string|null $ownership_type owned, leased, rented, donated or borrowed
+ * @property string|null $purchase_cost decimal, in purchase_currency
+ * @property string|null $purchase_currency
+ * @property string|null $supplier
+ * @property string|null $purchase_reference
+ * @property CarbonImmutable|null $warranty_expires_on
+ * @property int|null $useful_life_months
+ * @property CarbonImmutable|null $commissioned_on
+ * @property string|null $condition new, good, fair, poor or unusable
+ * @property string $lifecycle_stage see LIFECYCLE; `status` follows it
+ * @property-read VehicleDetail|null $vehicle
  * @property-read ResourceCategory|null $category
  * @property-read Location|null $location
  * @property-read User|null $responsible
@@ -43,15 +63,47 @@ class LogResource extends Model
 
     public const STATUSES = ['active', 'inactive', 'retired'];
 
+    /** ADR-0033 §2.6: the stored override of availability, changed through Availability::change(). */
+    public const OPERATIONAL = [
+        'available' => 'Available', 'restricted' => 'Restricted', 'under_maintenance' => 'Under maintenance',
+        'out_of_service' => 'Out of service', 'inactive' => 'Inactive',
+    ];
+
+    /** ADR-0034: where the asset is in its life, apart from whether it can be used today. */
+    public const LIFECYCLE = [
+        'registered' => 'Registered', 'received' => 'Received', 'commissioned' => 'Commissioned', 'active' => 'Active',
+        'temporarily_inactive' => 'Temporarily inactive', 'decommissioned' => 'Decommissioned', 'disposed' => 'Disposed',
+        'retired' => 'Retired',
+    ];
+
+    public const OWNERSHIP = ['owned' => 'Owned', 'leased' => 'Leased', 'rented' => 'Rented', 'donated' => 'Donated', 'borrowed' => 'Borrowed'];
+
+    public const CONDITIONS = ['new' => 'New', 'good' => 'Good', 'fair' => 'Fair', 'poor' => 'Poor', 'unusable' => 'Unusable'];
+
+    /** The older status each lifecycle stage means: only commissioned and active assets take new records. */
+    public static function statusFor(string $stage): string
+    {
+        return match ($stage) {
+            'commissioned', 'active' => 'active',
+            'decommissioned', 'disposed', 'retired' => 'retired',
+            default => 'inactive',
+        };
+    }
+
     protected $table = 'log_resources';
 
     protected $guarded = ['id', 'organization_id'];
 
-    protected $attributes = ['active' => true, 'status' => 'active', 'kind' => 'asset'];
+    protected $attributes = ['active' => true, 'status' => 'active', 'kind' => 'asset', 'operational_status' => 'available', 'lifecycle_stage' => 'active'];
 
     protected function casts(): array
     {
-        return ['active' => 'boolean', 'metadata' => 'array', 'template' => 'array'];
+        return [
+            'active' => 'boolean', 'metadata' => 'array', 'template' => 'array',
+            'acquired_on' => 'immutable_date', 'operational_changed_at' => 'immutable_datetime',
+            'warranty_expires_on' => 'immutable_date', 'commissioned_on' => 'immutable_date',
+            'purchase_cost' => 'decimal:2', 'useful_life_months' => 'integer',
+        ];
     }
 
     protected static function booted(): void
@@ -62,12 +114,33 @@ class LogResource extends Model
             $resource->category_id ??= ResourceCategories::guess($resource->type)?->id;
         });
         static::saving(function (LogResource $resource) {
+            // ADR-0034: the lifecycle stage leads; older forms that send a status move the stage.
+            if ($resource->isDirty('lifecycle_stage')) {
+                $resource->status = self::statusFor($resource->lifecycle_stage);
+            } elseif ($resource->isDirty('status') && self::statusFor($resource->lifecycle_stage) !== $resource->status) {
+                $resource->lifecycle_stage = match ($resource->status) {
+                    'active' => 'active',
+                    'retired' => 'retired',
+                    default => 'temporarily_inactive',
+                };
+            } elseif ($resource->isDirty('active') && ! $resource->isDirty('status')) {
+                $status = $resource->active ? 'active' : ($resource->status === 'retired' ? 'retired' : 'inactive');
+                if (self::statusFor($resource->lifecycle_stage) !== $status) {
+                    $resource->lifecycle_stage = $resource->active ? 'active' : ($status === 'retired' ? 'retired' : 'temporarily_inactive');
+                }
+            }
             if ($resource->isDirty('status')) {
                 $resource->active = $resource->status === 'active';
             } elseif ($resource->isDirty('active')) {
                 $resource->status = $resource->active ? 'active' : ($resource->status === 'retired' ? 'retired' : 'inactive');
             }
         });
+    }
+
+    /** @return HasOne<VehicleDetail, $this> */
+    public function vehicle(): HasOne
+    {
+        return $this->hasOne(VehicleDetail::class, 'log_resource_id');
     }
 
     /** @return BelongsTo<ResourceCategory, $this> */

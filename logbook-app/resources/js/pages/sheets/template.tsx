@@ -44,6 +44,7 @@ import { index as schedulesIndex } from '@/routes/schedules';
 import { publish, show, update } from '@/routes/sheets';
 import * as draft from '@/routes/sheets/draft';
 import { useConfirm } from '@/components/dialogs';
+import { CalcEditor, RulesEditor } from '@/components/sheet-logic-editors';
 
 type Props = {
     sheet: {
@@ -57,7 +58,12 @@ type Props = {
         version: number | null;
         hasDraft: boolean;
         logbook: { id: string; name: string; status: string };
+        categoryId: string | null;
+        effectiveFrom: string | null;
+        effectiveTo: string | null;
     };
+    /** ADR-0037: logbook categories. */
+    categories: { value: string; label: string }[];
     fields: FieldDef[];
     draftVersion: number | null;
     publishedVersion: number | null;
@@ -110,6 +116,7 @@ export default function Template({
     history,
     location: initialLocation,
     recording: initialRecording,
+    categories,
 }: Props) {
     const errors = usePage().props.errors as Record<string, string>;
     const ask = useConfirm();
@@ -179,7 +186,34 @@ export default function Template({
             ...(type === 'select_one' || type === 'select_multiple'
                 ? { choices: [{ value: 'option_1', label: 'Option 1' }] }
                 : {}),
+            ...STARTING[type],
         };
+        change([...rows, row]);
+        setOpen(row.key);
+        setTab('fields');
+    };
+    /**
+     * An inspection item (ADR-0034 §17): Good, Fair, Defective or N/A.
+     * A Defective answer opens an issue on the asset; a later Good never
+     * closes one.
+     */
+    const addCondition = () => {
+        const row = {
+            key: newKey(),
+            named: false,
+            name: '',
+            label: '',
+            type: 'select_one',
+            required: true,
+            choices: [
+                { value: 'good', label: 'Good' },
+                { value: 'fair', label: 'Fair' },
+                { value: 'defective', label: 'Defective' },
+                { value: 'na', label: 'Not applicable' },
+            ],
+            exception_values: ['defective'],
+            exception_severity: 'medium',
+        } as Row;
         change([...rows, row]);
         setOpen(row.key);
         setTab('fields');
@@ -200,6 +234,17 @@ export default function Template({
             for (const s of settings) {
                 const v = (field as Record<string, unknown>)[s];
                 if (v !== undefined && v !== '' && v !== null) out[s] = v;
+            }
+            // Conditions are not type settings: sent for every field.
+            if (field.show_if) out.show_if = field.show_if;
+            if (field.rules && field.rules.length > 0) out.rules = field.rules;
+            if (field.type === 'table') {
+                out.columns = (field.columns ?? []).map((c) => {
+                    const col = { ...c } as Record<string, unknown>;
+                    delete col.named;
+                    if (!col.name) col.name = nameFor(String(col.label ?? ''));
+                    return col;
+                });
             }
 
             return out;
@@ -503,8 +548,9 @@ export default function Template({
                                         <PanelBody className="border-t">
                                             <FieldEditor
                                                 row={row}
-                                                index={index}
+                                                at={`fields.${index}`}
                                                 settings={settingsOf(row.type)}
+                                                settingsOf={settingsOf}
                                                 types={types}
                                                 earlier={rows.slice(0, index)}
                                                 errors={errors}
@@ -599,6 +645,15 @@ export default function Template({
                                             <Plus /> {t.label}
                                         </Button>
                                     ))}
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        className="col-span-2 justify-start"
+                                        onClick={addCondition}
+                                    >
+                                        <Plus /> Inspection item (Good · Fair ·
+                                        Defective · N/A)
+                                    </Button>
                                 </PanelBody>
                             </Panel>
                         )}
@@ -665,33 +720,47 @@ export default function Template({
                 </Panel>
             )}
 
-            {tab === 'settings' && <SheetSettings sheet={sheet} />}
+            {tab === 'settings' && (
+                <SheetSettings sheet={sheet} categories={categories} />
+            )}
         </>
     );
 }
 
 function FieldEditor({
     row,
-    index,
+    at,
     settings,
+    settingsOf,
     types,
     earlier,
     errors,
     locked,
+    inRow = false,
     onChange,
 }: {
-    row: Row;
-    index: number;
+    row: EditableField;
+    /** Where its errors are keyed: "fields.3", or "fields.3.columns.1" for a column. */
+    at: string;
     settings: string[];
+    settingsOf: (t: FieldType) => string[];
     types: Props['types'];
     /** The fields above this one: what its condition may name. */
-    earlier: Row[];
+    earlier: FieldDef[];
     errors: Record<string, string>;
     locked: boolean;
+    /** A table's column: fewer types, and rules read the row. */
+    inRow?: boolean;
     onChange: (values: Partial<Row>) => void;
 }) {
-    const e = (key: string) => errors[`fields.${index}.${key}`];
-    const numeric = row.type === 'integer' || row.type === 'decimal';
+    const e = (key: string) => errors[`${at}.${key}`];
+    const numeric = ['integer', 'decimal', 'calculated'].includes(row.type);
+    const answered = !['section', 'calculated'].includes(row.type);
+    // What rules and calculations may read: fields above, sections left out.
+    const readable = earlier.filter((f) => f.type !== 'section');
+    const typeOptions = inRow
+        ? types.filter((t) => COLUMN_TYPES.includes(t.value))
+        : types;
 
     return (
         <div className="grid gap-4 sm:grid-cols-2">
@@ -726,19 +795,30 @@ function FieldEditor({
             <SelectField
                 label="Type"
                 value={row.type}
-                onChange={(type) => onChange({ type: type as FieldType })}
-                options={types}
+                onChange={(type) =>
+                    onChange({
+                        type: type as FieldType,
+                        ...STARTING[type as FieldType],
+                    })
+                }
+                options={typeOptions}
                 error={e('type')}
             />
             <div className="flex items-end pb-2">
-                <Check
-                    label="Required"
-                    checked={row.required}
-                    onChange={(required) => onChange({ required })}
-                />
+                {answered && (
+                    <Check
+                        label="Required"
+                        checked={row.required}
+                        onChange={(required) => onChange({ required })}
+                    />
+                )}
             </div>
             <TextArea
-                label="Help text"
+                label={
+                    row.type === 'section'
+                        ? 'Text under the heading'
+                        : 'Help text'
+                }
                 value={row.help ?? ''}
                 onChange={(help) => onChange({ help })}
                 error={e('help')}
@@ -819,20 +899,24 @@ function FieldEditor({
                         is flagged for the reviewer. The limits below refuse a
                         value outright: use them only for impossible values.
                     </p>
-                    <TextField
-                        label="Hard minimum"
-                        value={row.min?.toString() ?? ''}
-                        onChange={(min) => onChange({ min })}
-                        error={e('min')}
-                        inputMode="decimal"
-                    />
-                    <TextField
-                        label="Hard maximum"
-                        value={row.max?.toString() ?? ''}
-                        onChange={(max) => onChange({ max })}
-                        error={e('max')}
-                        inputMode="decimal"
-                    />
+                    {settings.includes('min') && (
+                        <>
+                            <TextField
+                                label="Hard minimum"
+                                value={row.min?.toString() ?? ''}
+                                onChange={(min) => onChange({ min })}
+                                error={e('min')}
+                                inputMode="decimal"
+                            />
+                            <TextField
+                                label="Hard maximum"
+                                value={row.max?.toString() ?? ''}
+                                onChange={(max) => onChange({ max })}
+                                error={e('max')}
+                                inputMode="decimal"
+                            />
+                        </>
+                    )}
                 </>
             )}
             {settings.includes('choices') && (
@@ -841,7 +925,7 @@ function FieldEditor({
                     error={
                         e('choices') ??
                         Object.entries(errors).find(([k]) =>
-                            k.startsWith(`fields.${index}.choices.`),
+                            k.startsWith(`${at}.choices.`),
                         )?.[1]
                     }
                     onChange={(choices) => onChange({ choices })}
@@ -865,20 +949,304 @@ function FieldEditor({
                     hint="Only resources of this type or category are offered, such as Car or Vehicles."
                 />
             )}
+            {settings.includes('items') && (
+                <ChoicesEditor
+                    legend="Checklist items"
+                    addLabel="Add item"
+                    choices={row.items ?? []}
+                    error={
+                        e('items') ??
+                        Object.entries(errors).find(([k]) =>
+                            k.startsWith(`${at}.items.`),
+                        )?.[1]
+                    }
+                    onChange={(items) => onChange({ items })}
+                />
+            )}
+            {settings.includes('scale') && (
+                <>
+                    <TextField
+                        label="Scale (3 to 10)"
+                        value={String(row.scale ?? 5)}
+                        onChange={(v) => onChange({ scale: Number(v) || 5 })}
+                        error={e('scale')}
+                        inputMode="numeric"
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                        <TextField
+                            label="Word for 1"
+                            value={row.low_label ?? ''}
+                            onChange={(low_label) =>
+                                onChange({ low_label: low_label || undefined })
+                            }
+                            placeholder="Poor"
+                        />
+                        <TextField
+                            label="Word for the top"
+                            value={row.high_label ?? ''}
+                            onChange={(high_label) =>
+                                onChange({
+                                    high_label: high_label || undefined,
+                                })
+                            }
+                            placeholder="Excellent"
+                        />
+                    </div>
+                </>
+            )}
+            {row.type === 'calculated' && (
+                <CalcEditor
+                    calc={row.calc}
+                    earlier={readable}
+                    inRow={inRow}
+                    error={e('calc')}
+                    onChange={(calc) => onChange({ calc })}
+                />
+            )}
+            {row.type === 'table' && (
+                <ColumnsEditor
+                    row={row}
+                    at={at}
+                    types={types}
+                    settingsOf={settingsOf}
+                    errors={errors}
+                    locked={locked}
+                    onChange={onChange}
+                />
+            )}
             <ExceptionRule
                 row={row}
                 settings={settings}
                 error={e}
                 onChange={onChange}
             />
-            <ConditionEditor
-                row={row}
-                earlier={earlier}
-                error={e('show_if')}
-                onChange={onChange}
+            <RulesEditor
+                rules={row.rules ?? []}
+                earlier={readable}
+                errors={errors}
+                at={at}
+                onChange={(rules) => onChange({ rules })}
             />
+            {/* Conditions from before rules (ADR-0026): kept editable until removed. */}
+            {row.show_if && (
+                <ConditionEditor
+                    row={row}
+                    earlier={earlier}
+                    error={e('show_if')}
+                    onChange={onChange}
+                />
+            )}
         </div>
     );
+}
+
+type EditableField = FieldDef & { named?: boolean };
+
+/** Types a table's column may take: the server's Fields::COLUMN_TYPES. */
+const COLUMN_TYPES: string[] = [
+    'text',
+    'integer',
+    'decimal',
+    'date',
+    'time',
+    'datetime',
+    'select_one',
+    'yes_no',
+    'rating',
+    'calculated',
+];
+
+/** What a new field of a type starts with. */
+const STARTING: Partial<Record<FieldType, Partial<FieldDef>>> = {
+    checklist: { items: [{ value: 'item_1', label: 'Item 1' }] },
+    rating: { scale: 5 },
+    calculated: {
+        calc: { op: 'difference', fields: [], decimals: 2 },
+        required: false,
+    },
+    section: { required: false },
+    table: {
+        columns: [
+            { name: 'item', label: 'Item', type: 'text', required: true },
+        ],
+        min_rows: 0,
+        max_rows: 50,
+    },
+};
+
+/** A table's columns (ADR-0037 A6), each edited like a field. */
+function ColumnsEditor({
+    row,
+    at,
+    types,
+    settingsOf,
+    errors,
+    locked,
+    onChange,
+}: {
+    row: EditableField;
+    at: string;
+    types: Props['types'];
+    settingsOf: (t: FieldType) => string[];
+    errors: Record<string, string>;
+    locked: boolean;
+    onChange: (values: Partial<Row>) => void;
+}) {
+    const [open, setOpen] = useState<number | null>(null);
+    const columns = (row.columns ?? []) as EditableField[];
+    const set = (next: EditableField[]) => onChange({ columns: next });
+
+    return (
+        <fieldset className="grid gap-2 rounded-md border p-3 sm:col-span-2">
+            <legend className="px-1 text-sm font-medium">Columns</legend>
+            {columns.map((c, k) => {
+                const where = `${at}.columns.${k}`;
+                const bad = Object.keys(errors).some((key) =>
+                    key.startsWith(`${where}.`),
+                );
+                return (
+                    <div key={k} className="rounded-md border">
+                        <div className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
+                            <button
+                                type="button"
+                                className="text-left font-medium hover:underline"
+                                onClick={() => setOpen(open === k ? null : k)}
+                            >
+                                {c.label || 'Untitled column'}{' '}
+                                <span className="font-normal text-muted-foreground">
+                                    ·{' '}
+                                    {types.find((t) => t.value === c.type)
+                                        ?.label ?? c.type}
+                                </span>
+                                {bad && (
+                                    <span className="ml-2 text-xs text-destructive">
+                                        needs attention
+                                    </span>
+                                )}
+                            </button>
+                            <span className="flex gap-1">
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    disabled={k === 0}
+                                    aria-label="Move column up"
+                                    onClick={() => {
+                                        const next = [...columns];
+                                        [next[k - 1], next[k]] = [
+                                            next[k],
+                                            next[k - 1],
+                                        ];
+                                        set(next);
+                                    }}
+                                >
+                                    <ArrowUp />
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    aria-label="Remove column"
+                                    onClick={() =>
+                                        set(columns.filter((_, n) => n !== k))
+                                    }
+                                >
+                                    <Trash2 />
+                                </Button>
+                            </span>
+                        </div>
+                        {open === k && (
+                            <div className="border-t p-3">
+                                <FieldEditor
+                                    row={c}
+                                    at={where}
+                                    settings={settingsOf(c.type)}
+                                    settingsOf={settingsOf}
+                                    types={types}
+                                    earlier={columns.slice(0, k)}
+                                    errors={errors}
+                                    locked={locked}
+                                    inRow
+                                    onChange={(values) =>
+                                        set(
+                                            columns.map((x, n) =>
+                                                n === k
+                                                    ? {
+                                                          ...x,
+                                                          ...values,
+                                                          ...(values.label !==
+                                                              undefined &&
+                                                          !x.named &&
+                                                          values.name ===
+                                                              undefined
+                                                              ? {
+                                                                    name: nameFor(
+                                                                        values.label,
+                                                                    ),
+                                                                }
+                                                              : {}),
+                                                      }
+                                                    : x,
+                                            ),
+                                        )
+                                    }
+                                />
+                            </div>
+                        )}
+                    </div>
+                );
+            })}
+            <div className="flex flex-wrap items-end gap-3">
+                <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                        set([
+                            ...columns,
+                            {
+                                name: '',
+                                label: '',
+                                type: 'text',
+                                required: false,
+                            },
+                        ]);
+                        setOpen(columns.length);
+                    }}
+                >
+                    <Plus /> Add a column
+                </Button>
+                <TextField
+                    label="Rows at least"
+                    value={String(row.min_rows ?? 0)}
+                    onChange={(v) => onChange({ min_rows: Number(v) || 0 })}
+                    inputMode="numeric"
+                    className="w-28"
+                />
+                <TextField
+                    label="At most"
+                    value={String(row.max_rows ?? 50)}
+                    onChange={(v) => onChange({ max_rows: Number(v) || 1 })}
+                    inputMode="numeric"
+                    className="w-28"
+                    error={e(errors, at, 'max_rows')}
+                />
+            </div>
+            {e(errors, at, 'columns') && (
+                <p className="text-xs text-destructive">
+                    {e(errors, at, 'columns')}
+                </p>
+            )}
+            <p className="text-xs text-muted-foreground">
+                For lines that belong to this entry (deliveries, items checked).
+                Something with its own approval or follow-up is not a row.
+            </p>
+        </fieldset>
+    );
+}
+
+function e(errors: Record<string, string>, at: string, key: string) {
+    return errors[`${at}.${key}`];
 }
 
 const SEVERITY_OPTIONS = [
@@ -900,7 +1268,7 @@ function ExceptionRule({
     error,
     onChange,
 }: {
-    row: Row;
+    row: EditableField;
     settings: string[];
     error: (key: string) => string | undefined;
     onChange: (values: Partial<Row>) => void;
@@ -920,7 +1288,11 @@ function ExceptionRule({
             <legend className="px-1 text-sm font-medium">Exceptions</legend>
             {byRange && (
                 <Check
-                    label="Open an exception when a reading is outside the normal range"
+                    label={
+                        row.type === 'checklist'
+                            ? 'Open an exception when an item fails'
+                            : 'Open an exception when a reading is outside the normal range'
+                    }
                     checked={row.raise_exception === true}
                     onChange={(raise_exception) =>
                         onChange({
@@ -979,8 +1351,8 @@ function ConditionEditor({
     error,
     onChange,
 }: {
-    row: Row;
-    earlier: Row[];
+    row: EditableField;
+    earlier: FieldDef[];
     error?: string;
     onChange: (values: Partial<Row>) => void;
 }) {
@@ -1053,14 +1425,18 @@ function ChoicesEditor({
     choices,
     error,
     onChange,
+    legend = 'Choices',
+    addLabel = 'Add choice',
 }: {
     choices: { value: string; label: string }[];
     error?: string;
     onChange: (choices: { value: string; label: string }[]) => void;
+    legend?: string;
+    addLabel?: string;
 }) {
     return (
         <fieldset className="grid gap-2 sm:col-span-2">
-            <legend className="mb-1 text-sm font-medium">Choices</legend>
+            <legend className="mb-1 text-sm font-medium">{legend}</legend>
             {choices.map((c, i) => (
                 <div key={i} className="flex gap-2">
                     <Input
@@ -1103,7 +1479,7 @@ function ChoicesEditor({
                         ])
                     }
                 >
-                    <Plus /> Add choice
+                    <Plus /> {addLabel}
                 </Button>
             </div>
             {error && <p className="text-xs text-destructive">{error}</p>}
@@ -1116,7 +1492,7 @@ function DefaultEditor({
     error,
     onChange,
 }: {
-    row: Row;
+    row: EditableField;
     error?: string;
     onChange: (value: string | boolean | undefined) => void;
 }) {
@@ -1164,7 +1540,13 @@ function DefaultEditor({
     );
 }
 
-function SheetSettings({ sheet }: { sheet: Props['sheet'] }) {
+function SheetSettings({
+    sheet,
+    categories,
+}: {
+    sheet: Props['sheet'];
+    categories: Props['categories'];
+}) {
     const errors = usePage().props.errors as Record<string, string>;
     const [data, setData] = useState({
         name: sheet.name,
@@ -1172,6 +1554,9 @@ function SheetSettings({ sheet }: { sheet: Props['sheet'] }) {
         description: sheet.description ?? '',
         instructions: sheet.instructions ?? '',
         review_required: sheet.reviewRequired,
+        category_id: sheet.categoryId ?? '',
+        effective_from: sheet.effectiveFrom ?? '',
+        effective_to: sheet.effectiveTo ?? '',
     });
     const [busy, setBusy] = useState(false);
 
@@ -1183,10 +1568,19 @@ function SheetSettings({ sheet }: { sheet: Props['sheet'] }) {
                     onSubmit={(e) => {
                         e.preventDefault();
                         setBusy(true);
-                        router.put(update(sheet.id).url, data, {
-                            preserveScroll: true,
-                            onFinish: () => setBusy(false),
-                        });
+                        router.put(
+                            update(sheet.id).url,
+                            {
+                                ...data,
+                                category_id: data.category_id || null,
+                                effective_from: data.effective_from || null,
+                                effective_to: data.effective_to || null,
+                            },
+                            {
+                                preserveScroll: true,
+                                onFinish: () => setBusy(false),
+                            },
+                        );
                     }}
                 >
                     <div className="grid gap-4 sm:grid-cols-3">
@@ -1218,6 +1612,37 @@ function SheetSettings({ sheet }: { sheet: Props['sheet'] }) {
                         error={errors.description}
                         rows={2}
                     />
+                    <div className="grid gap-4 sm:grid-cols-3">
+                        <SelectField
+                            label="Category"
+                            value={data.category_id}
+                            onChange={(category_id) =>
+                                setData({ ...data, category_id })
+                            }
+                            options={categories}
+                            empty="No category"
+                            error={errors.category_id}
+                        />
+                        <TextField
+                            label="In effect from (optional)"
+                            type="date"
+                            value={data.effective_from}
+                            onChange={(effective_from) =>
+                                setData({ ...data, effective_from })
+                            }
+                            error={errors.effective_from}
+                        />
+                        <TextField
+                            label="Until (optional)"
+                            type="date"
+                            value={data.effective_to}
+                            onChange={(effective_to) =>
+                                setData({ ...data, effective_to })
+                            }
+                            error={errors.effective_to}
+                            hint="Outside these days the sheet takes no entries and expects none."
+                        />
+                    </div>
                     <TextArea
                         label="Instructions for contributors"
                         value={data.instructions}

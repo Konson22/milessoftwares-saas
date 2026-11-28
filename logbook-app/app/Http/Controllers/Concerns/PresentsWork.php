@@ -146,6 +146,8 @@ trait PresentsWork
             'source' => $exception->source,
             'severity' => $exception->severity,
             'status' => $exception->status,
+            'category' => $exception->category,
+            'restricts' => $exception->restricts() ? $exception->restriction : null,
             'overdue' => $exception->overdue($now),
             'logbook' => $exception->logbook?->name,
             'sheet' => $exception->sheet !== null ? ['id' => $exception->sheet->id, 'name' => $exception->sheet->name, 'code' => $exception->sheet->code] : null,

@@ -1,4 +1,4 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { BookOpen, Building2, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { EmptyState } from '@miles/ui/components/empty-state';
@@ -7,7 +7,9 @@ import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
 import { Button } from '@miles/ui/components/ui/button';
 import { LogbookForm, type DepartmentOption } from '@/components/logbook-form';
 import { LogbookIcon } from '@/components/logbook-icon';
+import { SelectField } from '@/components/fields';
 import { index, show, store } from '@/routes/logbooks';
+import { starters } from '@/routes/sheets';
 
 type Props = {
     archived: boolean;
@@ -19,12 +21,15 @@ type Props = {
         restricted: boolean;
         status: string;
         department: string | null;
+        category: string | null;
         sheets: number;
         entries: number;
     }[];
     canManage: boolean;
     departments: DepartmentOption[];
     canFileUnderWorkspace: boolean;
+    categories: { value: string; label: string }[];
+    category: string | null;
 };
 
 export default function Logbooks({
@@ -33,8 +38,12 @@ export default function Logbooks({
     canManage,
     departments,
     canFileUnderWorkspace,
+    categories,
+    category,
 }: Props) {
     const [creating, setCreating] = useState(false);
+    const [newSheet, setNewSheet] = useState(false);
+    const [sheetLogbook, setSheetLogbook] = useState('');
 
     return (
         <>
@@ -53,14 +62,71 @@ export default function Logbooks({
                                 {archived ? 'Active logbooks' : 'Archived'}
                             </Link>
                         </Button>
+                        {canManage && !archived && logbooks.length > 0 && (
+                            <Button
+                                variant="outline"
+                                onClick={() => {
+                                    setNewSheet(!newSheet);
+                                    setCreating(false);
+                                }}
+                            >
+                                <Plus /> New log sheet
+                            </Button>
+                        )}
                         {canManage && !archived && (
-                            <Button onClick={() => setCreating(!creating)}>
+                            <Button
+                                onClick={() => {
+                                    setCreating(!creating);
+                                    setNewSheet(false);
+                                }}
+                            >
                                 <Plus /> New logbook
                             </Button>
                         )}
                     </>
                 }
             />
+
+            {newSheet && (
+                <Panel className="mb-6">
+                    <PanelHeader title="New log sheet" />
+                    <PanelBody>
+                        <form
+                            className="flex flex-wrap items-end gap-3"
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                if (sheetLogbook !== '') {
+                                    router.visit(starters(sheetLogbook).url);
+                                }
+                            }}
+                        >
+                            <SelectField
+                                label="In which logbook"
+                                value={sheetLogbook}
+                                onChange={setSheetLogbook}
+                                options={logbooks.map((l) => ({
+                                    value: l.id,
+                                    label: l.name,
+                                }))}
+                                empty="Choose a logbook"
+                                className="w-80"
+                            />
+                            <Button
+                                type="submit"
+                                disabled={sheetLogbook === ''}
+                            >
+                                Continue
+                            </Button>
+                        </form>
+                        <p className="mt-2 text-sm text-muted-foreground">
+                            Next you start from a ready-made template
+                            (generator, vehicle, temperature, inspection…) or a
+                            blank sheet. Inside a logbook, use its New log sheet
+                            button.
+                        </p>
+                    </PanelBody>
+                </Panel>
+            )}
 
             {creating && (
                 <Panel className="mb-6">
@@ -76,12 +142,34 @@ export default function Logbooks({
                             }}
                             departments={departments}
                             canFileUnderWorkspace={canFileUnderWorkspace}
+                            categories={categories}
                             url={store().url}
                             method="post"
                             submitLabel="Create logbook"
                         />
                     </PanelBody>
                 </Panel>
+            )}
+
+            {categories.length > 0 && (
+                <div className="mb-4 max-w-xs">
+                    <SelectField
+                        label="Category"
+                        value={category ?? ''}
+                        onChange={(c) =>
+                            router.get(
+                                index().url,
+                                {
+                                    category: c || undefined,
+                                    archived: archived ? 1 : undefined,
+                                },
+                                { preserveState: true },
+                            )
+                        }
+                        options={categories}
+                        empty="Every category"
+                    />
+                </div>
             )}
 
             {logbooks.length === 0 ? (
@@ -138,6 +226,7 @@ export default function Logbooks({
                                     />
                                     <span className="truncate">
                                         {l.department ?? 'Whole workspace'}
+                                        {l.category ? ` · ${l.category}` : ''}
                                     </span>
                                 </span>
                                 <span>

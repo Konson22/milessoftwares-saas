@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\PresentsWork;
 use App\Logbook\Access;
 use App\Logbook\Attachments;
 use App\Logbook\Exceptions;
+use App\Logbook\MaintenanceWork;
 use App\Logbook\Member;
 use App\Logbook\Models\LogException;
 use App\Logbook\Models\LogResource;
@@ -13,6 +14,7 @@ use App\Logbook\Models\Task;
 use App\Logbook\Models\TaskSeries;
 use App\Logbook\Models\WorkFile;
 use App\Logbook\Reminders;
+use App\Logbook\Rentals;
 use App\Logbook\Tasks;
 use App\Logbook\WorkFiles;
 use App\Models\Workspace;
@@ -263,6 +265,12 @@ class TaskController extends Controller
         $file = WorkFile::query()->findOrFail($file);
         if ($file->task_id !== null) {
             Tasks::find($file->task_id);
+        } elseif ($file->resource_id !== null) {
+            LogResource::query()->findOrFail($file->resource_id);
+        } elseif ($file->maintenance_id !== null) {
+            MaintenanceWork::find($file->maintenance_id);
+        } elseif ($file->rental_agreement_id !== null) {
+            Rentals::find($file->rental_agreement_id);
         } else {
             Exceptions::find((string) $file->exception_id);
         }
