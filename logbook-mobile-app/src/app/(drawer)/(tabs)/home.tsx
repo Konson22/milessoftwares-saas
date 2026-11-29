@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ConnectionPill, EntryRow, when } from '@/components/entries';
 import { useOpenDrawer } from '@/components/screen-header';
+import { HandoversCard } from '@/components/session-card';
 import { distance } from '@/components/trip-format';
 import { IconButton } from '@/components/ui/button';
 import { Banner, Card, CountBadge, IconTile, ListGroup, ListItem } from '@/components/ui/misc';
@@ -121,6 +122,7 @@ export default function HomeScreen() {
         </View>
 
         <View className="-mt-12 gap-4 px-4">
+          {canWrite && <HandoversCard />}
           <Card padded={false}>
             <View className="flex-row">
               <Figure label="Tasks to do" value={toDo.length} sub={overdue ? `${overdue} overdue` : undefined} subTone="red" onPress={() => router.push('/tasks')} />

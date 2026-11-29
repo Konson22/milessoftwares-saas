@@ -120,7 +120,7 @@ it('never changes a published version, even directly in the database', function 
 
 it('copies a starter template as a draft to change and publish', function () {
     $this->get(p("logbooks/{$this->logbook->id}/starters"))->assertOk()
-        ->assertInertia(fn ($page) => $page->has('templates', 9));
+        ->assertInertia(fn ($page) => $page->has('templates', 12));
 
     $this->post(p("logbooks/{$this->logbook->id}/starters"), ['template' => 'vehicle_movement', 'name' => 'Fleet trips', 'code' => 'veh'])
         ->assertSessionHasNoErrors();

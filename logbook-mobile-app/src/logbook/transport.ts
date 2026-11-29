@@ -43,6 +43,16 @@ export const api: Transport = {
   changed: (since) => call(() => request<{ serverTime: string; complete: boolean; entries: ServerEntry[] }>('GET', `v1/entries${since ? `?since=${encodeURIComponent(since)}` : ''}`)),
 };
 
+/** ADR-0037 A10: handovers, online only. */
+export type HandoverRow = { id: string; entryId: string; sheet: string; from: string; note: string | null; at: string | null; startedAt: string | null };
+
+export const sessionApi = {
+  receivers: (entryId: string) => call(() => request<{ receivers: { value: string; label: string }[] }>('GET', `v1/entries/${entryId}/receivers`)).then((r) => r.receivers),
+  handover: (entryId: string, toUserId: string, note: string) => call(() => request<ServerEntry>('POST', `v1/entries/${entryId}/handover`, { to_user_id: toUserId, note: note || null })),
+  waiting: () => call(() => request<{ handovers: HandoverRow[] }>('GET', 'v1/handovers')).then((r) => r.handovers),
+  answer: (eventId: string, answer: 'accepted' | 'declined' | 'cancelled') => call(() => request<ServerEntry>('POST', `v1/handovers/${eventId}/answer`, { answer })),
+};
+
 /** Routes (ADR-0028): state and point batches, both safe to repeat. */
 export const trackApi: TrackTransport = {
   upsert: (body) => call(() => request<ServerTrack>('POST', 'v1/tracks', body)),

@@ -35,6 +35,8 @@ export type BookingRule = {
     licenceClass: string | null;
     extensionsAllowed: boolean;
     temporaryCustody: boolean;
+    /** ADR-0037: one session at a time on these assets. */
+    exclusiveUse?: boolean;
     managerId: string | null;
     notes: string | null;
 };
@@ -151,6 +153,9 @@ export function RuleSummary({
                     The holder takes custody while it is out
                 </Detail>
             )}
+            {rule.exclusiveUse && (
+                <Detail label="Sessions">One at a time</Detail>
+            )}
             {rule.managerId && (
                 <Detail label="Manager">
                     {name(options?.members, rule.managerId)}
@@ -235,6 +240,7 @@ export function BookingRuleForm({
         licence_class: initial?.licenceClass ?? '',
         extensions_allowed: initial?.extensionsAllowed ?? true,
         temporary_custody: initial?.temporaryCustody ?? false,
+        exclusive_use: initial?.exclusiveUse ?? false,
         manager_id: initial?.managerId ?? '',
         notes: initial?.notes ?? '',
     });
@@ -371,6 +377,11 @@ export function BookingRuleForm({
                         onChange={(temporary_custody) =>
                             set({ temporary_custody })
                         }
+                    />
+                    <Check
+                        label="One session at a time: a second log session on the same asset is refused (always true for vehicles)"
+                        checked={data.exclusive_use}
+                        onChange={(exclusive_use) => set({ exclusive_use })}
                     />
                     <SelectField
                         label="Responsible asset manager"

@@ -81,6 +81,8 @@ type Props = {
         subject: string | null;
         /** ADR-0032: only the people the asset is assigned to record it. */
         assignedOnly: boolean;
+        /** Brief §45 D: entries keep a snapshot of the asset's day. */
+        daySummary?: boolean;
         /** ADR-0032 §5: whether trips record their stops (event sheets only). */
         stops: StopsSetting;
         liveSchedules: boolean;
@@ -151,6 +153,9 @@ export default function Template({
     );
     const [assignedOnly, setAssignedOnly] = useState(
         initialRecording.assignedOnly ?? false,
+    );
+    const [daySummary, setDaySummary] = useState(
+        initialRecording.daySummary ?? false,
     );
     const [preview, setPreview] = useState<Values>({});
     const publishedNames = useMemo(
@@ -280,6 +285,7 @@ export default function Template({
                         activity: activityData,
                         subject: subject || null,
                         assigned_only: assignedOnly,
+                        day_summary: daySummary,
                         stops: recording === 'event' ? stops : 'off',
                     },
                 } as RequestPayload,
@@ -297,6 +303,7 @@ export default function Template({
                         activity: activityData,
                         subject: subject || null,
                         assigned_only: assignedOnly,
+                        day_summary: daySummary,
                         stops: recording === 'event' ? stops : 'off',
                     },
                 } as RequestPayload,
@@ -607,6 +614,11 @@ export default function Template({
                             assignedOnly={assignedOnly}
                             onAssignedOnly={(next) => {
                                 setAssignedOnly(next);
+                                setDirty(true);
+                            }}
+                            daySummary={daySummary}
+                            onDaySummary={(next) => {
+                                setDaySummary(next);
                                 setDirty(true);
                             }}
                         />
@@ -936,6 +948,28 @@ function FieldEditor({
                     row={row}
                     error={e('default')}
                     onChange={(value) => onChange({ default: value })}
+                />
+            )}
+            {settings.includes('refers_to') && (
+                <SelectField
+                    label="Refers to"
+                    value={row.refers_to ?? ''}
+                    onChange={(v) =>
+                        onChange({
+                            refers_to: (v ||
+                                undefined) as FieldDef['refers_to'],
+                        })
+                    }
+                    options={[
+                        { value: 'rental', label: 'Rental agreement' },
+                        { value: 'booking', label: 'Booking' },
+                        { value: 'checkout', label: 'Check-out' },
+                        { value: 'entry', label: 'Logbook entry' },
+                        { value: 'task', label: 'Task' },
+                    ]}
+                    empty="Choose…"
+                    error={e('refers_to')}
+                    hint="People type or pick its reference; it must exist here. Started from a check-out or rental, it is filled in."
                 />
             )}
             {settings.includes('resource_type') && (
@@ -1337,6 +1371,33 @@ function ExceptionRule({
                     }
                     options={SEVERITY_OPTIONS}
                     className="max-w-xs"
+                />
+            )}
+            {active && settings.includes('exception_restriction') && (
+                <SelectField
+                    label="And the asset"
+                    value={row.exception_restriction ?? ''}
+                    onChange={(v) =>
+                        onChange({
+                            exception_restriction:
+                                v === ''
+                                    ? undefined
+                                    : (v as Row['exception_restriction']),
+                        })
+                    }
+                    options={[
+                        {
+                            value: 'restricted',
+                            label: 'Restricted use until cleared',
+                        },
+                        {
+                            value: 'out_of_service',
+                            label: 'Out of service until cleared',
+                        },
+                    ]}
+                    empty="Stays in use"
+                    hint="A safety check: the asset named on the entry is taken out of use at once, until someone clears the issue."
+                    className="max-w-md"
                 />
             )}
             {message && <p className="text-xs text-destructive">{message}</p>}
@@ -1847,6 +1908,8 @@ function SubjectPanel({
     onChange,
     assignedOnly,
     onAssignedOnly,
+    daySummary,
+    onDaySummary,
 }: {
     value: string;
     fields: Row[];
@@ -1855,6 +1918,8 @@ function SubjectPanel({
     onChange: (value: string) => void;
     assignedOnly: boolean;
     onAssignedOnly: (value: boolean) => void;
+    daySummary: boolean;
+    onDaySummary: (value: boolean) => void;
 }) {
     const resourceFields = fields.filter((f) => f.type === 'resource');
     if (resourceFields.length === 0) {
@@ -1902,6 +1967,25 @@ function SubjectPanel({
                         Managers assign vehicles and other assets on the asset's
                         page. A driver then sees only the vehicles assigned to
                         them that day.
+                    </p>
+                    {editable ? (
+                        <Check
+                            label="Add the asset's day to each entry: trips, kilometres, fuel and open issues"
+                            checked={daySummary}
+                            onChange={onDaySummary}
+                        />
+                    ) : (
+                        daySummary && (
+                            <p className="text-sm">
+                                Each entry shows the asset's day: trips,
+                                kilometres, fuel and open issues.
+                            </p>
+                        )
+                    )}
+                    <p className="text-xs text-muted-foreground">
+                        For daily reports: read from the trips and fuel already
+                        recorded for the asset that day. Nothing is recorded
+                        twice.
                     </p>
                 </div>
             </PanelBody>

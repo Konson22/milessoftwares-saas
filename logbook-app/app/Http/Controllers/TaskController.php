@@ -13,6 +13,7 @@ use App\Logbook\Models\LogResource;
 use App\Logbook\Models\Task;
 use App\Logbook\Models\TaskSeries;
 use App\Logbook\Models\WorkFile;
+use App\Logbook\Recurrence;
 use App\Logbook\Reminders;
 use App\Logbook\Rentals;
 use App\Logbook\Tasks;
@@ -402,7 +403,8 @@ class TaskController extends Controller
             'logbook_id' => ['nullable', 'uuid'],
             'log_sheet_id' => ['nullable', 'uuid'],
             'resource_id' => ['nullable', 'uuid'],
-            'frequency' => ['required', Rule::in(['daily', 'weekly', 'monthly'])],
+            'frequency' => ['required', Rule::in(Recurrence::DAY_FREQUENCIES)],
+            'interval' => ['nullable', 'integer', 'between:1,366'],
             'weekdays' => ['nullable', 'array'],
             'weekdays.*' => ['integer', 'between:1,7'],
             'day_of_month' => ['nullable', 'integer', 'between:1,31'],

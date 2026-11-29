@@ -4,14 +4,22 @@
 
 Roles are given in the workspace's access settings, or by a Logbook manager on the People page.
 
-| Role                  | Can                                                                                                                                                                                                                  |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Contributor           | Write and submit entries; correct returned ones; do the tasks given to them; report problems                                                                                                                         |
-| Reviewer              | Review or return other people's entries, and read them with their history; give, follow up and verify tasks; assign and close exceptions                                                                             |
-| Viewer                | Read entries and reports; changes nothing                                                                                                                                                                            |
-| Auditor               | Read entries, reports and the audit trail; changes nothing                                                                                                                                                           |
-| Manager               | Create logbooks and log sheets, publish templates, set schedules, keep resources, decide access, give and verify tasks, add people and give them Contributor, Reviewer or Viewer, read every logbook and its reports |
-| Logbook administrator | Everything in Logbook, including the audit trail                                                                                                                                                                     |
+| Role                  | Can                                                                                                                                                                                                                               |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Contributor           | Write and submit entries; correct returned ones; do the tasks given to them; report problems; request assets                                                                                                                      |
+| Driver                | Drive the vehicles assigned to them: trips, fuel, inspections, driver reports, handovers of rentals, reporting defects                                                                                                            |
+| Technician            | Work on the issues and maintenance given to them and record the work done; hand over and take back rentals                                                                                                                        |
+| Inspector             | Carry out inspections and verification counts and record findings; read the records of the logbooks they inspect                                                                                                                  |
+| Reviewer              | Review or return other people's entries; give, follow up and verify tasks; assign and close exceptions; see their department's asset requests                                                                                     |
+| Supervisor            | Oversee a team: review entries, give and verify tasks, follow issues, approve maintenance, transfers and asset requests, run the check-out desk, close rentals, read reports and routes                                           |
+| Viewer                | Read entries and reports; changes nothing                                                                                                                                                                                         |
+| Auditor               | Read entries, reports, routes and the audit trail; changes nothing                                                                                                                                                                |
+| Manager               | Create logbooks, log sheets, schedules, assignments, thresholds and packages; keep assets and booking rules; allocate bookings; manage rentals; decide access; add people and give them roles; read every logbook and its reports |
+| Logbook administrator | Everything in Logbook, including the audit trail                                                                                                                                                                                  |
+
+Roles can be given for one department: a role for a department reaches that department's
+logbooks only. A logbook filed under the whole workspace is reached by roles for the whole
+workspace.
 
 Routes recorded on the phone: everyone sees their own. Others' routes need the permission
 **View other people's recorded routes (GPS)** (`logbook.tracks.view`: managers, administrators and auditors) and access
@@ -40,16 +48,22 @@ Logbook managers can manage people without going to the workspace's access setti
 - **add an account** for someone directly;
 - **give** and **take back** Logbook roles.
 
-A Manager can give Contributor, Reviewer and Viewer. Manager, Auditor and Logbook administrator
-are given by the workspace owner. The workspace's separation-of-duties rules still apply.
+A Manager can give Contributor, Reviewer and Viewer. The other roles are given by the workspace
+owner. **Departments** lists the workspace's departments from Central and who belongs to each. The workspace's separation-of-duties rules still apply.
 
 ## Why you can trust the records
 
 - **Nobody reviews their own entry,** verifies their own task, or closes an exception they
-  resolved. This is enforced by the app and cannot be turned off.
+  resolved. Nobody approves their own maintenance request, transfer, disposal or asset request,
+  verifies maintenance they completed, or clears an out-of-service restriction they resolved.
+  These are enforced by the app and cannot be turned off.
 - **Nothing is overwritten.** Each submission is kept as a separate version. When an entry is
-  returned and corrected, the earlier version stays in its history. A review applies to the
-  version the reviewer saw.
+  returned and corrected, or a correction is asked after review, the earlier version stays in its
+  history. A review applies to the version the reviewer saw.
+- **Sharing a report never shares records.** A shared saved report opens with each reader's own
+  reach.
+- **Bookings cannot collide.** Two exclusive bookings of one asset at the same time are refused
+  by the database itself, and an overdue asset is never freed by itself.
 - **Old records keep their form.** A published log sheet version never changes, and each entry
   stays on the version it was written on.
 - **Readings are recorded as they are.** A value outside the normal range is flagged and can open

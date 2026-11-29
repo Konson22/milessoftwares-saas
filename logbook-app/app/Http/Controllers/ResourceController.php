@@ -38,6 +38,7 @@ use App\Logbook\Models\Track;
 use App\Logbook\Models\VehicleDetail;
 use App\Logbook\Models\WorkFile;
 use App\Logbook\Recording;
+use App\Logbook\Recurrence;
 use App\Logbook\ResourceCategories;
 use App\Logbook\Schedules;
 use App\Logbook\SheetAssets;
@@ -589,7 +590,7 @@ class ResourceController extends Controller
             'schedules' => Access::limit(Schedule::query(), array_keys(Access::CAPABILITIES))->where('resource_id', $resource->id)->with('sheet:id,code,name')->get()
                 ->map(fn (Schedule $s) => [
                     'id' => $s->id, 'sheet' => $s->sheet->code.' · '.$s->sheet->name, 'state' => Schedules::state($s),
-                    'times' => implode(', ', array_column(Schedules::times($s), 'due')), 'frequency' => $s->frequency,
+                    'times' => implode(', ', array_column(Schedules::times($s), 'due')), 'frequency' => in_array($s->frequency, ['hourly', 'every_n_days'], true) ? str_replace('N', (string) $s->interval, Recurrence::LABELS[$s->frequency]) : (Recurrence::LABELS[$s->frequency] ?? $s->frequency),
                 ])->values(),
             'checks' => Schedules::figures($occurrences()->where('due_at', '>=', $since), $now),
             'missed' => $occurrences()->where('status', 'missed')->with('sheet:id,code')->orderByDesc('due_at')->limit(10)->get()

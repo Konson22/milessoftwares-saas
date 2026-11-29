@@ -28,6 +28,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $licence_class
  * @property bool $extensions_allowed
  * @property bool $temporary_custody
+ * @property bool $exclusive_use ADR-0037 A10: one session at a time
  * @property string|null $manager_id
  * @property string|null $notes
  * @property string|null $updated_by
@@ -69,6 +70,7 @@ class BookingPolicy extends Model
             'accessories' => 'array',
             'extensions_allowed' => 'boolean',
             'temporary_custody' => 'boolean',
+            'exclusive_use' => 'boolean',
             'min_minutes' => 'integer',
             'max_minutes' => 'integer',
             'advance_days' => 'integer',

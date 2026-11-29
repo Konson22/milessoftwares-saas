@@ -58,6 +58,10 @@ type Props = {
         purpose: string | null;
         resource: string | null;
     } | null;
+    /** ADR-0037 A12: the check-out, booking or rental item it was started from. */
+    context?: { type: string; id: string; label: string } | null;
+    /** ADR-0037: recent records per kind, for reference fields. */
+    referenceOptions?: Record<string, Option[]>;
     /** ADR-0030: a scheduled sheet; the author says which reading this is. */
     scheduled?: boolean;
     readings?: Reading[];
@@ -216,6 +220,8 @@ export default function EntryForm({
     idempotencyKey,
     occurrence = null,
     dispatch = null,
+    context = null,
+    referenceOptions = {},
     scheduled = false,
     readings = [],
     locationSettings = null,
@@ -329,6 +335,9 @@ export default function EntryForm({
                     sheet_id: sheet.id,
                     idempotency_key: idempotencyKey,
                     ...(dispatch ? { dispatch_id: dispatch.id } : {}),
+                    ...(!entry && context && context.type !== 'trip'
+                        ? { context_type: context.type, context_id: context.id }
+                        : {}),
                     ...(scheduled
                         ? {
                               schedule_link:
@@ -423,6 +432,17 @@ export default function EntryForm({
                             onChange={setReading}
                             takenNote={occurrence?.taken ?? false}
                         />
+                    )}
+                    {context && context.type !== 'trip' && (
+                        <div className="rounded-md border border-sky-300 bg-sky-50 p-4 text-sm text-sky-900">
+                            <p className="font-medium">From {context.label}</p>
+                            {!entry && (
+                                <p className="mt-1 text-xs">
+                                    Its asset and opening reading are filled in.
+                                    The entry appears on the record.
+                                </p>
+                            )}
+                        </div>
                     )}
                     {!entry && dispatch && (
                         <div className="flex gap-3 rounded-md border border-sky-300 bg-sky-50 p-4 text-sm text-sky-900">
@@ -559,6 +579,7 @@ export default function EntryForm({
                                 errors={errors}
                                 members={members}
                                 resources={resources}
+                                references={referenceOptions}
                                 files={files}
                                 entryId={entry?.id ?? null}
                             />

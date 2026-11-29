@@ -277,6 +277,11 @@ final class Assignments
         return CarbonImmutable::now(self::tz())->toDateString();
     }
 
+    public static function timezone(): string
+    {
+        return self::tz();
+    }
+
     private static function tz(): string
     {
         return Workspace::current()->timezone ?? 'UTC';

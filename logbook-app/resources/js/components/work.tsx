@@ -28,6 +28,7 @@ import {
     CHANNEL_LABELS,
     localInput,
     PRIORITIES,
+    frequencyOptions,
     recurrenceLabel,
     reminderLabel,
     WEEKDAYS,
@@ -523,6 +524,7 @@ export function SeriesForm({
         frequency: initial?.frequency ?? 'daily',
         weekdays: initial?.weekdays ?? [1],
         day_of_month: String(initial?.dayOfMonth ?? 1),
+        interval: String(initial?.interval ?? 2),
         start_time: initial?.startTime ?? '08:00',
         due_time: initial?.dueTime ?? '17:00',
         timezone: initial?.timezone ?? options.timezone,
@@ -598,21 +600,29 @@ export function SeriesForm({
                 onChange={(frequency) =>
                     set({ frequency: frequency as typeof data.frequency })
                 }
-                options={[
-                    { value: 'daily', label: 'Every day' },
-                    { value: 'weekly', label: 'Every week' },
-                    { value: 'monthly', label: 'Every month' },
-                ]}
+                options={frequencyOptions(false)}
                 error={errors.frequency}
             />
-            {data.frequency === 'weekly' && (
+            {data.frequency === 'every_n_days' && (
+                <TextField
+                    label="Every how many days"
+                    value={data.interval}
+                    onChange={(interval) => set({ interval })}
+                    inputMode="numeric"
+                    error={errors.interval}
+                    hint="Counted from the start date."
+                />
+            )}
+            {(data.frequency === 'weekly' ||
+                data.frequency === 'fortnightly') && (
                 <WeekdayPicker
                     value={data.weekdays}
                     onChange={(weekdays) => set({ weekdays })}
                     error={errors.weekdays}
                 />
             )}
-            {data.frequency === 'monthly' && (
+            {(data.frequency === 'monthly' ||
+                data.frequency === 'quarterly') && (
                 <TextField
                     label="Day of the month"
                     value={data.day_of_month}
@@ -762,6 +772,7 @@ export function SeriesList({
                                     s.frequency,
                                     s.weekdays,
                                     s.dayOfMonth,
+                                    s.interval,
                                 )}{' '}
                                 · {s.startTime}–{s.dueTime} ({s.timezone}) ·{' '}
                                 {s.assignee.name}

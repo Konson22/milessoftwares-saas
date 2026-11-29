@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\PresentsWork;
 use App\Logbook\Attachments;
 use App\Logbook\Departments;
+use App\Logbook\EntryContexts;
 use App\Logbook\Models\Location;
 use App\Logbook\Models\LogException;
 use App\Logbook\Models\LogResource;
@@ -128,6 +129,9 @@ class RentalController extends Controller
                 'party' => self::partyRow($agreement->party),
             ],
             'items' => $agreement->items->map(fn (RentalItem $i) => self::itemRow($i, $agreement))->values()->all(),
+            // ADR-0037 A12: entries started from each item while it was out.
+            'itemEntries' => (object) EntryContexts::entriesFor('rental_item', $agreement->items->pluck('id')->all()),
+            'canRecord' => Gate::allows('logbook.entries.create'),
             'issues' => LogException::query()->where('rental_agreement_id', $agreement->id)->latest('created_at')->get()
                 ->map(fn (LogException $e) => ['id' => $e->id, 'reference' => $e->reference, 'title' => $e->title, 'status' => $e->status,
                     'open' => in_array($e->status, LogException::OPEN, true), 'severity' => $e->severity])->values()->all(),

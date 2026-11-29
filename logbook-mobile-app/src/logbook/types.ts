@@ -1,4 +1,5 @@
 import type { LogicCalc, LogicRule } from '@/logbook/form-logic';
+import type { LocalSessionEvent, ServerSession } from '@/logbook/sessions';
 import type { Assignment, Dispatch, Stop } from '@/logbook/vehicle-trips';
 
 /*
@@ -28,7 +29,8 @@ export type FieldType =
   | 'signature'
   | 'location'
   | 'calculated'
-  | 'table';
+  | 'table'
+  | 'reference';
 
 /** A field of a published template version (logbook-app App\Logbook\Fields). */
 export type FieldDef = {
@@ -51,6 +53,8 @@ export type FieldDef = {
   show_if?: { field: string; in: string[] };
   /** Resource fields: only resources of this type. */
   resource_type?: string;
+  /** ADR-0037 A3: a reference field's kind of record. */
+  refers_to?: 'rental' | 'booking' | 'checkout' | 'entry' | 'task';
   /** ADR-0037 A4: show, require or warn when conditions on fields above hold. */
   rules?: LogicRule[];
   /** ADR-0037 A5: a calculated field's operation. */
@@ -242,6 +246,16 @@ export type Item = {
   /** ADR-0032: the planned trip this entry records, and the points the trip stopped at. */
   dispatchId?: string | null;
   stops?: Stop[];
+  /** ADR-0037 A12: the check-out, booking or rental item it was started from. */
+  context?: { type: 'checkout' | 'booking' | 'rental_item'; id: string; label?: string } | null;
+  /** ADR-0037 A10: pauses, readings and notes kept with the session, sent with it. */
+  sessionEvents?: LocalSessionEvent[];
+  /** Sent to the server for a handover still waiting for an answer. */
+  awaitingHandover?: boolean;
+  /** The server's view of the session, when it has the entry. */
+  serverSession?: ServerSession | null;
+  /** This person carries the entry on (absent: they wrote it). */
+  heldByMe?: boolean;
 };
 
 /** Everything the phone keeps, behind one interface (SQLCipher on the phone, memory in tests). */

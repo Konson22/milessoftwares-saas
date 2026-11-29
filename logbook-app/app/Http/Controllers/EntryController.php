@@ -8,22 +8,29 @@ use App\Logbook\Attachments;
 use App\Logbook\Calculations;
 use App\Logbook\Dispatches;
 use App\Logbook\Entries;
+use App\Logbook\EntryContexts;
 use App\Logbook\Fields;
 use App\Logbook\Models\Attachment;
 use App\Logbook\Models\AuditEvent;
 use App\Logbook\Models\Dispatch;
 use App\Logbook\Models\Entry;
+use App\Logbook\Models\EntryCorrection;
 use App\Logbook\Models\EntryReview;
 use App\Logbook\Models\EntryRevision;
 use App\Logbook\Models\FuelRate;
+use App\Logbook\Models\LogResource;
 use App\Logbook\Models\LogSheet;
 use App\Logbook\Models\LogSheetVersion;
 use App\Logbook\Models\ScheduleOccurrence;
+use App\Logbook\Models\SessionEvent;
 use App\Logbook\Recording;
 use App\Logbook\Reports;
 use App\Logbook\Schedules;
+use App\Logbook\Sessions;
+use App\Logbook\SheetAssets;
 use App\Logbook\Shifts;
 use App\Logbook\Stops;
+use App\Logbook\Tasks;
 use App\Logbook\Tracks;
 use App\Models\Workspace;
 use App\Models\WorkspaceMember;
@@ -68,8 +75,22 @@ class EntryController extends Controller
     public function create(Request $request): Response|RedirectResponse
     {
         $sheetId = $request->string('sheet')->toString();
+        // ADR-0037 A12: started from a check-out, booking, rental item or trip ("checkout:<id>").
+        [$contextType, $contextId] = array_pad(explode(':', $request->string('context')->toString(), 2), 2, '');
+        $context = $contextType !== '' ? EntryContexts::resolve($contextType, $contextId, $this->user()) : null;
         if (! Str::isUuid($sheetId)) {
-            return Inertia::render('entries/pick', ['sheets' => self::writableSheets()]);
+            $sheets = self::writableSheets();
+            if ($context !== null) {
+                $resource = LogResource::query()->findOrFail($context['resource_id']);
+                $sheets = array_values(array_filter($sheets, fn (array $s) => ($found = LogSheet::query()->find($s['id'])) !== null
+                    && SheetAssets::refusal($found, $resource) === null
+                    && (($linked = SheetAssets::linkedIds($found->id)) === [] || in_array($resource->id, $linked, true))));
+                if (count($sheets) === 1) {
+                    return to_route('entries.create', ['sheet' => $sheets[0]['id'], 'context' => "{$context['type']}:{$context['id']}"]);
+                }
+            }
+
+            return Inertia::render('entries/pick', ['sheets' => $sheets, 'context' => $context === null ? null : ['key' => "{$context['type']}:{$context['id']}", 'label' => $context['label']]]);
         }
         $sheet = Access::writableSheets()->findOrFail($sheetId);
         $version = $sheet->publishedVersion;
@@ -102,7 +123,10 @@ class EntryController extends Controller
                 ...Fields::defaults($version->fields),
                 ...($occurrence?->resource_id !== null && ($subject = Recording::subjectField($version)) !== null ? [$subject => $occurrence->resource_id] : []),
                 ...($dispatch !== null && ($subject = Recording::subjectField($version)) !== null ? [$subject => $dispatch->log_resource_id] : []),
+                ...($context !== null ? EntryContexts::prefill($version, $context) : []),
             ],
+            'context' => $context === null ? null : ['type' => $context['type'], 'id' => $context['id'], 'label' => $context['label']],
+            'referenceOptions' => (object) EntryContexts::options($version->fields),
             'dispatch' => $dispatch === null ? null : Dispatches::row($dispatch),
             'occurredAt' => now(Workspace::current()->timezone ?? 'UTC')->format('Y-m-d\TH:i'),
             // One key per opened form: a double click or a resent request makes one entry.
@@ -206,6 +230,8 @@ class EntryController extends Controller
             'activity_ended_at' => ['nullable', 'date'],
             'activity_entry_id' => ['nullable', 'uuid'],
             'dispatch_id' => ['nullable', 'uuid'],
+            'context_type' => ['nullable', 'string', Rule::in(EntryContexts::TYPES)],
+            'context_id' => ['nullable', 'required_with:context_type', 'uuid'],
             'stops' => ['nullable', 'array'],
             'location' => ['nullable', 'array'],
             'location.lat' => ['required_with:location', 'numeric', 'between:-90,90'],
@@ -214,7 +240,7 @@ class EntryController extends Controller
             'location.captured_at' => ['required_with:location', 'date'],
         ]);
         $sheet = Access::writableSheets()->whereKey((string) $data['sheet_id'])->firstOrFail();
-        $entry = Entries::create($sheet, $this->user(), $data['values'], $this->occurredAt($data['occurred_at']), $data['idempotency_key'] ?? null, (bool) ($data['submit'] ?? false), occurrenceId: $data['schedule_occurrence_id'] ?? null, place: ['location' => $data['location'] ?? null, 'source' => 'browser'], scheduleLink: $data['schedule_link'] ?? null, more: ['shift_id' => $data['shift_id'] ?? null, 'dispatch_id' => $data['dispatch_id'] ?? null, ...$this->activityMore($request, $data)]);
+        $entry = Entries::create($sheet, $this->user(), $data['values'], $this->occurredAt($data['occurred_at']), $data['idempotency_key'] ?? null, (bool) ($data['submit'] ?? false), occurrenceId: $data['schedule_occurrence_id'] ?? null, place: ['location' => $data['location'] ?? null, 'source' => 'browser'], scheduleLink: $data['schedule_link'] ?? null, more: ['shift_id' => $data['shift_id'] ?? null, 'dispatch_id' => $data['dispatch_id'] ?? null, 'context_type' => $data['context_type'] ?? null, 'context_id' => $data['context_id'] ?? null, ...$this->activityMore($request, $data)]);
 
         return $entry->status === 'draft'
             ? to_route('entries.edit', $entry->id)->with('success', 'Draft saved. Add files or finish it later.')
@@ -254,12 +280,14 @@ class EntryController extends Controller
             $previous = $revision;
         }
 
-        $canReview = $entry->status === 'submitted' && $entry->created_by !== $me->id
+        $canReview = $entry->status === 'submitted' && ! in_array($me->id, Sessions::hands($entry), true)
             && Gate::allows('logbook.entries.review') && Access::reachesSheet($entry->sheet, 'review');
 
         return Inertia::render('entries/show', [
             // ADR-0032 §5: the points the trip stopped at, with the distance of each leg.
             'stops' => Stops::display($entry->stops, ($a = Recording::activity($entry->version)) !== null && $a['measure'] === 'odometer' && is_numeric($entry->values[$a['start_field']] ?? null) ? (float) $entry->values[$a['start_field']] : null),
+            // ADR-0037 A12: the record it was started from.
+            'context' => EntryContexts::present($entry),
             // ADR-0032: the planned trip it records.
             'dispatch' => $entry->dispatch_id === null ? null
                 : (($d = Dispatch::query()->with(['resource:id,code,name', 'sheet:id,name,code'])->find($entry->dispatch_id)) !== null ? Dispatches::row($d) : null),
@@ -271,6 +299,9 @@ class EntryController extends Controller
                 'reviewedAt' => self::time($entry->reviewed_at),
                 'reviewer' => $entry->reviewer?->name,
                 'isMine' => $entry->created_by === $me->id,
+                // ADR-0037 A10: the session's events, state and handover.
+                'session' => Sessions::present($entry, $me),
+                'heldBy' => $entry->held_by !== null ? Tasks::name($entry->held_by) : null,
                 'answers' => self::answers($entry->version->fields, $entry->values, $files),
                 'location' => $entry->location,
                 'shift' => $entry->shift?->label(),
@@ -282,6 +313,8 @@ class EntryController extends Controller
                 'related' => Access::entries()->where('activity_entry_id', $entry->id)->with('sheet:id,name')->orderBy('occurred_at')->limit(50)->get()
                     ->map(fn (Entry $e) => ['id' => $e->id, 'label' => ($e->reference ?? 'Draft').' · '.$e->sheet->name, 'occurredAt' => self::time($e->occurred_at), 'status' => $e->status])->values(),
                 'calculation' => self::calculationRow($entry->calculation),
+                // Brief §45 D: the asset's day as it stood when the report was sent.
+                'day' => is_array($entry->calculation['day'] ?? null) ? $entry->calculation['day'] : null,
                 // The route it was written on, when the viewer may see that route.
                 'track' => $entry->log_track_id !== null && Tracks::visible()->whereKey($entry->log_track_id)->exists() ? $entry->log_track_id : null,
             ],
@@ -292,25 +325,88 @@ class EntryController extends Controller
             ]),
             'history' => AuditEvent::query()->where('subject_type', 'entry')->where('subject_id', $entry->id)->orderBy('created_at')->get()
                 ->map(fn (AuditEvent $e) => ['id' => $e->id, 'action' => $e->action, 'user' => $e->user_name, 'details' => $e->details, 'at' => self::time($e->created_at)]),
+            // ADR-0037 A11: corrections asked for, oldest first.
+            'corrections' => EntryCorrection::query()->where('log_entry_id', $entry->id)->orderBy('requested_at')->get()->map(fn (EntryCorrection $c) => [
+                'id' => $c->id, 'revision' => $c->revision, 'reason' => $c->reason, 'by' => $c->requested_by_name,
+                'at' => self::time($c->requested_at), 'correctedRevision' => $c->corrected_revision,
+            ])->values(),
+            'receivers' => Sessions::isOpen($entry) && Sessions::holder($entry) === $me->id ? Sessions::receivers($entry) : [],
             'can' => [
-                'edit' => $entry->editable() && $entry->created_by === $me->id,
-                'discard' => $entry->status === 'draft' && $entry->revision === 0 && $entry->created_by === $me->id,
+                'edit' => $entry->editable() && Sessions::holder($entry) === $me->id && Sessions::pending($entry) === null,
+                'discard' => $entry->status === 'draft' && $entry->revision === 0 && $entry->created_by === $me->id && $entry->held_by === null && Sessions::pending($entry) === null,
                 'review' => $canReview,
+                'requestCorrection' => in_array($entry->status, ['reviewed', 'finalized'], true)
+                    && (Sessions::holder($entry) === $me->id || Access::managesLogbook($entry->logbook)),
             ],
         ]);
+    }
+
+    /** ADR-0037 A11: a correction of a reviewed or finalized entry, with the reason. */
+    public function requestCorrection(Request $request, string $entry): RedirectResponse
+    {
+        $entry = Access::entry($entry);
+        $data = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
+        $entry = Entries::requestCorrection($entry, $this->user(), $data['reason']);
+
+        return Sessions::holder($entry) === $this->user()->id
+            ? redirect()->to(self::entryEditUrl($entry))->with('success', 'Correct the entry and submit it again: it will be reviewed again.')
+            : back()->with('success', 'Sent back to '.Tasks::name(Sessions::holder($entry)).' for correction.');
+    }
+
+    private static function entryEditUrl(Entry $entry): string
+    {
+        return route('entries.edit', ['entry' => $entry->id], false);
+    }
+
+    /** ADR-0037 A10: pause, resume, a reading, a note or a handover on an open session. */
+    public function sessionEvent(Request $request, string $entry): RedirectResponse
+    {
+        $entry = Access::entry($entry);
+        $data = $request->validate([
+            'type' => ['required', 'string', Rule::in(Sessions::TYPES)],
+            'note' => ['nullable', 'string', 'max:500'],
+            'field' => ['nullable', 'string', 'max:64'],
+            'value' => ['nullable', 'string', 'max:40'],
+            'to_user_id' => ['nullable', 'uuid'],
+        ]);
+        $event = Sessions::record($entry, $this->user(), $data);
+
+        return back()->with('success', $event->type === 'handover' ? 'Handover sent. It moves when they accept it.' : Sessions::LABELS[$event->type].' recorded.');
+    }
+
+    /** ADR-0037 A10: accept, decline or withdraw a handover. */
+    public function answerHandover(Request $request, string $event): RedirectResponse
+    {
+        $data = $request->validate(['answer' => ['required', Rule::in(['accepted', 'declined', 'cancelled'])]]);
+        $handover = SessionEvent::query()->whereKey($event)->where('type', 'handover')->firstOrFail();
+        Access::entry($handover->log_entry_id);
+        Sessions::answer($handover, $this->user(), $data['answer']);
+
+        return back()->with('success', match ($data['answer']) {
+            'accepted' => 'The session is yours now.',
+            'declined' => 'Handover declined.',
+            default => 'Handover withdrawn.',
+        });
     }
 
     public function edit(string $entry): Response
     {
         $entry = Access::entry($entry);
-        abort_unless($entry->created_by === $this->user()->id, 403, 'Only the author changes an entry.');
+        abort_unless(Sessions::holder($entry) === $this->user()->id, 403, 'Only the author changes an entry.');
         abort_unless($entry->editable(), 409, 'This entry can no longer be changed.');
         $files = $entry->attachments()->whereNull('removed_at')->get();
         $lastReturn = $entry->status === 'returned' ? $entry->reviews()->where('decision', 'returned')->first() : null;
+        // ADR-0037 A11: sent back by a correction request rather than a review.
+        $correction = $entry->status === 'returned' ? Entries::openCorrection($entry) : null;
+        if ($correction !== null && ($lastReturn === null || $correction->requested_at->greaterThan($lastReturn->decided_at))) {
+            $lastReturn = new EntryReview(['comment' => 'Correction: '.$correction->reason, 'reviewer_name' => $correction->requested_by_name]);
+        }
 
         return Inertia::render('entries/form', [
             'sheet' => $this->sheetData($entry->sheet),
             'fields' => self::formFields($entry->version, $this->user()->id, Assignments::localDay($entry->activity_started_at ?? $entry->occurred_at)),
+            'referenceOptions' => (object) EntryContexts::options($entry->version->fields),
+            'context' => EntryContexts::present($entry),
             'version' => $entry->version->version,
             'entry' => [
                 'id' => $entry->id, 'reference' => $entry->reference, 'status' => $entry->status, 'revision' => $entry->revision,

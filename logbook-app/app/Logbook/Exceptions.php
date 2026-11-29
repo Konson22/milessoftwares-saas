@@ -3,6 +3,7 @@
 namespace App\Logbook;
 
 use App\Logbook\Models\Entry;
+use App\Logbook\Models\ExceptionEntry;
 use App\Logbook\Models\LogException;
 use App\Logbook\Models\LogResource;
 use App\Logbook\Models\Reminder;
@@ -193,7 +194,11 @@ final class Exceptions
         $deviations = array_column(Fields::deviations($fields, $entry->values), null, 'name');
         foreach ($fields as $field) {
             $value = $entry->values[$field['name']] ?? null;
+            // ADR-0037 A7: a threshold for this field replaces its normal range.
+            $threshold = in_array($field['type'], Fields::NUMERIC, true) ? Thresholds::for($entry, $field['name']) : null;
+            $band = $threshold !== null && is_numeric($value) ? Thresholds::band($threshold, (float) $value) : null;
             [$source, $expected] = match (true) {
+                $threshold !== null => $band !== null ? ['reading', Thresholds::expected($threshold, $band)] : [null, null],
                 ($field['raise_exception'] ?? false) === true && isset($deviations[$field['name']]) => ['reading', 'Normal range '.$deviations[$field['name']]['range']],
                 is_array($field['exception_values'] ?? null) && $value !== null && self::listed($field, $value) => ['check', 'Not '.self::answers($field, array_values($field['exception_values']))],
                 // ADR-0037: a checklist item marked failed.
@@ -207,13 +212,30 @@ final class Exceptions
             if (LogException::query()->where('auto_key', $key)->exists()) {
                 continue;
             }
+            // Brief §45 D: a defect already open on this asset is linked, not opened twice.
+            if ($source === 'check' && $entry->resource_id !== null && ($open = self::openDefect($entry, $field)) !== null) {
+                self::linkRepeat($open, $entry, $field, $value);
+
+                continue;
+            }
             try {
-                DB::transaction(function () use ($entry, $field, $value, $source, $expected, $key) {
+                DB::transaction(function () use ($entry, $field, $value, $source, $expected, $key, $threshold, $band) {
+                    $acts = $threshold !== null && $band !== null && Thresholds::acts($threshold, $band);
+                    // A failed safety check set to restrict its asset (ADR-0037 phase 6).
+                    $checkRestricts = $source === 'check' && $entry->resource_id !== null
+                        && in_array($field['exception_restriction'] ?? null, ['restricted', 'out_of_service'], true);
                     $exception = LogException::query()->create([
                         'reference' => References::next(References::EXCEPTIONS['sequence'], References::EXCEPTIONS['prefix']),
-                        'title' => mb_substr(($source === 'reading' ? 'Abnormal reading: ' : 'Failed check: ').$field['label'], 0, 160),
+                        'title' => mb_substr(($band === 'critical' ? 'Critical reading: ' : ($source === 'reading' ? 'Abnormal reading: ' : 'Failed check: ')).$field['label'], 0, 160),
                         'source' => $source,
-                        'severity' => in_array($field['exception_severity'] ?? null, LogException::SEVERITIES, true) ? $field['exception_severity'] : 'medium',
+                        'severity' => $band === 'critical' ? 'critical' : (in_array($field['exception_severity'] ?? null, LogException::SEVERITIES, true) ? $field['exception_severity'] : 'medium'),
+                        'threshold_id' => $threshold?->id,
+                        'band' => $band,
+                        'restriction' => match (true) {
+                            $acts && $entry->resource_id !== null => $threshold->restrict,
+                            $checkRestricts => $field['exception_restriction'],
+                            default => 'none',
+                        },
                         'logbook_id' => $entry->logbook_id,
                         'log_sheet_id' => $entry->log_sheet_id,
                         'log_entry_id' => $entry->id,
@@ -226,12 +248,63 @@ final class Exceptions
                         'auto_key' => $key,
                         'raised_by' => $entry->created_by,
                     ]);
-                    AuditTrail::record('exception.raised', $exception, null, ['entry' => $entry->reference, 'field' => $field['label'], 'source' => $source]);
+                    AuditTrail::record('exception.raised', $exception, null, ['entry' => $entry->reference, 'field' => $field['label'], 'source' => $source, ...($band !== null ? ['band' => $band] : [])]);
                     Notifications::later(self::class, 'notifyRaised', [$exception->id, null]);
+                    if ($acts) {
+                        Thresholds::act($threshold, $exception, $entry);
+                    } elseif ($checkRestricts) {
+                        // Safety first (ADR-0034 §14): the asset is out of use until someone clears it.
+                        AssetCondition::settle($exception->resource()->firstOrFail(), $entry->creator);
+                    }
                 });
             } catch (UniqueConstraintViolationException) {
                 // Raised meanwhile.
             }
+        }
+    }
+
+    /**
+     * The open issue on the entry's asset for the same check: the same
+     * sheet and field, or a field with the same label on another sheet
+     * (Brakes on the inspection and on the daily report).
+     *
+     * @param  array<string, mixed>  $field
+     */
+    private static function openDefect(Entry $entry, array $field): ?LogException
+    {
+        $label = mb_strtolower(mb_substr((string) $field['label'], 0, 160));
+
+        return LogException::query()->where('resource_id', $entry->resource_id)->whereIn('status', LogException::OPEN)
+            ->where(fn ($q) => $q->where(fn ($q) => $q->where('log_sheet_id', $entry->log_sheet_id)->where('field', $field['name']))
+                ->orWhereRaw('lower(field_label) = ?', [$label]))
+            ->orderBy('created_at')->first();
+    }
+
+    /**
+     * Links a later report of an open defect to it. A stronger safety
+     * restriction asked by the field is applied to the issue at once;
+     * nothing is ever lifted this way.
+     *
+     * @param  array<string, mixed>  $field
+     */
+    private static function linkRepeat(LogException $exception, Entry $entry, array $field, mixed $value): void
+    {
+        $link = ExceptionEntry::query()->firstOrCreate(
+            ['exception_id' => $exception->id, 'log_entry_id' => $entry->id],
+            ['recorded_value' => mb_substr((string) Fields::text($field, $value), 0, 500)],
+        );
+        if (! $link->wasRecentlyCreated) {
+            return;
+        }
+        AuditTrail::record('exception.reported_again', $exception, null, ['entry' => $entry->reference, 'field' => $field['label']]);
+
+        $rank = ['none' => 0, 'restricted' => 1, 'out_of_service' => 2];
+        $asked = in_array($field['exception_restriction'] ?? null, ['restricted', 'out_of_service'], true) ? $field['exception_restriction'] : 'none';
+        $current = $exception->restricts() ? $exception->restriction : 'none';
+        if ($rank[$asked] > $rank[$current]) {
+            $exception->forceFill(['restriction' => $asked, 'cleared_at' => null, 'cleared_by' => null])->save();
+            AuditTrail::record('exception.restricted', $exception, null, ['entry' => $entry->reference, 'restriction' => LogException::RESTRICTIONS[$asked]]);
+            AssetCondition::settle($exception->resource()->firstOrFail(), $entry->creator);
         }
     }
 

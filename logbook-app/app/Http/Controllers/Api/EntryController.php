@@ -6,10 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Logbook\Access;
 use App\Logbook\Attachments;
 use App\Logbook\Entries;
+use App\Logbook\EntryContexts;
 use App\Logbook\Models\Attachment;
 use App\Logbook\Models\Entry;
 use App\Logbook\Models\EntryReview;
 use App\Logbook\Models\LogSheetVersion;
+use App\Logbook\Models\SessionEvent;
+use App\Logbook\Sessions;
 use App\Logbook\Stops;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -43,8 +46,10 @@ class EntryController extends Controller
         $since = isset($data['since']) ? CarbonImmutable::parse($data['since']) : now()->subDays(90);
         $now = now();
 
+        $me = $this->user()->id;
         $entries = Entry::query()
-            ->where('created_by', $this->user()->id)
+            // ADR-0037 A10: and sessions handed to them.
+            ->where(fn ($q) => $q->where('created_by', $me)->orWhere('held_by', $me))
             ->where('updated_at', '>=', $since)
             ->with(['sheet:id,name,code', 'logbook:id,name', 'version:id,version,fields'])
             ->orderBy('updated_at')
@@ -80,7 +85,7 @@ class EntryController extends Controller
             'activityEntry' => ($parent = $entry->activity_entry_id !== null ? Access::entries()->with('sheet:id,name')->find($entry->activity_entry_id) : null) === null
                 ? null : ['id' => $parent->id, 'label' => ($parent->reference ?? 'Draft').' · '.$parent->sheet->name],
             'calculation' => self::calculationRow($entry->calculation),
-            'canReview' => $entry->status === 'submitted' && $entry->created_by !== $this->user()->id
+            'canReview' => $entry->status === 'submitted' && ! in_array($this->user()->id, Sessions::hands($entry), true)
                 && Access::reachesSheet($entry->sheet, 'review'),
         ]);
     }
@@ -97,6 +102,8 @@ class EntryController extends Controller
             'occurrence_id' => ['nullable', 'uuid'],
             // ADR-0032: the planned trip it records.
             'dispatch_id' => ['nullable', 'uuid'],
+            'context_type' => ['nullable', 'string', Rule::in(EntryContexts::TYPES)],
+            'context_id' => ['nullable', 'required_with:context_type', 'uuid'],
             // ADR-0030: newer phone builds say named or extra; older ones say nothing (matched by time).
             'schedule_link' => ['nullable', Rule::in(['named', 'extra'])],
             'shift_id' => ['nullable', 'uuid'],
@@ -105,6 +112,8 @@ class EntryController extends Controller
             'activity_entry_id' => ['nullable', 'uuid'],
             // ADR-0032 §5: the trip's stops, times with their offset.
             'stops' => ['nullable', 'array'],
+            // ADR-0037 A10: pause, resume, readings and notes made offline, each with its id.
+            'session_events' => ['nullable', 'array', 'max:500'],
             'calculation' => ['nullable', 'array'],
             'calculation.estimated_l' => ['nullable', 'numeric'],
             'calculation.rate_id' => ['nullable', 'uuid'],
@@ -133,7 +142,7 @@ class EntryController extends Controller
             return self::refused('version_unknown', 'The template version this entry was written on is unknown.', 409);
         }
 
-        $entry = Entries::create($sheet, $user, $data['values'] ?? [], $data['occurred_at'], $data['id'], (bool) ($data['submit'] ?? false), $version, $data['occurrence_id'] ?? null, ['location' => $data['location'] ?? null, 'track_id' => $data['track_id'] ?? null, 'source' => 'phone'], $data['schedule_link'] ?? null, ['shift_id' => $data['shift_id'] ?? null, 'dispatch_id' => $data['dispatch_id'] ?? null, ...self::activityMore($request, $data)]);
+        $entry = Entries::create($sheet, $user, $data['values'] ?? [], $data['occurred_at'], $data['id'], (bool) ($data['submit'] ?? false), $version, $data['occurrence_id'] ?? null, ['location' => $data['location'] ?? null, 'track_id' => $data['track_id'] ?? null, 'source' => 'phone'], $data['schedule_link'] ?? null, ['shift_id' => $data['shift_id'] ?? null, 'dispatch_id' => $data['dispatch_id'] ?? null, 'context_type' => $data['context_type'] ?? null, 'context_id' => $data['context_id'] ?? null, ...self::activityMore($request, $data)]);
 
         return response()->json($this->entry($entry->load(['sheet', 'logbook', 'version'])), 201);
     }
@@ -158,6 +167,9 @@ class EntryController extends Controller
         }
         if ($request->has('stops')) {
             $out['stops'] = Stops::input($request->input('stops'), localTimes: false);
+        }
+        if (is_array($request->input('session_events'))) {
+            $out['session_events'] = array_values($request->input('session_events'));
         }
 
         return $out;
@@ -184,6 +196,8 @@ class EntryController extends Controller
             'activity_entry_id' => ['nullable', 'uuid'],
             // ADR-0032 §5: the trip's stops, times with their offset.
             'stops' => ['nullable', 'array'],
+            // ADR-0037 A10: pause, resume, readings and notes made offline, each with its id.
+            'session_events' => ['nullable', 'array', 'max:500'],
             'calculation' => ['nullable', 'array'],
             'calculation.estimated_l' => ['nullable', 'numeric'],
             'calculation.rate_id' => ['nullable', 'uuid'],
@@ -231,6 +245,50 @@ class EntryController extends Controller
         $entry = Entries::submit($entry, $this->user());
 
         return response()->json($this->entry($entry->load(['sheet', 'logbook', 'version'])));
+    }
+
+    /**
+     * ADR-0037 A10: hands an open session (already sent as a draft) to
+     * another member, with an optional note. It moves when they accept.
+     */
+    public function handover(Request $request, string $entry): JsonResponse
+    {
+        $data = $request->validate(['to_user_id' => ['required', 'uuid'], 'note' => ['nullable', 'string', 'max:500']]);
+        $entry = $this->own($entry);
+        Sessions::record($entry, $this->user(), ['type' => 'handover', ...$data]);
+
+        return response()->json($this->entry($entry->fresh(['sheet', 'logbook', 'version']) ?? $entry));
+    }
+
+    /** Who the holder may hand an open session to. */
+    public function receivers(string $entry): JsonResponse
+    {
+        $entry = $this->own($entry);
+
+        return response()->json(['receivers' => Sessions::isOpen($entry) ? Sessions::receivers($entry) : []]);
+    }
+
+    /** Handovers waiting for this member's answer. */
+    public function handovers(): JsonResponse
+    {
+        $rows = SessionEvent::query()->where('type', 'handover')->whereNull('answer')->where('to_user_id', $this->user()->id)
+            ->with(['entry.sheet:id,name,code', 'recorder:id,name'])->orderBy('at')->limit(50)->get();
+
+        return response()->json(['handovers' => $rows->map(fn (SessionEvent $e) => [
+            'id' => $e->id, 'entryId' => $e->log_entry_id, 'sheet' => $e->entry->sheet->name, 'from' => $e->recorder->name,
+            'note' => $e->note, 'at' => self::time($e->at), 'startedAt' => self::time($e->entry->activity_started_at),
+        ])->values()->all()]);
+    }
+
+    /** Accepts, declines or withdraws a handover. */
+    public function answerHandover(Request $request, string $event): JsonResponse
+    {
+        $data = $request->validate(['answer' => ['required', Rule::in(['accepted', 'declined', 'cancelled'])]]);
+        $handover = SessionEvent::query()->whereKey($event)->where('type', 'handover')->firstOrFail();
+        $answered = Sessions::answer($handover, $this->user(), $data['answer']);
+        $entry = Entry::query()->with(['sheet', 'logbook', 'version'])->findOrFail($answered->log_entry_id);
+
+        return response()->json($this->entry($entry));
     }
 
     /**
@@ -285,7 +343,9 @@ class EntryController extends Controller
     /** The member's own entry, or 404. */
     private function own(string $id): Entry
     {
-        return Entry::query()->where('created_by', $this->user()->id)->whereKey($id)
+        $me = $this->user()->id;
+
+        return Entry::query()->where(fn ($q) => $q->where('created_by', $me)->orWhere('held_by', $me))->whereKey($id)
             ->with(['sheet', 'logbook', 'version'])->firstOrFail();
     }
 
@@ -322,6 +382,14 @@ class EntryController extends Controller
             'activityStartedAt' => self::time($entry->activity_started_at),
             'activityEndedAt' => self::time($entry->activity_ended_at),
             'stops' => $entry->stops ?? [],
+            // ADR-0037 A10: who holds it, and whether it is this person.
+            'heldByMe' => Sessions::holder($entry) === $this->user()->id,
+            'handedOver' => $entry->held_by !== null,
+            'session' => Sessions::present($entry, $this->user()),
+            // ADR-0037 A11: why a reviewed entry came back, when a correction (not a review) returned it.
+            'correction' => $entry->status === 'returned' && ($c = Entries::openCorrection($entry)) !== null
+                && ($latest === null || $latest->decision !== 'returned' || $c->requested_at->greaterThan($latest->decided_at))
+                ? ['reason' => $c->reason, 'by' => $c->requested_by_name, 'at' => self::time($c->requested_at)] : null,
             'files' => $entry->attachments()->whereNull('removed_at')->get()->map(fn (Attachment $a) => self::file($a))->values()->all(),
             'lastReview' => $latest instanceof EntryReview ? [
                 'revision' => $latest->revision,

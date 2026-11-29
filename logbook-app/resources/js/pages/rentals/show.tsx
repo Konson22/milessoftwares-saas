@@ -11,6 +11,7 @@ import { History, Toggle, WorkFiles } from '@/components/work';
 import type { HistoryEvent, WorkFile } from '@/lib/work';
 import type { RentalIssue, RentalItemRow } from '@/components/rental-items';
 import { RentalItemsPanel, RentalWorkPanel } from '@/components/rental-items';
+import type { ContextEntry } from '@/components/rental-items';
 import {
     cancel,
     close as closeRoute,
@@ -38,6 +39,8 @@ type Props = {
     };
     items: RentalItemRow[];
     issues: RentalIssue[];
+    itemEntries?: Record<string, ContextEntry[]>;
+    canRecord?: boolean;
     maintenance: {
         id: string;
         reference: string;
@@ -129,6 +132,8 @@ function ExtendForm({
 export default function RentalShow({
     agreement: a,
     items,
+    itemEntries = {},
+    canRecord = false,
     extensions,
     files: fileRows,
     history,
@@ -222,6 +227,8 @@ export default function RentalShow({
                         can={can}
                         me={me}
                         options={{ conditions, severities, restrictions }}
+                        entries={itemEntries}
+                        canRecord={canRecord}
                     />
                     <RentalWorkPanel
                         issues={issues}

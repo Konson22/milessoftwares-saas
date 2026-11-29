@@ -31,6 +31,7 @@ export function EntryFields({
     errors,
     members,
     resources = [],
+    references = {},
     files,
     entryId,
     prefix = 'values.',
@@ -42,6 +43,8 @@ export function EntryFields({
     members: Option[];
     /** Active resources, for resource fields. */
     resources?: ResourceOption[];
+    /** ADR-0037: recent records per kind, offered to reference fields. */
+    references?: Record<string, Option[]>;
     /** Live attachments per file field; undefined in the preview. */
     files?: Record<string, FileRef[]>;
     /** Saved entry id: files can be attached once the entry exists. */
@@ -112,6 +115,7 @@ export function EntryFields({
                                 onChange={(v) => onChange(field.name, v)}
                                 members={members}
                                 resources={resources}
+                                references={references}
                                 invalid={!!error}
                                 files={files?.[field.name]}
                                 entryId={entryId}
@@ -309,6 +313,7 @@ function Control({
     onChange,
     members,
     resources,
+    references = {},
     invalid,
     files,
     entryId,
@@ -319,6 +324,7 @@ function Control({
     onChange: (value: unknown) => void;
     members: Option[];
     resources: ResourceOption[];
+    references?: Record<string, Option[]>;
     invalid: boolean;
     files?: FileRef[];
     entryId?: string | null;
@@ -505,6 +511,29 @@ function Control({
                         )}
                 </select>
             );
+        case 'reference': {
+            const offered = references[field.refers_to ?? ''] ?? [];
+            return (
+                <>
+                    <input
+                        {...common}
+                        type="text"
+                        list={`${id}-options`}
+                        value={text}
+                        placeholder="Reference, such as CKO-2026-000012"
+                        onChange={(e) => onChange(e.target.value.toUpperCase())}
+                        className={`${inputClass} max-w-md`}
+                    />
+                    <datalist id={`${id}-options`}>
+                        {offered.map((o) => (
+                            <option key={o.value} value={o.value}>
+                                {o.label}
+                            </option>
+                        ))}
+                    </datalist>
+                </>
+            );
+        }
         case 'checklist': {
             const marks =
                 value && typeof value === 'object' && !Array.isArray(value)

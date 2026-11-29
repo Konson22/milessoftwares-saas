@@ -67,53 +67,45 @@ Organizations that keep operational logs, for example:
 
 ## The documentation
 
-| Page                                                      | What it covers                                                                                        |
-| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| [1. Overview](01-overview.md)                             | This page: what Logbook is, the main ideas, availability                                              |
-| [2. Log sheets and entries](02-log-sheets-and-entries.md) | Logbooks, the form builder and its field types, entries, review, reports and exports, the web pages   |
-| [3. Operations](03-operations.md)                         | Tasks, recurring tasks, scheduled log sheets, exceptions, notifications, reminders, resources, routes |
-| [4. The phone app](04-phone-app.md)                       | The Android app: its screens, working offline, tasks and trips on the phone, security                 |
-| [5. Access and trust](05-access-and-trust.md)             | Roles, restricted logbooks, People, who sees routes, and why the records can be trusted               |
-| [Features for customers](miles-logbook-features.md)       | One page to share with customers: everything Logbook does, in plain words                             |
+| Page                                                                 | What it covers                                                                                        |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| [1. Overview](01-overview.md)                                        | This page: what Logbook is, the main ideas, availability                                              |
+| [2. Log sheets and entries](02-log-sheets-and-entries.md)            | Logbooks, the form builder and its field types, entries, review, reports and exports, the web pages   |
+| [3. Operations](03-operations.md)                                    | Tasks, recurring tasks, scheduled log sheets, exceptions, notifications, reminders, resources, routes |
+| [4. The phone app](04-phone-app.md)                                  | The Android app: its screens, working offline, tasks and trips on the phone, security                 |
+| [5. Access and trust](05-access-and-trust.md)                        | Roles, restricted logbooks, People, who sees routes, and why the records can be trusted               |
+| [6. Assets, bookings and rentals](06-assets-bookings-and-rentals.md) | The asset register, issues, maintenance, transfers, counts, QR labels, bookings, check-outs, rentals  |
+| [Features for customers](miles-logbook-features.md)                  | One page to share with customers: everything Logbook does, in plain words                             |
 
 ## Availability
 
-- Miles Logbook is in **Early access**.
-- Plan: **Logbook Standard**, USD 15 a month per workspace (still to be created in admin on
-  production).
-- The web app is live at `{workspace}.milessoftwares.com/logbook` for entitled workspaces, with
-  logbooks, log sheets, entries, review, reports, exports and People.
-- Built and tested but **not yet released** to production:
-    - operations: tasks, recurring tasks, schedules, exceptions, notifications, reminders,
-      resources and conditional fields;
-    - pausing, resuming and ending recurring work, and email/phone delivery with retries;
-    - optional GPS: entry locations, trips recorded on the phone and the Routes map.
-- The Android app (package `com.tatook.logbook`) has test builds and is being prepared for
-  Google Play. Trips need a new build (location permission) and have not yet been tried on a
-  phone.
-- Emails are sent once Logbook's mail sender is set up on production; until then notifications
-  appear in the app only.
-- **Coming soon** (pages in the app describe them; nothing can be connected yet):
-    - GPS devices installed in vehicles and equipment, and tracking platforms such as Traccar;
-    - fleet management: live vehicle locations, movement history, geofencing, trip analytics.
-- Not yet available:
-    - push notifications on the phone: built, switched off until the workspace's Firebase project
-      exists (the phone shows the same notifications when it is opened or synced);
-    - a map on the phone (routes are seen on the web);
-    - recording trips on iPhone;
-    - scanning a QR code on a resource;
-    - linking related entries to each other;
-    - importing old records;
-    - evidence photos on tasks while offline;
-    - editing an entry after it is recorded (a correction is a new entry that refers to the old
-      one);
-    - links to other Miles apps such as Projects or HR.
+- Miles Logbook is in **Early access**. Plan: **Logbook Standard**, USD 15 a month per workspace.
+- **Live on production** at `{workspace}.milessoftwares.com/logbook`: logbooks, log sheets,
+  entries, review, reports, exports, People, operations (tasks, schedules, exceptions,
+  notifications, reminders), GPS entry locations and routes, vehicle trips, the asset platform,
+  maintenance, bookings, check-outs and rentals (ADR-0025 to 0036), and ADR-0037 phases 1–2
+  (assignments, categories, sections, rules, calculated fields, tables and the new field types).
+- **Built and tested, not yet released:** ADR-0037 phases 3–5: sessions with pauses and
+  handovers, corrections after review, entries started from a record and the reference field,
+  hourly and other new frequencies, thresholds and their automatic actions, packages, the
+  calendar, sessions and measurement views, department and session reports, the printed sheet and
+  saved reports.
+- The Android app (package `com.tatook.logbook`) has test builds. Its newest screens (assets,
+  scanning, bookings, rentals, sessions) need a new native build and have not been run on a
+  device.
+- **Coming soon** (pages in the app describe them; nothing can be connected yet): GPS devices in
+  vehicles and equipment, tracking platforms such as Traccar, and fleet management.
+- Not yet available: push notifications until the workspace's Firebase project exists; a map on
+  the phone; trips on iPhone; importing old records; links to other Miles apps; live threshold
+  warnings while a form is being filled in.
 
 ## More detail
 
 - Decision records: [ADR-0025](../../docs/adr/0025-tatook-logbook.md) (Logbook),
   [ADR-0026](../../docs/adr/0026-logbook-operations.md) (operations),
   [ADR-0027](../../docs/adr/0027-logbook-recurrence-and-delivery.md) (recurring work, delivery,
-  phone notifications) and [ADR-0028](../../docs/adr/0028-logbook-gps-routes.md) (GPS and routes)
+  phone notifications) and [ADR-0028](../../docs/adr/0028-logbook-gps-routes.md) (GPS and routes), and ADR-0029 to
+  [ADR-0037](../../docs/adr/0037-logbook-advanced-recording-refinement.md) (investigations, recording
+  modes, assets, trips, maintenance, rentals, bookings and the advanced recording refinement)
 - Running and deploying: [runbook](../../docs/runbooks/logbook-app.md)
 - Phone app internals: [logbook-mobile-app/README.md](../../logbook-mobile-app/README.md)

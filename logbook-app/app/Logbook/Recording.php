@@ -68,6 +68,11 @@ final class Recording
         if (filter_var($input['assigned_only'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
             $settings['assigned_only'] = true;
         }
+        // Brief §45 D: each entry keeps a snapshot of its asset's day (trips, fuel, open issues).
+        // Applies only when the sheet has a main asset field (DaySummary::enabled).
+        if (filter_var($input['day_summary'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            $settings['day_summary'] = true;
+        }
 
         return $settings;
     }

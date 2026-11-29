@@ -17,16 +17,19 @@ use App\Http\Controllers\InvestigationController;
 use App\Http\Controllers\LogbookController;
 use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\PackageController;
 use App\Http\Controllers\PeopleController;
 use App\Http\Controllers\PersonController;
 use App\Http\Controllers\RentalController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ResourceController;
 use App\Http\Controllers\ReviewController;
+use App\Http\Controllers\SavedReportController;
 use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\SheetController;
 use App\Http\Controllers\ShiftController;
 use App\Http\Controllers\TaskController;
+use App\Http\Controllers\ThresholdController;
 use App\Http\Controllers\TrackController;
 use App\Http\Middleware\RememberMember;
 use Illuminate\Support\Facades\Route;
@@ -62,12 +65,17 @@ Route::prefix(app(PlatformConfig::class)->path())
         Route::get('entries/{entry}', [EntryController::class, 'show'])->name('entries.show');
         Route::get('attachments/{attachment}', [EntryController::class, 'download'])->name('attachments.show');
         Route::get('entries/{entry}/pdf', [EntryController::class, 'pdf'])->middleware('throttle:30,1')->name('entries.pdf');
+        // ADR-0037 A11: the author or a logbook manager (checked in Entries).
+        Route::post('entries/{entry}/correction', [EntryController::class, 'requestCorrection'])->middleware('throttle:30,1')->name('entries.correction');
         Route::middleware('can:logbook.entries.create')->group(function () {
             Route::get('entries/new', [EntryController::class, 'create'])->name('entries.create');
             Route::post('entries', [EntryController::class, 'store'])->middleware('throttle:60,1')->name('entries.store');
             Route::get('entries/{entry}/edit', [EntryController::class, 'edit'])->name('entries.edit');
             Route::put('entries/{entry}', [EntryController::class, 'update'])->name('entries.update');
             Route::post('entries/{entry}/submit', [EntryController::class, 'submit'])->name('entries.submit');
+            // ADR-0037 A10: session events and handovers.
+            Route::post('entries/{entry}/session-events', [EntryController::class, 'sessionEvent'])->middleware('throttle:60,1')->name('entries.session-events');
+            Route::post('session-events/{event}/answer', [EntryController::class, 'answerHandover'])->name('session-events.answer');
             Route::delete('entries/{entry}', [EntryController::class, 'destroy'])->name('entries.destroy');
             Route::post('entries/{entry}/attachments', [EntryController::class, 'attach'])->middleware('throttle:30,1')->name('attachments.store');
             Route::delete('attachments/{attachment}', [EntryController::class, 'detach'])->name('attachments.destroy');
@@ -85,6 +93,9 @@ Route::prefix(app(PlatformConfig::class)->path())
         Route::get('sheets/{sheet}', [SheetController::class, 'show'])->name('sheets.show');
         Route::middleware('can:logbook.manage')->group(function () {
             Route::post('logbooks', [LogbookController::class, 'store'])->name('logbooks.store');
+            // ADR-0037 A8: a logbook with its sheets, schedules and assignments in one step.
+            Route::get('packages', [PackageController::class, 'index'])->name('packages.index');
+            Route::post('packages', [PackageController::class, 'install'])->middleware('throttle:10,1')->name('packages.install');
             Route::put('logbooks/{logbook}', [LogbookController::class, 'update'])->name('logbooks.update');
             Route::post('logbooks/{logbook}/archive', [LogbookController::class, 'archive'])->name('logbooks.archive');
             Route::post('logbooks/{logbook}/restore', [LogbookController::class, 'restore'])->name('logbooks.restore');
@@ -102,6 +113,10 @@ Route::prefix(app(PlatformConfig::class)->path())
             Route::post('sheets/{sheet}/duplicate', [SheetController::class, 'duplicate'])->name('sheets.duplicate');
             Route::post('sheets/{sheet}/archive', [SheetController::class, 'archive'])->name('sheets.archive');
             Route::post('sheets/{sheet}/restore', [SheetController::class, 'restore'])->name('sheets.restore');
+            // ADR-0037 A7: warning and critical bands, and what they set off.
+            Route::post('sheets/{sheet}/thresholds', [ThresholdController::class, 'store'])->whereUuid('sheet')->name('sheets.thresholds.store');
+            Route::put('sheets/{sheet}/thresholds/{threshold}', [ThresholdController::class, 'update'])->whereUuid(['sheet', 'threshold'])->name('sheets.thresholds.update');
+            Route::delete('sheets/{sheet}/thresholds/{threshold}', [ThresholdController::class, 'destroy'])->whereUuid(['sheet', 'threshold'])->name('sheets.thresholds.destroy');
         });
 
         // People: invite, add and give Logbook roles from Logbook itself
@@ -133,14 +148,20 @@ Route::prefix(app(PlatformConfig::class)->path())
         // Reports and exports, within the logbooks the member reaches.
         Route::middleware('can:logbook.reports.view')->group(function () {
             Route::get('reports', [ReportController::class, 'index'])->name('reports.index');
+            // ADR-0037 A13: saved report definitions.
+            Route::post('reports/saved', [SavedReportController::class, 'store'])->name('reports.saved.store');
+            Route::get('reports/saved/{report}', [SavedReportController::class, 'open'])->whereUuid('report')->name('reports.saved.open');
+            Route::put('reports/saved/{report}', [SavedReportController::class, 'update'])->whereUuid('report')->name('reports.saved.update');
+            Route::delete('reports/saved/{report}', [SavedReportController::class, 'destroy'])->whereUuid('report')->name('reports.saved.destroy');
             // ADR-0033: downloads need Export reports as well as Read reports.
             Route::middleware('can:logbook.reports.export')->group(function () {
                 Route::get('reports/entries.csv', [ReportController::class, 'csv'])->middleware('throttle:10,1')->name('reports.csv');
                 Route::get('reports/entries.pdf', [ReportController::class, 'pdf'])->middleware('throttle:10,1')->name('reports.pdf');
+                Route::get('reports/sheet.pdf', [ReportController::class, 'paper'])->middleware('throttle:10,1')->name('reports.paper');
                 Route::get('reports/activities.csv', [ReportController::class, 'activitiesCsv'])->middleware('throttle:10,1')->name('reports.activities-csv');
                 Route::get('reports/stops.csv', [ReportController::class, 'stopsCsv'])->middleware('throttle:10,1')->name('reports.stops-csv');
                 // ADR-0031: the asset and compliance reports.
-                Route::get('reports/{report}.{format}', [ReportController::class, 'summaryExport'])->where(['report' => 'assets|compliance', 'format' => 'csv|pdf'])
+                Route::get('reports/{report}.{format}', [ReportController::class, 'summaryExport'])->where(['report' => 'assets|compliance|departments|sessions', 'format' => 'csv|pdf'])
                     ->middleware('throttle:10,1')->name('reports.summary-export');
             });
             // ADR-0029: one entry opened over the report.

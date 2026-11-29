@@ -17,7 +17,7 @@ export const SUPPORTED_ENGINE = 2;
 
 const KNOWN = [
   'text', 'textarea', 'integer', 'decimal', 'date', 'time', 'datetime', 'select_one', 'select_multiple', 'yes_no', 'file', 'user', 'resource',
-  'section', 'checklist', 'rating', 'signature', 'location', 'calculated', 'table',
+  'section', 'checklist', 'rating', 'signature', 'location', 'calculated', 'table', 'reference',
 ];
 
 /** Whether this build can fill a version: never sends an entry it cannot check. */
@@ -135,6 +135,11 @@ export function check(field: FieldDef, raw: unknown): Result {
       const n = Number(raw);
       const scale = field.scale ?? 5;
       return Number.isInteger(n) && n >= 1 && n <= scale ? ok(n) : no(`Choose 1 to ${scale}.`);
+    }
+    case 'reference': {
+      // ADR-0037 A3: a record's code; the server checks it exists.
+      const code = typeof raw === 'string' ? raw.trim().toUpperCase() : '';
+      return /^[A-Z][A-Z0-9]{1,15}-\d{4}-\d{1,9}$/.test(code) ? ok(code) : no('Enter a reference such as CKO-2026-000012.');
     }
     case 'signature': {
       const name = typeof raw === 'string' ? raw.trim().replace(/\s+/g, ' ') : '';

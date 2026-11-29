@@ -8,6 +8,7 @@ import { EntryForm } from '@/components/entry-form';
 import { LocationControl } from '@/components/location-control';
 import { ActivityEnd, CalculationCard, EstimateCard, ReadingPicker, ShiftPicker } from '@/components/recording-controls';
 import { ScreenHeader } from '@/components/screen-header';
+import { SessionCard } from '@/components/session-card';
 import { TripStops } from '@/components/trip-stops';
 import { Button } from '@/components/ui/button';
 import { DateTimeField } from '@/components/ui/date-time';
@@ -16,6 +17,7 @@ import { Banner, Card, SectionTitle } from '@/components/ui/misc';
 import { estimate, phoneCalculation, readingAt, readingChoices, recordingOf, shiftAt } from '@/logbook/activity';
 import { assetProblem, offered, readingsForAsset, routeClash, subjectOf } from '@/logbook/assets';
 import { canFill, nowFor, text } from '@/logbook/fields';
+import type { LocalSessionEvent } from '@/logbook/sessions';
 import { editable, fileCounts } from '@/logbook/sync';
 import { reviews, type EntryDetail } from '@/logbook/transport';
 import type { EntryLocation, Item, LocalFile, StoredVersion, Values } from '@/logbook/types';
@@ -134,6 +136,9 @@ function EditEntry({ item, version }: { item: Item; version: StoredVersion }) {
   const plannedTrip = dispatchOf(kit, item.dispatchId);
   const stopsOn = isEvent ? stopsSetting(kit, item.sheet.id) : 'off';
   const [stops, setStops] = useState<Stop[]>(item.stops ?? []);
+  // ADR-0037 A10: an open session's pauses, readings and notes, kept with the entry.
+  const [sessionEvents, setSessionEvents] = useState<LocalSessionEvent[]>(item.sessionEvents ?? []);
+  const handOver = useLogbook((s) => s.handOver);
   const reading_ = (field: string | null | undefined) => (field && values[field] !== undefined && values[field] !== '' && !Number.isNaN(Number(values[field])) ? Number(values[field]) : null);
   const odometer = recording?.activity?.measure === 'odometer' ? { start: reading_(recording.activity.start_field), end: reading_(recording.activity.end_field) } : { start: null, end: null };
   const [reading, setReading] = useState<string | null>(() => item.occurrenceId ?? (item.scheduleLink === 'extra' ? null : readingAt(choices, item.occurredAt)));
@@ -147,6 +152,7 @@ function EditEntry({ item, version }: { item: Item; version: StoredVersion }) {
     ...(isEvent ? { activityStartedAt: startedIso, activityEndedAt: endedIso } : {}),
     ...(recording?.activity ? { calculation: phoneCalculation(preview) } : {}),
     ...(stopsOn !== 'off' ? { stops } : {}),
+    ...(isEvent ? { sessionEvents } : {}),
   });
   const latest = useRef(item);
   useEffect(() => {
@@ -162,7 +168,7 @@ function EditEntry({ item, version }: { item: Item; version: StoredVersion }) {
     }, 600);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [values, files, removed, occurred, saveDraft, location, trackId, reading, extra, shiftId, ended, stops]);
+  }, [values, files, removed, occurred, saveDraft, location, trackId, reading, extra, shiftId, ended, stops, sessionEvents]);
   const touch = () => {
     dirty.current = true;
   };
@@ -381,6 +387,27 @@ function EditEntry({ item, version }: { item: Item; version: StoredVersion }) {
             />
           )}
 
+          {isEvent && ended.trim() === '' && (
+            <SessionCard
+              startedAt={startedIso}
+              events={sessionEvents}
+              server={item.serverSession ?? null}
+              fields={version.fields}
+              members={kit?.members ?? []}
+              me={me}
+              onChange={(next) => {
+                touch();
+                setSessionEvents(next);
+              }}
+              onHandOver={async (to, note) => {
+                const saved = await saveDraft(latest.current, { values, files, removedFiles: removed, occurredAt: parseLocal(occurred) ?? latest.current.occurredAt, ...place, ...recorded() });
+                await handOver(saved, to, note);
+                toast('Handover sent. It moves to them when they accept it.', 'success');
+                router.back();
+              }}
+            />
+          )}
+
           {/* The end comes last: it is filled in when the work is done. */}
           {isEvent && (
             <ActivityEnd
@@ -509,6 +536,11 @@ function ReadEntry({ item, version }: { item: Item; version: StoredVersion | nul
 
         {(item.stops ?? []).length > 0 && <StopsRead stops={item.stops ?? []} />}
 
+        {item.awaitingHandover && item.serverSession?.pending ? (
+          <Banner tone="info">Handed to {item.serverSession.pending.toName}. It moves to them when they accept it; nobody changes it until then.</Banner>
+        ) : item.heldByMe === false && item.serverStatus === 'draft' ? (
+          <Banner tone="info">This session was handed over. The person carrying it on finishes it.</Banner>
+        ) : null}
         <SectionTitle>Answers</SectionTitle>
         {!version ? (
           <Banner tone="info">The template of this entry is not on this phone. Its answers are on the web.</Banner>

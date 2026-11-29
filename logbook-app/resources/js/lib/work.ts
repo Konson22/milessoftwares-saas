@@ -82,9 +82,10 @@ export type SeriesRow = {
     logbook: string | null;
     sheetId: string | null;
     resourceId: string | null;
-    frequency: 'daily' | 'weekly' | 'monthly';
+    frequency: Frequency;
     weekdays: number[];
     dayOfMonth: number | null;
+    interval?: number | null;
     startTime: string;
     dueTime: string;
     timezone: string;
@@ -166,9 +167,10 @@ export type OccurrenceRow = {
 export type ScheduleRow = {
     id: string;
     sheet: SheetRef;
-    frequency: 'daily' | 'weekly' | 'monthly';
+    frequency: Frequency;
     weekdays: number[];
     dayOfMonth: number | null;
+    interval?: number | null;
     opensTime: string;
     dueTime: string;
     /** ADR-0030: every reading of the day (the first is opensTime/dueTime). */
@@ -256,12 +258,48 @@ export function reminderLabel(token: string): string {
     return token;
 }
 
-/** "Daily", "Mon, Thu", "Day 15 of each month". */
+/** ADR-0037: how often a schedule or recurring task falls. */
+export type Frequency =
+    | 'daily'
+    | 'weekly'
+    | 'monthly'
+    | 'hourly'
+    | 'every_n_days'
+    | 'fortnightly'
+    | 'quarterly';
+
+/** Options for the frequency select; hours only for schedules. */
+export function frequencyOptions(
+    hours: boolean,
+): { value: Frequency; label: string }[] {
+    return [
+        ...(hours
+            ? [{ value: 'hourly' as const, label: 'Every few hours' }]
+            : []),
+        { value: 'daily', label: 'Every day' },
+        { value: 'every_n_days', label: 'Every few days' },
+        { value: 'weekly', label: 'Every week' },
+        { value: 'fortnightly', label: 'Every two weeks' },
+        { value: 'monthly', label: 'Every month' },
+        { value: 'quarterly', label: 'Every three months' },
+    ];
+}
+
+/** "Daily", "Mon, Thu", "Day 15 of each month", "Every 4 hours". */
 export function recurrenceLabel(
     frequency: string,
     weekdays: number[],
     dayOfMonth: number | null,
+    interval?: number | null,
 ): string {
+    const days = weekdays.map((d) => WEEKDAYS[d - 1]?.label ?? d).join(', ');
+    if (frequency === 'hourly')
+        return `Every ${interval ?? 1} hour${interval === 1 ? '' : 's'}`;
+    if (frequency === 'every_n_days') return `Every ${interval ?? 2} days`;
+    if (frequency === 'fortnightly')
+        return `Every other week${days ? `: ${days}` : ''}`;
+    if (frequency === 'quarterly')
+        return `Day ${dayOfMonth ?? 1} every three months`;
     if (frequency === 'weekly') {
         return weekdays.length === 0
             ? 'Weekly'

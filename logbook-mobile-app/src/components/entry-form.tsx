@@ -371,6 +371,14 @@ function Answer({ field, value, members, resources = [], offeredFor, files, serv
     case 'location':
       return <LocationAnswer value={value} onChange={set} onError={onError} />;
 
+    case 'reference':
+      return (
+        <View className="gap-1">
+          <Input value={typeof value === 'string' ? value : ''} placeholder="Reference, such as CKO-2026-000012" onChange={(v) => set(v.toUpperCase())} />
+          <Text className="text-sm text-slate-500">The server checks it exists when the entry is sent.</Text>
+        </View>
+      );
+
     case 'user':
       return <PersonPicker value={typeof value === 'string' ? value : null} members={members} label={field.label} onChange={set} />;
     case 'resource':

@@ -20,6 +20,7 @@ use App\Logbook\SheetAssets;
 use App\Logbook\Sheets;
 use App\Logbook\StarterTemplates;
 use App\Logbook\Stops;
+use App\Logbook\Thresholds;
 use App\Logbook\Tracks;
 use App\Models\WorkspaceMember;
 use Illuminate\Http\RedirectResponse;
@@ -55,6 +56,11 @@ class SheetController extends Controller
             ...self::assetLinks($sheet),
             'canWrite' => Access::writableSheets()->whereKey($sheet->id)->exists(),
             'canManage' => Access::managedLogbooks()->whereKey($sheet->logbook_id)->exists(),
+            // ADR-0037 A7.
+            'thresholds' => Thresholds::present($sheet),
+            'numberFields' => collect($sheet->publishedVersion->fields ?? [])->filter(fn (array $f) => in_array($f['type'], Fields::NUMERIC, true))
+                ->map(fn (array $f) => ['value' => $f['name'], 'label' => $f['label'].(isset($f['unit']) ? " ({$f['unit']})" : '')])->values(),
+            'members' => Access::managedLogbooks()->whereKey($sheet->logbook_id)->exists() ? WorkspaceMember::options() : [],
             'logbooks' => Access::manages() ? Access::managedLogbooks()->where('status', 'active')->orderBy('name')->get(['id', 'name'])
                 ->map(fn (Logbook $l) => ['value' => $l->id, 'label' => $l->name]) : [],
         ]);
@@ -93,7 +99,7 @@ class SheetController extends Controller
             // GPS (ADR-0028): part of the version, so it is published with the fields.
             'location' => Tracks::settings($draft ?? $sheet->publishedVersion),
             // How the sheet is recorded (ADR-0030): also part of the version.
-            'recording' => ['mode' => Recording::mode($sheet, $draft ?? $sheet->publishedVersion), 'shifts' => Recording::settings($draft ?? $sheet->publishedVersion)['shifts'] ?? 'off', 'activity' => Recording::activity($draft ?? $sheet->publishedVersion), 'subject' => ($draft ?? $sheet->publishedVersion)?->recording['subject'] ?? null, 'assignedOnly' => Assignments::required($draft ?? $sheet->publishedVersion), 'stops' => Stops::setting($draft ?? $sheet->publishedVersion), 'liveSchedules' => Recording::hasLiveSchedules($sheet)],
+            'recording' => ['mode' => Recording::mode($sheet, $draft ?? $sheet->publishedVersion), 'shifts' => Recording::settings($draft ?? $sheet->publishedVersion)['shifts'] ?? 'off', 'activity' => Recording::activity($draft ?? $sheet->publishedVersion), 'subject' => ($draft ?? $sheet->publishedVersion)?->recording['subject'] ?? null, 'assignedOnly' => Assignments::required($draft ?? $sheet->publishedVersion), 'stops' => Stops::setting($draft ?? $sheet->publishedVersion), 'daySummary' => data_get(($draft ?? $sheet->publishedVersion)?->recording, 'day_summary') === true, 'liveSchedules' => Recording::hasLiveSchedules($sheet)],
             'draftVersion' => $draft?->version,
             'publishedVersion' => $sheet->publishedVersion?->version,
             'types' => collect(Fields::TYPES)->map(fn ($label, $value) => ['value' => $value, 'label' => $label, 'settings' => Fields::SETTINGS[$value]])->values(),

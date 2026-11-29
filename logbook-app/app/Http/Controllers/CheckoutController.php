@@ -17,6 +17,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -145,10 +146,13 @@ class CheckoutController extends Controller
         if ($c->holder_id === null || $c->status === 'pending' || $c->status === 'cancelled') {
             return ['count' => 0, 'latest' => []];
         }
-        $query = Access::entries()->where('status', '!=', 'draft')->where('created_by', $c->holder_id)
-            ->where(fn (Builder $q) => $q->where('resource_id', $c->log_resource_id)->orWhere('meter_resource_id', $c->log_resource_id))
-            ->where('created_at', '>=', $c->confirmed_at ?? $c->released_at)
-            ->when($c->returned_at !== null, fn (Builder $q) => $q->where('created_at', '<=', $c->returned_at));
+        $query = Access::entries()->where('status', '!=', 'draft')->where(fn (Builder $any) => $any
+            // ADR-0037 A12: started from this check-out.
+            ->where(fn (Builder $q) => $q->where('context_type', 'checkout')->where('context_id', $c->id))
+            ->orWhere(fn (Builder $w) => $w->where('created_by', $c->holder_id)
+                ->where(fn (Builder $q) => $q->where('resource_id', $c->log_resource_id)->orWhere('meter_resource_id', $c->log_resource_id))
+                ->where('created_at', '>=', $c->confirmed_at ?? $c->released_at)
+                ->when($c->returned_at !== null, fn (Builder $q) => $q->where('created_at', '<=', $c->returned_at))));
 
         return [
             'count' => (clone $query)->count(),
@@ -191,6 +195,8 @@ class CheckoutController extends Controller
                 'confirm' => $c->status === 'pending' && $c->holder_id === $member->id,
                 'decline' => $c->status === 'pending' && ($c->holder_id === $member->id || AssetCheckouts::manages($member)),
                 'receive' => $c->status === 'out' && $c->rental_item_id === null && AssetCheckouts::manages($member),
+                // ADR-0037 A12: the holder writes an entry from it, the asset and opening reading filled in.
+                'record' => $c->status === 'out' && $c->holder_id === $member->id && Gate::allows('logbook.entries.create'),
             ],
         ];
     }

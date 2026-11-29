@@ -27,7 +27,11 @@ import {
 } from '@/components/work';
 import type { Option } from '@/lib/logbook';
 import type { Channel, OccurrenceRow, ScheduleRow } from '@/lib/work';
-import { RESPONSIBILITIES, recurrenceLabel } from '@/lib/work';
+import {
+    frequencyOptions,
+    RESPONSIBILITIES,
+    recurrenceLabel,
+} from '@/lib/work';
 import { end, index, pause, resume, store, update } from '@/routes/schedules';
 
 type Props = {
@@ -267,7 +271,12 @@ function ScheduleItem({
                         {s.resource && ` · ${s.resource.label}`}
                     </p>
                     <p className="text-muted-foreground">
-                        {recurrenceLabel(s.frequency, s.weekdays, s.dayOfMonth)}{' '}
+                        {recurrenceLabel(
+                            s.frequency,
+                            s.weekdays,
+                            s.dayOfMonth,
+                            s.interval,
+                        )}{' '}
                         ·{' '}
                         {s.times.length === 1
                             ? `opens ${s.times[0].opens}, due ${s.times[0].due}`
@@ -373,7 +382,12 @@ function ScheduleForm({
         frequency: initial?.frequency ?? 'daily',
         weekdays: initial?.weekdays ?? [1],
         day_of_month: String(initial?.dayOfMonth ?? 1),
-        times: initial?.times ?? [{ opens: '07:00', due: '09:00' }],
+        interval: String(initial?.interval ?? 4),
+        // Every N hours keeps only its first reading here; the server repeats it.
+        times:
+            initial?.frequency === 'hourly'
+                ? initial.times.slice(0, 1)
+                : (initial?.times ?? [{ opens: '07:00', due: '09:00' }]),
         late_minutes: String(initial?.lateMinutes ?? 240),
         timezone:
             initial?.timezone ??
@@ -399,6 +413,10 @@ function ScheduleForm({
                     method,
                     data: {
                         ...data,
+                        times:
+                            data.frequency === 'hourly'
+                                ? data.times.slice(0, 1)
+                                : data.times,
                         ends_on: data.ends_on || null,
                         responsible_id: data.responsible_id || null,
                         resource_id: data.resource_id || null,
@@ -431,20 +449,38 @@ function ScheduleForm({
                 onChange={(frequency) =>
                     set({ frequency: frequency as typeof data.frequency })
                 }
-                options={[
-                    { value: 'daily', label: 'Every day' },
-                    { value: 'weekly', label: 'Every week' },
-                    { value: 'monthly', label: 'Every month' },
-                ]}
+                options={frequencyOptions(true)}
+                error={errors.frequency}
             />
-            {data.frequency === 'weekly' && (
+            {(data.frequency === 'hourly' ||
+                data.frequency === 'every_n_days') && (
+                <TextField
+                    label={
+                        data.frequency === 'hourly'
+                            ? 'Every how many hours'
+                            : 'Every how many days'
+                    }
+                    value={data.interval}
+                    onChange={(interval) => set({ interval })}
+                    inputMode="numeric"
+                    error={errors.interval}
+                    hint={
+                        data.frequency === 'hourly'
+                            ? '1, 2, 3, 4, 6, 8 or 12. The reading below repeats through the day.'
+                            : 'Counted from the start date.'
+                    }
+                />
+            )}
+            {(data.frequency === 'weekly' ||
+                data.frequency === 'fortnightly') && (
                 <WeekdayPicker
                     value={data.weekdays}
                     onChange={(weekdays) => set({ weekdays })}
                     error={errors.weekdays}
                 />
             )}
-            {data.frequency === 'monthly' && (
+            {(data.frequency === 'monthly' ||
+                data.frequency === 'quarterly') && (
                 <TextField
                     label="Day of the month"
                     value={data.day_of_month}
@@ -454,7 +490,11 @@ function ScheduleForm({
                 />
             )}
             <TimesEditor
-                value={data.times}
+                value={
+                    data.frequency === 'hourly'
+                        ? data.times.slice(0, 1)
+                        : data.times
+                }
                 onChange={(times) => set({ times })}
                 errors={errors}
             />

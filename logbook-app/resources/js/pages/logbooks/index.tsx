@@ -9,6 +9,7 @@ import { LogbookForm, type DepartmentOption } from '@/components/logbook-form';
 import { LogbookIcon } from '@/components/logbook-icon';
 import { SelectField } from '@/components/fields';
 import { index, show, store } from '@/routes/logbooks';
+import { index as packagesIndex } from '@/routes/packages';
 import { starters } from '@/routes/sheets';
 
 type Props = {
@@ -71,6 +72,13 @@ export default function Logbooks({
                                 }}
                             >
                                 <Plus /> New log sheet
+                            </Button>
+                        )}
+                        {canManage && !archived && (
+                            <Button asChild variant="outline">
+                                <Link href={packagesIndex()}>
+                                    Install a package
+                                </Link>
                             </Button>
                         )}
                         {canManage && !archived && (

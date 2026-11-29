@@ -18,6 +18,7 @@ use App\Logbook\Models\Maintenance;
 use App\Logbook\Models\Person;
 use App\Logbook\Models\RentalAgreement;
 use App\Logbook\Models\RentalParty;
+use App\Logbook\Models\ReportDefinition;
 use App\Logbook\Models\ResourceCategory;
 use App\Logbook\Models\Schedule;
 use App\Logbook\Models\ScheduleOccurrence;
@@ -68,6 +69,7 @@ final class AuditTrail
             $subject instanceof AssetRequest => ['asset_request', $subject->reference.' · '.$subject->purpose, null],
             $subject instanceof Track => ['track', 'Route · '.$subject->user->name.' · '.$subject->started_at->format('Y-m-d H:i'), $subject->logbook_id],
             $subject instanceof LogCategory => ['log_category', 'Logbook category · '.$subject->name, null],
+            $subject instanceof ReportDefinition => ['report', 'Saved report · '.$subject->name, null],
             default => throw new InvalidArgumentException('Logbook does not audit '.$subject::class),
         };
 

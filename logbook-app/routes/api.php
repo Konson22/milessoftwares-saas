@@ -46,6 +46,11 @@ Route::prefix(app(PlatformConfig::class)->path().'/api/v1')
             Route::post('entries', [EntryController::class, 'store'])->name('entries.store');
             Route::put('entries/{entry}', [EntryController::class, 'update'])->whereUuid('entry')->name('entries.update');
             Route::post('entries/{entry}/submit', [EntryController::class, 'submit'])->whereUuid('entry')->name('entries.submit');
+            // ADR-0037 A10: handing a session over, online.
+            Route::post('entries/{entry}/handover', [EntryController::class, 'handover'])->whereUuid('entry')->middleware('throttle:30,1')->name('entries.handover');
+            Route::get('entries/{entry}/receivers', [EntryController::class, 'receivers'])->whereUuid('entry')->name('entries.receivers');
+            Route::get('handovers', [EntryController::class, 'handovers'])->name('handovers.index');
+            Route::post('handovers/{event}/answer', [EntryController::class, 'answerHandover'])->whereUuid('event')->name('handovers.answer');
             Route::delete('entries/{entry}', [EntryController::class, 'destroy'])->whereUuid('entry')->name('entries.destroy');
             Route::post('entries/{entry}/attachments', [EntryController::class, 'attach'])->whereUuid('entry')->name('entries.attach');
             Route::delete('attachments/{attachment}', [EntryController::class, 'detach'])->whereUuid('attachment')->name('attachments.destroy');

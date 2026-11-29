@@ -9,6 +9,7 @@ use App\Logbook\Models\LogSheet;
 use App\Logbook\Models\Schedule;
 use App\Logbook\Models\ScheduleOccurrence;
 use App\Logbook\Recording;
+use App\Logbook\Recurrence;
 use App\Logbook\Reminders;
 use App\Logbook\ResourceCategories;
 use App\Logbook\Schedules;
@@ -183,6 +184,7 @@ class ScheduleController extends Controller
             'frequency' => $schedule->frequency,
             'weekdays' => $schedule->weekdays ?? [],
             'dayOfMonth' => $schedule->day_of_month,
+            'interval' => $schedule->interval,
             'opensTime' => $schedule->opens_time,
             'dueTime' => $schedule->due_time,
             'times' => Schedules::times($schedule),
@@ -218,7 +220,8 @@ class ScheduleController extends Controller
     private function input(Request $request): array
     {
         return $request->validate([
-            'frequency' => ['required', Rule::in(['daily', 'weekly', 'monthly'])],
+            'frequency' => ['required', Rule::in(Recurrence::FREQUENCIES)],
+            'interval' => ['nullable', 'integer', 'between:1,366'],
             'weekdays' => ['nullable', 'array'],
             'weekdays.*' => ['integer', 'between:1,7'],
             'day_of_month' => ['nullable', 'integer', 'between:1,31'],

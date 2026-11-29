@@ -91,7 +91,8 @@ describe('field rules (the server\'s, on the phone)', () => {
     expect(out.errors.checks).toBe('Answer every item.');
     expect(canFill({ fields, engine: 2 })).toBe(true);
     expect(canFill({ fields, engine: 3 })).toBe(false);
-    expect(canFill({ fields: [f('reference' as FieldDef['type'])] })).toBe(false);
+    expect(canFill({ fields: [f('barcode' as FieldDef['type'])] })).toBe(false);
+    expect(canFill({ fields: [f('reference')] })).toBe(true);
     expect(text(fields[6], { a: 'pass', b: 'fail' })).toBe('1 pass, 1 fail: B');
   });
 });

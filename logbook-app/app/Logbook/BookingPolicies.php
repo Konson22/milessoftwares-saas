@@ -110,6 +110,8 @@ final class BookingPolicies
             'licence_class' => $text('licence_class', 16),
             'extensions_allowed' => filter_var($data['extensions_allowed'] ?? true, FILTER_VALIDATE_BOOL),
             'temporary_custody' => filter_var($data['temporary_custody'] ?? false, FILTER_VALIDATE_BOOL),
+            // ADR-0037 A10: one session at a time on these assets.
+            'exclusive_use' => filter_var($data['exclusive_use'] ?? false, FILTER_VALIDATE_BOOL),
             'manager_id' => $manager,
             'notes' => $text('notes', 2000),
             'updated_by' => $by->id,
@@ -165,6 +167,7 @@ final class BookingPolicies
             'checkoutSheetId' => $p->checkout_sheet_id, 'returnSheetId' => $p->return_sheet_id,
             'accessories' => $p->accessories ?? [], 'licenceClass' => $p->licence_class,
             'extensionsAllowed' => $p->extensions_allowed, 'temporaryCustody' => $p->temporary_custody,
+            'exclusiveUse' => $p->exclusive_use,
             'managerId' => $p->manager_id, 'notes' => $p->notes,
         ];
     }

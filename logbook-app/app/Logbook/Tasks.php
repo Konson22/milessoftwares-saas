@@ -357,8 +357,9 @@ final class Tasks
             'verification_required' => $fields['verification_required'],
             'evidence_required' => $fields['evidence_required'],
             'frequency' => $data['frequency'],
-            'weekdays' => $data['frequency'] === 'weekly' ? array_values(array_map('intval', (array) $data['weekdays'])) : null,
-            'day_of_month' => $data['frequency'] === 'monthly' ? (int) $data['day_of_month'] : null,
+            'weekdays' => Recurrence::weekdaysFor($data),
+            'day_of_month' => Recurrence::dayOfMonthFor($data),
+            'interval' => Recurrence::intervalFor($data),
             'start_time' => $data['start_time'],
             'due_time' => $data['due_time'],
             'timezone' => $data['timezone'],
@@ -488,7 +489,7 @@ final class Tasks
         $now ??= CarbonImmutable::now();
         $tz = $series->timezone;
         $local = $now->setTimezone($tz);
-        foreach (Recurrence::dates($series->frequency, $series->weekdays, $series->day_of_month, $series->starts_on, $series->ends_on, $local, $local->addDays(62), $tz) as $date) {
+        foreach (Recurrence::dates($series->frequency, $series->weekdays, $series->day_of_month, $series->starts_on, $series->ends_on, $local, $local->addDays(62), $tz, $series->interval) as $date) {
             $dueAt = Recurrence::at($series->due_time <= $series->start_time ? $date->addDay() : $date, $series->due_time, $tz);
             if ($dueAt->gt($now)) {
                 return $dueAt;
@@ -548,7 +549,7 @@ final class Tasks
             $tz = $series->timezone;
             $local = $now->setTimezone($tz);
             $from = $series->generate_from ?? $series->created_at;
-            $dates = Recurrence::dates($series->frequency, $series->weekdays, $series->day_of_month, $series->starts_on, $series->ends_on, $local->subDays($lookback), $local->addDay(), $tz);
+            $dates = Recurrence::dates($series->frequency, $series->weekdays, $series->day_of_month, $series->starts_on, $series->ends_on, $local->subDays($lookback), $local->addDay(), $tz, $series->interval);
             if ($dates === []) {
                 continue;
             }

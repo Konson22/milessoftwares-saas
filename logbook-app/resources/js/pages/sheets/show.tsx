@@ -1,5 +1,6 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
+    Printer,
     Archive,
     ArrowRight,
     BookOpen,
@@ -25,15 +26,27 @@ import { useConfirm } from '@/components/dialogs';
 import { Check, SelectField, Status, TextField } from '@/components/fields';
 import { PageHeader } from '@/components/page-header';
 import type { EntryRow, Option } from '@/lib/logbook';
+import { useCan } from '@/lib/access';
 import { formatDateTime } from '@/lib/logbook';
 import { create as newEntry, index as entries } from '@/routes/entries';
 import { index as exceptionsIndex } from '@/routes/exceptions';
 import { show as logbookShow } from '@/routes/logbooks';
 import { show as resourceShow } from '@/routes/resources';
+import { index as reportsIndex, paper } from '@/routes/reports';
 import { index as reviewsIndex } from '@/routes/reviews';
 import * as sheetResources from '@/routes/sheets/resources';
 import { archive, duplicate, restore, template } from '@/routes/sheets';
 import * as draft from '@/routes/sheets/draft';
+import * as thresholdRoutes from '@/routes/sheets/thresholds';
+
+/** ADR-0037 A13: the sheet's entries in Reports, filtered to it. */
+const SHEET_VIEWS = [
+    ['table', 'Table'],
+    ['calendar', 'Calendar'],
+    ['timeline', 'Timeline'],
+    ['sessions', 'Sessions'],
+    ['measurement', 'Measurement'],
+] as const;
 
 type Props = {
     sheet: {
@@ -88,6 +101,30 @@ type Props = {
         location: string | null;
     }[];
     assetOptions: Option[];
+    /** ADR-0037 A7: warning and critical bands per number field. */
+    thresholds?: Threshold[];
+    numberFields?: Option[];
+    members?: Option[];
+};
+
+type Threshold = {
+    id: string;
+    field: string;
+    fieldLabel: string;
+    unit: string | null;
+    resourceId: string | null;
+    resourceType: string | null;
+    scope: string;
+    warnMin: string | null;
+    warnMax: string | null;
+    criticalMin: string | null;
+    criticalMax: string | null;
+    actOn: 'warning' | 'critical';
+    restrict: 'none' | 'restricted' | 'out_of_service';
+    maintenance: boolean;
+    notify: string[];
+    notifyNames: string[];
+    active: boolean;
 };
 
 const RECORDING: Record<Props['recordingMode'], string> = {
@@ -120,9 +157,15 @@ export default function SheetShow({
     assetField,
     assets,
     assetOptions,
+    thresholds = [],
+    numberFields = [],
+    members = [],
 }: Props) {
     const [copying, setCopying] = useState(false);
     const archived = sheet.status === 'archived';
+    const can = useCan();
+    const canReport = can('logbook.reports.view');
+    const canExport = can('logbook.reports.export');
 
     return (
         <>
@@ -250,6 +293,45 @@ export default function SheetShow({
                         href={exceptionsIndex().url}
                     />
                 </div>
+
+                {canReport && stats.total > 0 && (
+                    <nav
+                        className="flex flex-wrap items-center gap-1.5"
+                        aria-label="Views of this sheet"
+                    >
+                        <span className="mr-1 text-sm text-muted-foreground">
+                            View its entries:
+                        </span>
+                        {SHEET_VIEWS.map(([view, label]) => (
+                            <Button
+                                key={view}
+                                asChild
+                                size="sm"
+                                variant="outline"
+                            >
+                                <Link
+                                    href={reportsIndex({
+                                        query: { sheet: sheet.id, view },
+                                    })}
+                                >
+                                    {label}
+                                </Link>
+                            </Button>
+                        ))}
+                        {canExport && (
+                            <Button asChild size="sm" variant="outline">
+                                <a
+                                    href={
+                                        paper({ query: { sheet: sheet.id } })
+                                            .url
+                                    }
+                                >
+                                    <Printer /> Print
+                                </a>
+                            </Button>
+                        )}
+                    </nav>
+                )}
 
                 <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
                     <Card
@@ -421,6 +503,22 @@ export default function SheetShow({
                                 assets={assets}
                                 options={assetOptions}
                                 canManage={canManage}
+                            />
+                        )}
+
+                        {(thresholds.length > 0 ||
+                            (canManage && numberFields.length > 0)) && (
+                            <ThresholdsCard
+                                sheetId={sheet.id}
+                                thresholds={thresholds}
+                                fields={numberFields}
+                                assets={assets.map((a) => ({
+                                    value: a.id,
+                                    label: a.label,
+                                }))}
+                                members={members}
+                                canManage={canManage}
+                                hasAsset={!!assetField}
                             />
                         )}
 
@@ -692,6 +790,363 @@ function Stat({
         </Link>
     ) : (
         <div className={className}>{body}</div>
+    );
+}
+
+const RESTRICT: Record<Threshold['restrict'], string> = {
+    none: 'No restriction',
+    restricted: 'Restrict its use',
+    out_of_service: 'Take it out of service',
+};
+
+function band(min: string | null, max: string | null, unit: string | null) {
+    const u = unit ? ` ${unit}` : '';
+    if (min !== null && max !== null) return `${min}–${max}${u}`;
+    if (min !== null) return `≥ ${min}${u}`;
+    if (max !== null) return `≤ ${max}${u}`;
+    return '—';
+}
+
+/**
+ * ADR-0037 A7: warning and critical bands for the sheet's number fields,
+ * per asset, type or the whole sheet, and what a reading in them sets off.
+ */
+function ThresholdsCard({
+    sheetId,
+    thresholds,
+    fields,
+    assets,
+    members,
+    canManage,
+    hasAsset,
+}: {
+    sheetId: string;
+    thresholds: Threshold[];
+    fields: Option[];
+    assets: Option[];
+    members: Option[];
+    canManage: boolean;
+    hasAsset: boolean;
+}) {
+    const confirm = useConfirm();
+    const [editing, setEditing] = useState<Threshold | 'new' | null>(null);
+
+    return (
+        <Card
+            title="Thresholds"
+            icon={TriangleAlert}
+            count={thresholds.length}
+            actions={
+                canManage &&
+                editing === null && (
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setEditing('new')}
+                    >
+                        Add
+                    </Button>
+                )
+            }
+        >
+            <p className="px-4 pt-3 text-xs text-muted-foreground">
+                A reading in the warning band raises an exception; past a
+                critical limit, a critical one. The most specific threshold
+                applies: the asset's, then its type's, then the sheet's.
+            </p>
+            {thresholds.length > 0 && (
+                <ul className="divide-y divide-[#ebebeb] px-4 py-2">
+                    {thresholds.map((t) => (
+                        <li key={t.id} className="grid gap-0.5 py-2 text-sm">
+                            <span className="flex items-center justify-between gap-2">
+                                <span className="font-medium">
+                                    {t.fieldLabel} · {t.scope}
+                                    {!t.active && ' (off)'}
+                                </span>
+                                {canManage && (
+                                    <span className="flex gap-1">
+                                        <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            aria-label="Change threshold"
+                                            onClick={() => setEditing(t)}
+                                        >
+                                            <Pencil />
+                                        </Button>
+                                        <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            aria-label="Remove threshold"
+                                            onClick={async () => {
+                                                if (
+                                                    await confirm({
+                                                        title: 'Remove this threshold?',
+                                                        message:
+                                                            'Exceptions it raised stay. New readings use the next threshold, or the field’s normal range.',
+                                                        confirmLabel: 'Remove',
+                                                    })
+                                                ) {
+                                                    router.delete(
+                                                        thresholdRoutes.destroy(
+                                                            {
+                                                                sheet: sheetId,
+                                                                threshold: t.id,
+                                                            },
+                                                        ).url,
+                                                        {
+                                                            preserveScroll: true,
+                                                        },
+                                                    );
+                                                }
+                                            }}
+                                        >
+                                            <X />
+                                        </Button>
+                                    </span>
+                                )}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                                Normal {band(t.warnMin, t.warnMax, t.unit)} ·
+                                critical outside{' '}
+                                {band(t.criticalMin, t.criticalMax, t.unit)}
+                            </span>
+                            {(t.restrict !== 'none' ||
+                                t.maintenance ||
+                                t.notify.length > 0) && (
+                                <span className="text-xs text-muted-foreground">
+                                    {t.actOn === 'warning'
+                                        ? 'From the warning band: '
+                                        : 'Past a critical limit: '}
+                                    {[
+                                        t.restrict !== 'none' &&
+                                            RESTRICT[t.restrict].toLowerCase(),
+                                        t.maintenance && 'request maintenance',
+                                        t.notify.length > 0 &&
+                                            `tell ${t.notifyNames.join(', ')}`,
+                                    ]
+                                        .filter(Boolean)
+                                        .join(', ')}
+                                </span>
+                            )}
+                        </li>
+                    ))}
+                </ul>
+            )}
+            {canManage && editing !== null && (
+                <ThresholdForm
+                    key={editing === 'new' ? 'new' : editing.id}
+                    sheetId={sheetId}
+                    initial={editing === 'new' ? null : editing}
+                    fields={fields}
+                    assets={assets}
+                    members={members}
+                    hasAsset={hasAsset}
+                    onDone={() => setEditing(null)}
+                />
+            )}
+        </Card>
+    );
+}
+
+function ThresholdForm({
+    sheetId,
+    initial,
+    fields,
+    assets,
+    members,
+    hasAsset,
+    onDone,
+}: {
+    sheetId: string;
+    initial: Threshold | null;
+    fields: Option[];
+    assets: Option[];
+    members: Option[];
+    hasAsset: boolean;
+    onDone: () => void;
+}) {
+    const errors = usePage().props.errors as Record<string, string>;
+    const [data, setData] = useState({
+        field: initial?.field ?? fields[0]?.value ?? '',
+        resource_id: initial?.resourceId ?? '',
+        resource_type: initial?.resourceType ?? '',
+        warn_min: initial?.warnMin ?? '',
+        warn_max: initial?.warnMax ?? '',
+        critical_min: initial?.criticalMin ?? '',
+        critical_max: initial?.criticalMax ?? '',
+        act_on: initial?.actOn ?? 'critical',
+        restrict: initial?.restrict ?? 'none',
+        maintenance: initial?.maintenance ?? false,
+        notify: initial?.notify ?? [],
+        active: initial?.active ?? true,
+    });
+    const set = (patch: Partial<typeof data>) => setData({ ...data, ...patch });
+    const blank = (v: string) => (v === '' ? null : v);
+
+    return (
+        <form
+            className="grid gap-3 border-t border-[#ebebeb] p-4"
+            onSubmit={(e) => {
+                e.preventDefault();
+                const body = {
+                    ...data,
+                    resource_id: blank(data.resource_id),
+                    resource_type: data.resource_id
+                        ? null
+                        : blank(data.resource_type),
+                    warn_min: blank(data.warn_min),
+                    warn_max: blank(data.warn_max),
+                    critical_min: blank(data.critical_min),
+                    critical_max: blank(data.critical_max),
+                };
+                const options = { preserveScroll: true, onSuccess: onDone };
+                if (initial) {
+                    router.put(
+                        thresholdRoutes.update({
+                            sheet: sheetId,
+                            threshold: initial.id,
+                        }).url,
+                        body,
+                        options,
+                    );
+                } else {
+                    router.post(
+                        thresholdRoutes.store(sheetId).url,
+                        body,
+                        options,
+                    );
+                }
+            }}
+        >
+            <SelectField
+                label="Field"
+                value={data.field}
+                onChange={(field) => set({ field })}
+                options={fields}
+                error={errors.field}
+            />
+            {hasAsset && (
+                <>
+                    <SelectField
+                        label="For asset"
+                        value={data.resource_id}
+                        onChange={(resource_id) => set({ resource_id })}
+                        options={assets}
+                        empty="Not one asset"
+                        error={errors.resource_id}
+                    />
+                    {!data.resource_id && (
+                        <TextField
+                            label="Or assets of type or category"
+                            value={data.resource_type}
+                            onChange={(resource_type) => set({ resource_type })}
+                            hint="Empty: every asset on this sheet."
+                        />
+                    )}
+                </>
+            )}
+            <div className="grid grid-cols-2 gap-2">
+                <TextField
+                    label="Normal from"
+                    value={data.warn_min}
+                    onChange={(warn_min) => set({ warn_min })}
+                    inputMode="decimal"
+                    error={errors.warn_min}
+                />
+                <TextField
+                    label="Normal to"
+                    value={data.warn_max}
+                    onChange={(warn_max) => set({ warn_max })}
+                    inputMode="decimal"
+                    error={errors.warn_max}
+                />
+                <TextField
+                    label="Critical below"
+                    value={data.critical_min}
+                    onChange={(critical_min) => set({ critical_min })}
+                    inputMode="decimal"
+                    error={errors.critical_min}
+                />
+                <TextField
+                    label="Critical above"
+                    value={data.critical_max}
+                    onChange={(critical_max) => set({ critical_max })}
+                    inputMode="decimal"
+                    error={errors.critical_max}
+                />
+            </div>
+            <SelectField
+                label="Act"
+                value={data.act_on}
+                onChange={(act_on) =>
+                    set({ act_on: act_on as Threshold['actOn'] })
+                }
+                options={[
+                    { value: 'critical', label: 'Past a critical limit' },
+                    { value: 'warning', label: 'From the warning band' },
+                ]}
+            />
+            {hasAsset && (
+                <>
+                    <SelectField
+                        label="The asset"
+                        value={data.restrict}
+                        onChange={(restrict) =>
+                            set({ restrict: restrict as Threshold['restrict'] })
+                        }
+                        options={Object.entries(RESTRICT).map(
+                            ([value, label]) => ({ value, label }),
+                        )}
+                        error={errors.restrict}
+                    />
+                    <Check
+                        label="Request maintenance, with the issue linked"
+                        checked={data.maintenance}
+                        onChange={(maintenance) => set({ maintenance })}
+                    />
+                    {errors.maintenance && (
+                        <p className="text-xs text-destructive">
+                            {errors.maintenance}
+                        </p>
+                    )}
+                </>
+            )}
+            <fieldset className="grid gap-1">
+                <legend className="mb-1 text-sm font-medium">Tell</legend>
+                <div className="grid max-h-40 gap-1 overflow-y-auto">
+                    {members.map((m) => (
+                        <Check
+                            key={m.value}
+                            label={m.label}
+                            checked={data.notify.includes(m.value)}
+                            onChange={(on) =>
+                                set({
+                                    notify: on
+                                        ? [...data.notify, m.value]
+                                        : data.notify.filter(
+                                              (x) => x !== m.value,
+                                          ),
+                                })
+                            }
+                        />
+                    ))}
+                </div>
+                {errors.notify && (
+                    <p className="text-xs text-destructive">{errors.notify}</p>
+                )}
+            </fieldset>
+            <Check
+                label="On"
+                checked={data.active}
+                onChange={(active) => set({ active })}
+            />
+            <div className="flex gap-2">
+                <Button type="submit">{initial ? 'Save' : 'Add'}</Button>
+                <Button type="button" variant="ghost" onClick={onDone}>
+                    Cancel
+                </Button>
+            </div>
+        </form>
     );
 }
 

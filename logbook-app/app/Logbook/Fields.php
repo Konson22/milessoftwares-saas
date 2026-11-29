@@ -51,6 +51,7 @@ final class Fields
         'location' => 'Location (GPS point)',
         'calculated' => 'Calculated',
         'table' => 'Table (repeating rows)',
+        'reference' => 'Reference (rental, booking, check-out, entry or task)',
     ];
 
     /** Types a table's column may take (ADR-0037 A6). */
@@ -60,7 +61,7 @@ final class Fields
     public const NO_ANSWER = ['section', 'calculated'];
 
     /** Types added by ADR-0037: a sheet using any needs a phone that knows them (engine 2). */
-    public const ENGINE_2 = ['section', 'checklist', 'rating', 'signature', 'location', 'calculated', 'table'];
+    public const ENGINE_2 = ['section', 'checklist', 'rating', 'signature', 'location', 'calculated', 'table', 'reference'];
 
     public const CHECK_STATES = ['pass', 'fail', 'na'];
 
@@ -80,19 +81,20 @@ final class Fields
         'date' => [],
         'time' => [],
         'datetime' => [],
-        'select_one' => ['choices', 'default', 'exception_values', 'exception_severity'],
+        'select_one' => ['choices', 'default', 'exception_values', 'exception_severity', 'exception_restriction'],
         'select_multiple' => ['choices'],
-        'yes_no' => ['default', 'exception_values', 'exception_severity'],
+        'yes_no' => ['default', 'exception_values', 'exception_severity', 'exception_restriction'],
         'file' => [],
         'user' => [],
         'resource' => ['resource_type'],
         'section' => [],
-        'checklist' => ['items', 'raise_exception', 'exception_severity'],
+        'checklist' => ['items', 'raise_exception', 'exception_severity', 'exception_restriction'],
         'rating' => ['scale', 'low_label', 'high_label', 'default'],
         'signature' => [],
         'location' => [],
         'calculated' => ['calc', 'unit', 'expected_min', 'expected_max', 'raise_exception', 'exception_severity', 'summable'],
         'table' => ['columns', 'min_rows', 'max_rows'],
+        'reference' => ['refers_to'],
     ];
 
     public const SEVERITIES = ['low', 'medium', 'high', 'critical'];
@@ -302,6 +304,20 @@ final class Fields
             if ((isset($clean['raise_exception']) || isset($clean['exception_values'])) && in_array($field['exception_severity'] ?? null, self::SEVERITIES, true)) {
                 $clean['exception_severity'] = $field['exception_severity'];
             }
+            // ADR-0037 phase 6 (brief §45 I): a failed safety check restricts the entry's asset at once.
+            if (in_array('exception_restriction', $settings, true) && (isset($clean['raise_exception']) || isset($clean['exception_values']))
+                && in_array($field['exception_restriction'] ?? null, ['restricted', 'out_of_service'], true)) {
+                $clean['exception_restriction'] = $field['exception_restriction'];
+            }
+
+            // ADR-0037 A3: what a reference field points at.
+            if (in_array('refers_to', $settings, true)) {
+                if (! is_string($field['refers_to'] ?? null) || ! array_key_exists($field['refers_to'], EntryContexts::REFERS_TO)) {
+                    $errors["{$at}.refers_to"] = 'Choose what this field refers to: a rental, booking, check-out, entry or task.';
+                } else {
+                    $clean['refers_to'] = $field['refers_to'];
+                }
+            }
 
             if (in_array('resource_type', $settings, true) && is_string($field['resource_type'] ?? null) && trim($field['resource_type']) !== '') {
                 $clean['resource_type'] = mb_substr(trim($field['resource_type']), 0, 48);
@@ -464,6 +480,9 @@ final class Fields
             }
             if ($error === null && $field['type'] === 'resource' && ($isResource === null || ! $isResource((string) $value, $field['resource_type'] ?? null, $name))) {
                 $error = 'Choose an active resource of this workspace that this log sheet records.';
+            }
+            if ($error === null && $field['type'] === 'reference' && ! EntryContexts::referenceExists($field['refers_to'] ?? null, (string) $value)) {
+                $error = 'No '.strtolower(EntryContexts::REFERS_TO[$field['refers_to'] ?? ''] ?? 'record').' '.$value.' in this workspace.';
             }
             // A required checklist has every item answered.
             if ($error === null && $field['type'] === 'checklist' && $requireAll && $required && count((array) $value) < count($field['items'] ?? [])) {
@@ -708,6 +727,11 @@ final class Fields
             case 'resource':
                 return is_string($raw) && Str::isUuid($raw) ? [$raw, null] : [null, 'Choose a resource.'];
 
+            case 'reference':
+                $code = is_string($raw) ? strtoupper(trim($raw)) : '';
+
+                return preg_match(EntryContexts::CODE, $code) === 1 ? [$code, null] : [null, 'Enter a reference such as CKO-2026-000012.'];
+
             case 'file':
                 if (! is_array($raw) || count($raw) > self::MAX_FILES) {
                     return [null, 'At most '.self::MAX_FILES.' files.'];
@@ -936,7 +960,7 @@ final class Fields
     }
 
     /** An integer as int; a decimal as a normalized string (exact). */
-    private static function number(string $type, mixed $raw): int|string|null
+    public static function number(string $type, mixed $raw): int|string|null
     {
         if (is_int($raw)) {
             return $type === 'integer' ? $raw : (string) $raw;

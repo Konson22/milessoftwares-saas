@@ -1,9 +1,10 @@
 # 3. Operations
 
 Operations is the work around the log: tasks people are given, log sheets that are expected at
-set times, problems that need following up, and the notifications and reminders that keep them
-moving, and, where it is switched on, the routes of trips. It is built and tested, and not yet
-released to production.
+set times and who they are expected from, problems that need following up, and the notifications
+and reminders that keep them moving, and, where it is switched on, the routes of trips. The asset
+side (issues on assets, maintenance, bookings, rentals) is in
+[Assets, bookings and rentals](06-assets-bookings-and-rentals.md).
 
 ## Tasks
 
@@ -46,7 +47,9 @@ overwritten.
 
 A recurring task makes a new task on a pattern:
 
-- **daily**, **weekly** on chosen weekdays, or **monthly** on a day of the month;
+- **daily**; **every N days**; **weekly** or **fortnightly** on chosen weekdays; **monthly** or
+  **quarterly** on a day of the month. Every N days, fortnights and quarters are counted from the
+  start date;
 - with a start time, a due time, an assignee and reminders, in the workspace's time zone.
 
 Each occurrence is created a day ahead as an ordinary task, in the time zone the recurring task
@@ -76,9 +79,11 @@ Each expected entry keeps two things apart: **when the entry came in** (on time 
 A manager can put any published log sheet on a **schedule**, so the app knows an entry is
 expected even when nobody writes one.
 
-**A schedule has:** daily, weekly or monthly; an opening time and a due time; an optional
-responsible person; a **late window**; reminders; and a rule for when it counts as done: once
-the entry is **submitted**, or only once it is **reviewed**.
+**A schedule has:** a frequency (the same as recurring tasks, plus **every N hours**: every 1, 2,
+3, 4, 6, 8 or 12 hours, each reading with the same window); one or more opening and due times; an
+optional responsible person; a **responsibility** (see below); a **late window**; reminders; and
+a rule for when it counts as done: once the entry is **submitted**, or only once it is
+**reviewed**.
 
 **Each expected entry is:**
 
@@ -90,8 +95,28 @@ the entry is **submitted**, or only once it is **reviewed**.
 | Missed    | Nothing came in by the end of the late window               |
 | Excused   | A manager excused it, with a reason                         |
 
-The first entry on the log sheet in that time (by the responsible person, when one is set)
-counts. An entry waiting for review counts as submitted.
+The first entry on the log sheet in that time that fits counts. An entry waiting for review counts
+as submitted.
+
+## Assignments and responsibility
+
+**Configuration › Assignments** says who a log sheet is for, from a first day to an optional last
+day: a person, a department, a position, the custodians or the operators of its assets, the
+assets at a location, one asset, the assets of a category, or a shift. An assignment narrows who
+an expected entry is for; it never stops anyone else allowed from writing. Ending one keeps it as
+history.
+
+A schedule's **responsibility** says how many expected entries each time makes:
+
+| Responsibility | Expected entries                                                |
+| -------------- | --------------------------------------------------------------- |
+| Shared         | One; any assigned person completes it (the default)             |
+| Individual     | One for each assigned person                                    |
+| Per asset      | One for each asset; only an entry about that asset completes it |
+| Per department | One for each assigned department                                |
+| Per shift      | One for each shift                                              |
+
+Due entries, reminders and missed notices go to the people each expected entry is for.
 
 **The Schedules page** shows what is due, the completion rate, late and missed entries, and
 those waiting on review. Managers excuse occurrences there.
@@ -103,8 +128,10 @@ An exception is a problem to follow up, with a reference such as `EXC-2026-00000
 
 **How they are raised:**
 
-- **Automatically**, when an entry is submitted with a reading outside its normal range or a
-  failed check, on fields set to open an exception. One per entry and field.
+- **Automatically**, when an entry is submitted with a reading outside its normal range or past a
+  threshold, or a failed check, on fields set to open an exception. One per entry and field. A
+  threshold can also act on its own: restrict the asset, request maintenance, notify people (see
+  [Thresholds](02-log-sheets-and-entries.md#thresholds)).
 - **By hand**, from an entry or on its own, by anyone who writes or reviews in that logbook.
 
 **Its life:** Open → In progress → Resolved → Closed, and it can be reopened.
@@ -172,8 +199,8 @@ due, and the entry written is counted against it.
 **Resources** (assets, ADR-0031) are the things people log against. Each has a code unique in
 the workspace, a name, a category (its type), a location, and:
 
-- a **kind**: a *physical asset* (a generator, a vehicle, an air conditioner) or a *monitored
-  location* (a cold room or store that is checked; it must say where it is);
+- a **kind**: a _physical asset_ (a generator, a vehicle, an air conditioner) or a _monitored
+  location_ (a cold room or store that is checked; it must say where it is);
 - a **status**: active (offered), inactive (out of service for now) or retired (history only);
 - make, model, serial number, a responsible person, and **details** (rated power, tank
   capacity…), each with a label, a value and a unit.
@@ -185,7 +212,7 @@ workspace's own. A template sets the category, kind, the details to fill, an opt
 method, and the log sheets it suggests. The asset keeps a copy of the template as it was;
 changing a template makes a new version and never changes assets already registered.
 
-**Linking to log sheets.** A log sheet names its asset in one resource field, its *main asset*
+**Linking to log sheets.** A log sheet names its asset in one resource field, its _main asset_
 (chosen in the builder; otherwise the fuel activity's resource field, else the only resource
 field). Managers link assets to sheets from either side: one sheet can record many assets, and
 one asset can be recorded on many sheets. Once a sheet has linked assets, only those are
@@ -208,6 +235,8 @@ investigations, then fuel rates, meters and history.
 
 - Everyone in Logbook can read assets; only managers register, change, link or retire them.
 - This is not a finance asset register: there are no values, depreciation or stock.
+- The rest of an asset's life (custody, issues, maintenance, transfers, bookings, check-outs and
+  rentals) is in [Assets, bookings and rentals](06-assets-bookings-and-rentals.md).
 
 ## Routes
 

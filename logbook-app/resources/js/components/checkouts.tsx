@@ -5,7 +5,7 @@ import { ActionButton } from '@/components/actions';
 import { Badge, SelectField, TextArea, TextField } from '@/components/fields';
 import { checkout as releaseRoute } from '@/routes/allocations';
 import { confirm, decline, receive } from '@/routes/checkouts';
-import { show as entryShow } from '@/routes/entries';
+import { create as entryCreate, show as entryShow } from '@/routes/entries';
 import { show as rentalShow } from '@/routes/rentals';
 
 /** A check-out as the server presents it (ADR-0036 phase 3). */
@@ -37,7 +37,12 @@ export type CheckoutRow = {
     issueId: string | null;
     rentalId: string | null;
     entries: { count: number; latest: { id: string; at: string }[] };
-    can: { confirm: boolean; decline: boolean; receive: boolean };
+    can: {
+        confirm: boolean;
+        decline: boolean;
+        receive: boolean;
+        record?: boolean;
+    };
 };
 
 export type ReleaseHints = {
@@ -448,6 +453,18 @@ export function CheckoutStatus({
                         reason="Why is it not taken?"
                         variant="outline"
                     />
+                )}
+                {c.can.record && (
+                    <Link
+                        href={
+                            entryCreate({
+                                query: { context: `checkout:${c.id}` },
+                            }).url
+                        }
+                        className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted"
+                    >
+                        Record an entry
+                    </Link>
                 )}
                 {c.can.receive &&
                     toggle('Check in', (close) => (

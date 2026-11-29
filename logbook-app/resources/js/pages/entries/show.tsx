@@ -15,7 +15,13 @@ import { Detail, Errors, Status, TextArea } from '@/components/fields';
 import type { Answer, EntryRow } from '@/lib/logbook';
 import { action, fileSize, formatDateTime } from '@/lib/logbook';
 import { show as attachment } from '@/routes/attachments';
-import { destroy, edit, pdf, show as entryPage } from '@/routes/entries';
+import {
+    correction,
+    destroy,
+    edit,
+    pdf,
+    show as entryPage,
+} from '@/routes/entries';
 import { decide } from '@/routes/reviews';
 import { show as sheetShow } from '@/routes/sheets';
 import type { EntryLocation } from '@/lib/tracks';
@@ -25,11 +31,15 @@ import {
 } from '@/components/fuel-calculation';
 import { show as trackPage } from '@/routes/tracks';
 import { StopsTimeline, type StopRow } from '@/components/trip-stops';
+import { SessionPanel, type Session } from '@/components/session-panel';
+import { DaySummaryPanel, type DaySummary } from '@/components/day-summary';
 
 type Props = {
     /** ADR-0032 §5: the points the trip stopped at. */
     stops: StopRow[];
     /** ADR-0032: the planned trip this entry records. */
+    /** ADR-0037 A12: the record it was started from. */
+    context?: { type: string; id: string; label: string } | null;
     dispatch: {
         day: string;
         time: string | null;
@@ -59,7 +69,22 @@ type Props = {
             status: string;
         }[];
         calculation?: Calculation | null;
+        day?: DaySummary | null;
+        /** ADR-0037 A10. */
+        session?: Session | null;
+        heldBy?: string | null;
     };
+    /** Who an open session may be handed to (its holder only). */
+    receivers?: { value: string; label: string }[];
+    /** ADR-0037 A11: corrections asked for after review. */
+    corrections?: {
+        id: string;
+        revision: number;
+        reason: string;
+        by: string;
+        at: string;
+        correctedRevision: number | null;
+    }[];
     revisions: {
         revision: number;
         version: number;
@@ -78,17 +103,25 @@ type Props = {
         decidedAt: string;
     }[];
     history: { id: string; action: string; user: string | null; at: string }[];
-    can: { edit: boolean; discard: boolean; review: boolean };
+    can: {
+        edit: boolean;
+        discard: boolean;
+        review: boolean;
+        requestCorrection?: boolean;
+    };
 };
 
 export default function EntryShow({
     stops,
     dispatch,
+    context = null,
     entry,
     revisions,
     reviews,
     history,
     can,
+    receivers = [],
+    corrections = [],
 }: Props) {
     const [openRevision, setOpenRevision] = useState<number | null>(null);
 
@@ -146,6 +179,11 @@ export default function EntryShow({
 
             <div className="grid gap-6 lg:grid-cols-3">
                 <div className="grid content-start gap-6 lg:col-span-2">
+                    {context && context.type !== 'trip' && (
+                        <p className="text-sm text-muted-foreground">
+                            Started from {context.label}.
+                        </p>
+                    )}
                     {dispatch && (
                         <div className="flex gap-3 rounded-md border border-sky-300 bg-sky-50 p-4 text-sm text-sky-900">
                             <Route className="size-5 shrink-0" />
@@ -164,6 +202,53 @@ export default function EntryShow({
                                 </p>
                             </div>
                         </div>
+                    )}
+                    {entry.session && (
+                        <SessionPanel
+                            entryId={entry.id}
+                            session={entry.session}
+                            receivers={receivers}
+                            numberFields={entry.answers
+                                .filter((a) =>
+                                    ['integer', 'decimal'].includes(a.type),
+                                )
+                                .map((a) => ({
+                                    value: a.name,
+                                    label: a.label,
+                                }))}
+                        />
+                    )}
+                    {corrections.length > 0 && (
+                        <Panel>
+                            <PanelHeader
+                                title="Corrections"
+                                description="Asked for after the entry was reviewed or finalized. Each correction is a new revision, reviewed again."
+                            />
+                            <PanelBody>
+                                <ul className="grid gap-2 text-sm">
+                                    {corrections.map((c) => (
+                                        <li key={c.id}>
+                                            <span className="font-medium">
+                                                Revision {c.revision}
+                                            </span>{' '}
+                                            <span className="text-muted-foreground">
+                                                · {c.by} ·{' '}
+                                                {formatDateTime(c.at)}
+                                            </span>
+                                            <p>{c.reason}</p>
+                                            <p className="text-xs text-muted-foreground">
+                                                {c.correctedRevision
+                                                    ? `Corrected in revision ${c.correctedRevision}.`
+                                                    : 'Waiting for the correction.'}
+                                            </p>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </PanelBody>
+                        </Panel>
+                    )}
+                    {can.requestCorrection && (
+                        <CorrectionForm entryId={entry.id} />
                     )}
                     {can.review && (
                         <ReviewForm
@@ -187,6 +272,9 @@ export default function EntryShow({
                                 </Detail>
                                 <Detail label="Written by">
                                     {entry.creator}
+                                    {entry.heldBy
+                                        ? `, carried on by ${entry.heldBy}`
+                                        : ''}
                                 </Detail>
                                 <Detail label="Submitted">
                                     {entry.submittedAt
@@ -272,6 +360,7 @@ export default function EntryShow({
                     {entry.calculation && (
                         <CalculationPanel calculation={entry.calculation} />
                     )}
+                    {entry.day && <DaySummaryPanel day={entry.day} />}
 
                     {(entry.related?.length ?? 0) > 0 && (
                         <Panel>
@@ -623,6 +712,63 @@ function AnswerTable({ table }: { table: NonNullable<Answer['table']> }) {
                 )}
             </table>
         </div>
+    );
+}
+
+/** ADR-0037 A11: reopens a reviewed or finalized entry for correction, with the reason. */
+function CorrectionForm({ entryId }: { entryId: string }) {
+    const [open, setOpen] = useState(false);
+    const [reason, setReason] = useState('');
+    const [busy, setBusy] = useState(false);
+    const errors = usePage().props.errors as Record<string, string>;
+
+    if (!open) {
+        return (
+            <div>
+                <Button variant="outline" onClick={() => setOpen(true)}>
+                    Request a correction
+                </Button>
+            </div>
+        );
+    }
+
+    return (
+        <Panel>
+            <PanelHeader
+                title="Request a correction"
+                description="The entry goes back to its author as returned. Their correction is a new revision and is reviewed again; this revision stays as it is."
+            />
+            <PanelBody className="grid gap-3">
+                <TextArea
+                    label="What needs correcting"
+                    value={reason}
+                    onChange={setReason}
+                    error={errors.reason}
+                    rows={3}
+                />
+                <div className="flex gap-2">
+                    <Button
+                        disabled={busy || reason.trim().length < 3}
+                        onClick={() => {
+                            setBusy(true);
+                            router.post(
+                                correction(entryId).url,
+                                { reason },
+                                {
+                                    preserveScroll: true,
+                                    onFinish: () => setBusy(false),
+                                },
+                            );
+                        }}
+                    >
+                        Send for correction
+                    </Button>
+                    <Button variant="ghost" onClick={() => setOpen(false)}>
+                        Cancel
+                    </Button>
+                </div>
+            </PanelBody>
+        </Panel>
     );
 }
 

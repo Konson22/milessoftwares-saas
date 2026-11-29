@@ -24,7 +24,8 @@ export type FieldType =
     | 'signature'
     | 'location'
     | 'calculated'
-    | 'table';
+    | 'table'
+    | 'reference';
 
 /** A template field, as app/Logbook/Fields.php keeps it. */
 export type FieldDef = {
@@ -50,8 +51,12 @@ export type FieldDef = {
     /** Answers that open an exception (yes/no or single choice). */
     exception_values?: string[];
     exception_severity?: 'low' | 'medium' | 'high' | 'critical';
+    /** ADR-0037 phase 6: a failed check restricts the entry's asset. */
+    exception_restriction?: 'restricted' | 'out_of_service';
     /** Resource fields: only resources of this type, or of the category with this name. */
     resource_type?: string;
+    /** ADR-0037 A3: a reference field's kind of record. */
+    refers_to?: 'rental' | 'booking' | 'checkout' | 'entry' | 'task';
     /** ADR-0031: the field naming the entry's asset, and the assets linked to the sheet. */
     subject?: boolean;
     resource_ids?: string[];

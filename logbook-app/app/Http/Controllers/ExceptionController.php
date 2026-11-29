@@ -8,6 +8,7 @@ use App\Logbook\Attachments;
 use App\Logbook\Exceptions;
 use App\Logbook\MaintenanceWork;
 use App\Logbook\Member;
+use App\Logbook\Models\ExceptionEntry;
 use App\Logbook\Models\LogException;
 use App\Logbook\Models\LogResource;
 use App\Logbook\Models\Maintenance;
@@ -127,6 +128,12 @@ class ExceptionController extends Controller
                 'clearanceNote' => $exception->clearance_note,
                 'deferredUntil' => $exception->deferred_until?->toDateString(),
                 'duplicateOf' => $duplicateOf !== null ? ['id' => $duplicateOf->id, 'reference' => $duplicateOf->reference, 'title' => $duplicateOf->title] : null,
+                // Brief §45 D: later entries that reported the same problem, as far as the reader reaches.
+                'reportedAgain' => ExceptionEntry::query()->where('exception_id', $exception->id)
+                    ->whereIn('log_entry_id', Access::entries()->select('log_entries.id'))
+                    ->with('entry:id,reference,occurred_at,log_sheet_id', 'entry.sheet:id,name')->orderBy('created_at')->limit(50)->get()
+                    ->map(fn (ExceptionEntry $l) => ['id' => $l->entry->id, 'reference' => $l->entry->reference, 'sheet' => $l->entry->sheet->name,
+                        'recorded' => $l->recorded_value, 'at' => self::moment($l->created_at)])->values()->all(),
             ],
             'labels' => self::issueLabels(),
             'duplicateOptions' => $manages && $exception->isOpen()

@@ -48,6 +48,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property CarbonImmutable|null $submitted_at
  * @property CarbonImmutable|null $reviewed_at
  * @property string|null $reviewed_by
+ * @property string|null $context_type ADR-0037 A12: checkout, booking, rental_item or trip
+ * @property string|null $context_id
+ * @property string|null $held_by ADR-0037 A10: who carries the session on after a handover (null: its author)
+ * @property int $paused_seconds time paused, fixed at submission
+ * @property-read User|null $holder
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property-read Logbook $logbook
@@ -121,6 +126,12 @@ class Entry extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /** @return BelongsTo<User, $this> ADR-0037 A10: who carries the session on */
+    public function holder(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'held_by');
     }
 
     /** @return BelongsTo<User, $this> */

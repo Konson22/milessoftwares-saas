@@ -71,6 +71,13 @@ type Props = {
         clearanceNote: string | null;
         deferredUntil: string | null;
         duplicateOf: { id: string; reference: string; title: string } | null;
+        reportedAgain?: {
+            id: string;
+            reference: string | null;
+            sheet: string;
+            recorded: string | null;
+            at: string | null;
+        }[];
     };
     labels: IssueLabels;
     duplicateOptions: Option[];
@@ -193,6 +200,29 @@ export default function ExceptionPage({
                                         </Link>
                                     )}
                                 </Detail>
+                                {(x.reportedAgain?.length ?? 0) > 0 && (
+                                    <Detail label="Reported again">
+                                        <ul className="grid gap-1">
+                                            {x.reportedAgain!.map((r) => (
+                                                <li key={r.id}>
+                                                    <Link
+                                                        href={entry(r.id)}
+                                                        className="hover:underline"
+                                                    >
+                                                        {r.reference} ·{' '}
+                                                        {r.sheet}
+                                                    </Link>
+                                                    {r.recorded && (
+                                                        <span className="text-muted-foreground">
+                                                            {' '}
+                                                            ({r.recorded})
+                                                        </span>
+                                                    )}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </Detail>
+                                )}
                                 <Detail label="Field">{x.field}</Detail>
                                 <Detail label="Recorded">
                                     {x.recordedValue}

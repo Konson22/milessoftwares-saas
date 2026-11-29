@@ -121,7 +121,14 @@ export function activityBody(item: Item): Record<string, unknown> {
   if (item.calculation) body.calculation = item.calculation;
   // ADR-0032: the planned trip (only when the entry is made) and the trip's stops.
   if (item.dispatchId && item.serverId === null) body.dispatch_id = item.dispatchId;
+  // ADR-0037 A12: named when the entry is first sent.
+  if (item.context && item.serverId === null) {
+    body.context_type = item.context.type;
+    body.context_id = item.context.id;
+  }
   if (item.stops !== undefined) body.stops = item.stops;
+  // ADR-0037 A10: the session's events, each with its id (the server skips those it has).
+  if ((item.sessionEvents ?? []).length > 0) body.session_events = item.sessionEvents;
   return body;
 }
 

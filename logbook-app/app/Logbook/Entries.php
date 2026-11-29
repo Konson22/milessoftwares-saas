@@ -4,6 +4,7 @@ namespace App\Logbook;
 
 use App\Logbook\Models\Attachment;
 use App\Logbook\Models\Entry;
+use App\Logbook\Models\EntryCorrection;
 use App\Logbook\Models\EntryReview;
 use App\Logbook\Models\EntryRevision;
 use App\Logbook\Models\LogResource;
@@ -27,7 +28,9 @@ use Illuminate\Validation\ValidationException;
  *   sheet requires review, finalized when it does not;
  * - review: submitted only, never by the author; returning needs a comment.
  *
- * Finalized and reviewed entries never change.
+ * Finalized and reviewed entries never change in place: a correction
+ * request (ADR-0037 A11) sends one back to its author as returned, and
+ * the resubmission is a new revision, reviewed again.
  */
 final class Entries
 {
@@ -43,7 +46,7 @@ final class Entries
      * @param  array<string, mixed>  $input
      * @param  array{location?: array<string, mixed>|null, track_id?: string|null, source?: string}  $place  GPS (ADR-0028): kept only on sheets that take it
      * @param  'named'|'extra'|null  $scheduleLink  ADR-0030 §4.3: for the occurrence named, an extra reading, or (older clients) not said
-     * @param  array{shift_id?: string|null, activity_started_at?: string|null, activity_ended_at?: string|null, activity_entry_id?: string|null, phone_calculation?: array<string, mixed>|null}  $more  ADR-0030: the shift, the activity's start and end, the activity it belongs to, the phone's own estimate
+     * @param  array{shift_id?: string|null, activity_started_at?: string|null, activity_ended_at?: string|null, activity_entry_id?: string|null, phone_calculation?: array<string, mixed>|null, session_events?: list<mixed>, dispatch_id?: string|null, stops?: list<array<string, mixed>>|null, context_type?: string|null, context_id?: string|null}  $more  ADR-0030: the shift, the activity's start and end, the activity it belongs to, the phone's own estimate
      */
     public static function create(LogSheet $sheet, User $by, array $input, string $occurredAt, ?string $key, bool $submit, ?LogSheetVersion $version = null, ?string $occurrenceId = null, array $place = [], ?string $scheduleLink = null, array $more = []): Entry
     {
@@ -63,6 +66,14 @@ final class Entries
         $shiftId = Shifts::forEntry(Recording::settings($version)['shifts'] ?? 'off', $sheet->logbook_id, $more['shift_id'] ?? null);
         $activity = self::activityInput($more, $sheet->logbook_id, null);
         $dispatchId = is_string($more['dispatch_id'] ?? null) && $more['dispatch_id'] !== '' ? $more['dispatch_id'] : null;
+        // ADR-0037 A12: the record it was started from (a planned trip is one too).
+        $contextType = is_string($more['context_type'] ?? null) && $more['context_type'] !== '' ? $more['context_type'] : null;
+        $contextId = is_string($more['context_id'] ?? null) ? $more['context_id'] : null;
+        if ($contextType === 'trip') {
+            $dispatchId ??= $contextId;
+            $contextType = null;
+        }
+        $context = $contextType !== null ? EntryContexts::resolve($contextType, (string) $contextId, $by) : null;
         // ADR-0032 §5: kept only on sheets that record stops.
         $stops = Stops::setting($version) === 'off' ? null : (($more['stops'] ?? []) ?: null);
 
@@ -73,7 +84,9 @@ final class Entries
                 ? $occurrenceId : null;
             $scheduleLink = in_array($scheduleLink, ['named', 'extra'], true) ? $scheduleLink : null;
 
-            return DB::transaction(function () use ($sheet, $version, $by, $values, $occurredAt, $key, $submit, $occurrenceId, $gps, $scheduleLink, $shiftId, $activity, $dispatchId, $stops) {
+            $sessionEvents = is_array($more['session_events'] ?? null) ? array_values($more['session_events']) : [];
+
+            return DB::transaction(function () use ($sheet, $version, $by, $values, $occurredAt, $key, $submit, $occurrenceId, $gps, $scheduleLink, $shiftId, $activity, $dispatchId, $stops, $sessionEvents, $context) {
                 // ADR-0032 §4: the planned trip this entry records (the driver's own, still open).
                 $dispatch = $dispatchId !== null ? Dispatches::forNewEntry($dispatchId, $sheet, $by) : null;
                 $entry = Entry::query()->create([
@@ -94,8 +107,16 @@ final class Entries
                     'log_track_id' => $gps['log_track_id'],
                     'dispatch_id' => $dispatch?->id,
                     'stops' => $stops,
+                    'context_type' => $context['type'] ?? ($dispatch !== null ? 'trip' : null),
+                    'context_id' => $context['id'] ?? $dispatch?->id,
                 ]);
-                AuditTrail::record('entry.created', $entry, $by, ['version' => $version->version]);
+                if ($context !== null) {
+                    EntryContexts::check($entry, $context);
+                }
+                AuditTrail::record('entry.created', $entry, $by, ['version' => $version->version, ...($entry->context_type !== null ? ['from' => $entry->context_type] : [])]);
+                // ADR-0037 A10: one session at a time on an exclusive asset; the phone's offline events.
+                Sessions::checkExclusive($entry);
+                Sessions::fromPhone($entry, $by, $sessionEvents);
                 if ($dispatch !== null) {
                     Dispatches::started($dispatch, $entry);
                 }
@@ -119,7 +140,7 @@ final class Entries
      *
      * @param  array<string, mixed>  $input
      * @param  array{location?: array<string, mixed>|null, track_id?: string|null, source?: string}|null  $place  null: the location stays as it is
-     * @param  array{shift_id?: string|null, activity_started_at?: string|null, activity_ended_at?: string|null, activity_entry_id?: string|null, phone_calculation?: array<string, mixed>|null}  $more  a key left out keeps what the entry has
+     * @param  array{shift_id?: string|null, activity_started_at?: string|null, activity_ended_at?: string|null, activity_entry_id?: string|null, phone_calculation?: array<string, mixed>|null, session_events?: list<mixed>, dispatch_id?: string|null, stops?: list<array<string, mixed>>|null}  $more  a key left out keeps what the entry has
      */
     public static function update(Entry $entry, User $by, array $input, string $occurredAt, ?array $place = null, array $more = []): Entry
     {
@@ -140,6 +161,10 @@ final class Entries
                 $entry->forceFill(['stops' => $more['stops'] ?: null]);
             }
             $entry->save();
+            Sessions::checkExclusive($entry);
+            if (is_array($more['session_events'] ?? null)) {
+                Sessions::fromPhone($entry, $by, $more['session_events']);
+            }
 
             return $entry;
         });
@@ -218,7 +243,18 @@ final class Entries
             if (Recording::activity($version) !== null || Recording::mode($sheet, $version) === 'event') {
                 $entry->activity_started_at ??= $entry->occurred_at;
             }
+            // ADR-0037 A10: paused time is fixed now and left out of the duration.
+            $entry->resource_id = self::subjectOf($version, $values);
+            Sessions::checkExclusive($entry);
+            $entry->paused_seconds = Sessions::isSession($entry) ? Sessions::pausedSeconds($entry) : 0;
             $calculated = Calculations::atSubmit($entry);
+            // Brief §45 D: the asset's day as the records show it now, named, never copied.
+            if (DaySummary::enabled($version) && $entry->resource_id !== null) {
+                $calculated['calculation'] = [
+                    ...($calculated['calculation'] ?? ($entry->calculation === null ? [] : ['phone' => $entry->calculation['phone'] ?? null])),
+                    'day' => DaySummary::for($entry->resource_id, CarbonImmutable::instance($entry->occurred_at), $entry->id),
+                ];
+            }
             $first = $entry->revision === 0;
             $reference = $entry->reference ?? References::next($sheet->code);
             $revision = $entry->revision + 1;
@@ -254,6 +290,10 @@ final class Entries
                 'submitted_at' => now(),
             ]);
 
+            // ADR-0037 A11: the correction this resubmission answers.
+            EntryCorrection::query()->where('log_entry_id', $entry->id)->whereNull('corrected_revision')
+                ->update(['corrected_revision' => $revision, 'corrected_at' => now()]);
+
             AuditTrail::record($first ? 'entry.submitted' : 'entry.resubmitted', $entry, $by, [
                 'revision' => $revision,
                 'status' => $entry->status,
@@ -280,7 +320,8 @@ final class Entries
             if ($entry->status !== 'submitted') {
                 throw ValidationException::withMessages(['decision' => 'Only submitted entries are reviewed. This one is '.$entry->status.'.']);
             }
-            if ($entry->created_by === $by->id) {
+            // ADR-0037 A10: nobody who held the session reviews it either.
+            if (in_array($by->id, Sessions::hands($entry), true)) {
                 throw ValidationException::withMessages(['decision' => 'Nobody reviews their own entry.']);
             }
             if (! Access::reachesSheet($entry->sheet, 'review')) {
@@ -314,6 +355,54 @@ final class Entries
     }
 
     /**
+     * ADR-0037 A11: a correction of a reviewed or finalized entry, asked
+     * for by its author (or the person who carried the session on) or by a
+     * manager of its logbook, with the reason. It goes back to the author
+     * as returned; their resubmission is reviewed again.
+     */
+    public static function requestCorrection(Entry $entry, User $by, string $reason): Entry
+    {
+        return DB::transaction(function () use ($entry, $by, $reason) {
+            $entry = Entry::query()->whereKey($entry->id)->lockForUpdate()->firstOrFail();
+            if (! in_array($entry->status, ['reviewed', 'finalized'], true)) {
+                throw ValidationException::withMessages(['reason' => 'Only a reviewed or finalized entry is corrected this way. This one is '.$entry->status.'.']);
+            }
+            $own = Sessions::holder($entry) === $by->id;
+            if (! $own && ! Access::managesLogbook($entry->logbook)) {
+                abort(403, 'Only the author or a manager of the logbook asks for a correction.');
+            }
+            $reason = trim($reason);
+            if (mb_strlen($reason) < 3) {
+                throw ValidationException::withMessages(['reason' => 'Say what needs correcting.']);
+            }
+
+            EntryCorrection::query()->create([
+                'log_entry_id' => $entry->id,
+                'revision' => $entry->revision,
+                'reason' => mb_substr($reason, 0, 1000),
+                'requested_by' => $by->id,
+                'requested_by_name' => $by->name,
+                'requested_at' => now(),
+            ]);
+            $was = $entry->status;
+            // Corrected work is always reviewed again.
+            $entry->forceFill(['status' => 'returned', 'review_required' => true, 'reviewed_at' => null, 'reviewed_by' => null])->save();
+            AuditTrail::record('entry.correction_requested', $entry, $by, ['revision' => $entry->revision, 'was' => $was, 'reason' => mb_substr($reason, 0, 200)]);
+            if (Sessions::holder($entry) !== $by->id) {
+                Notifications::later(self::class, 'notifyCorrection', [$entry->id, $by->id]);
+            }
+
+            return $entry;
+        });
+    }
+
+    /** The correction asked for and not yet resubmitted, if any. */
+    public static function openCorrection(Entry $entry): ?EntryCorrection
+    {
+        return EntryCorrection::query()->where('log_entry_id', $entry->id)->whereNull('corrected_revision')->latest('requested_at')->first();
+    }
+
+    /**
      * Discards a draft that was never submitted, with its files.
      */
     public static function discard(Entry $entry, User $by): void
@@ -341,11 +430,15 @@ final class Entries
     public static function lockForAuthor(Entry $entry, User $by): Entry
     {
         $entry = Entry::query()->whereKey($entry->id)->lockForUpdate()->firstOrFail();
-        if ($entry->created_by !== $by->id) {
-            abort(403, 'Only the author changes an entry.');
+        // ADR-0037 A10: after an accepted handover, its receiver carries it on.
+        if (Sessions::holder($entry) !== $by->id) {
+            abort(403, $entry->held_by !== null ? 'This session was handed over: the person holding it changes it.' : 'Only the author changes an entry.');
         }
         if (! $entry->editable()) {
             throw ValidationException::withMessages(['entry' => 'This entry is '.$entry->status.' and can no longer be changed.']);
+        }
+        if (($pending = Sessions::pending($entry)) !== null) {
+            throw ValidationException::withMessages(['entry' => 'Waiting for '.Tasks::name((string) $pending->to_user_id).' to accept the handover. Withdraw it to change the entry.']);
         }
 
         return $entry;
@@ -501,6 +594,22 @@ final class Entries
             'subject_type' => 'entry', 'subject_id' => $entry->id, 'link' => "entries/{$entry->id}",
             'dedupe' => "entry:{$entry->id}:{$entry->status}:{$entry->revision}",
             'email' => $entry->status === 'returned',
+        ], null, $actorId);
+    }
+
+    public static function notifyCorrection(string $entryId, ?string $actorId): void
+    {
+        $entry = Entry::query()->with('sheet')->find($entryId);
+        $correction = $entry === null ? null : self::openCorrection($entry);
+        if ($entry === null || $correction === null || $entry->status !== 'returned') {
+            return;
+        }
+        Notifications::tell(Sessions::holder($entry), [
+            'category' => 'entry', 'event' => 'entry.correction',
+            'title' => ($entry->reference ?? 'An entry').' needs a correction',
+            'body' => $correction->requested_by_name.': '.$correction->reason,
+            'subject_type' => 'entry', 'subject_id' => $entry->id, 'link' => "entries/{$entry->id}",
+            'dedupe' => "entry:{$entry->id}:correction:{$correction->id}", 'email' => true,
         ], null, $actorId);
     }
 

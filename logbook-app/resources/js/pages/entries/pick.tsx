@@ -6,7 +6,14 @@ import { Panel } from '@miles/ui/components/panel';
 import type { WritableSheet } from '@/lib/logbook';
 import { create } from '@/routes/entries';
 
-export default function Pick({ sheets }: { sheets: WritableSheet[] }) {
+export default function Pick({
+    sheets,
+    context = null,
+}: {
+    sheets: WritableSheet[];
+    /** ADR-0037 A12: started from a check-out, booking, rental item or trip. */
+    context?: { key: string; label: string } | null;
+}) {
     const byLogbook = sheets.reduce<Record<string, WritableSheet[]>>(
         (groups, sheet) => {
             (groups[sheet.logbook] ??= []).push(sheet);
@@ -21,7 +28,11 @@ export default function Pick({ sheets }: { sheets: WritableSheet[] }) {
             <Head title="New entry" />
             <PageHeader
                 title="New entry"
-                description="Choose the log sheet to write on."
+                description={
+                    context
+                        ? `From ${context.label}: choose the log sheet to write on. Its asset and opening reading are filled in.`
+                        : 'Choose the log sheet to write on.'
+                }
             />
             {sheets.length === 0 ? (
                 <Panel>
@@ -45,7 +56,12 @@ export default function Pick({ sheets }: { sheets: WritableSheet[] }) {
                                     <Link
                                         key={sheet.id}
                                         href={create({
-                                            query: { sheet: sheet.id },
+                                            query: context
+                                                ? {
+                                                      sheet: sheet.id,
+                                                      context: context.key,
+                                                  }
+                                                : { sheet: sheet.id },
                                         })}
                                         className="rounded-lg border bg-card p-4 hover:border-primary"
                                     >

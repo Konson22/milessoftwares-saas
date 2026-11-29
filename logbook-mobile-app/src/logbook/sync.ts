@@ -1,6 +1,7 @@
 import { activityBody } from './activity';
 import type { Stop } from './vehicle-trips';
 import { clean, defaults } from './fields';
+import type { ServerSession } from './sessions';
 import type { EntryLocation, Item, Kit, KitSheet, LocalFile, LogbookStore, Review, ServerFile, ServerStatus, StoredVersion, Values } from './types';
 
 /*
@@ -64,6 +65,12 @@ export type ServerEntry = {
   activityEndedAt?: string | null;
   /** ADR-0032; absent from servers before it. */
   stops?: Stop[];
+  /** ADR-0037 A10; absent from servers before it. */
+  heldByMe?: boolean;
+  handedOver?: boolean;
+  session?: ServerSession | null;
+  /** ADR-0037 A11: why a reviewed entry came back for correction. */
+  correction?: { reason: string; by: string; at: string | null } | null;
 };
 
 export interface Transport {
@@ -246,6 +253,33 @@ export async function syncOne(store: LogbookStore, transport: Transport, files: 
   }
 }
 
+/**
+ * ADR-0037 A10: sends an open session as a draft (values, events, files),
+ * not submitted, so it can be handed over. Throws what the server says.
+ */
+export async function sendDraft(store: LogbookStore, transport: Transport, start: Item, now: () => Date = () => new Date()): Promise<Item> {
+  let item = start;
+  const save = async (next: Item) => {
+    item = { ...next, updatedAt: now().toISOString() };
+    await store.saveItem(item);
+  };
+  const entry =
+    item.serverId === null
+      ? await transport.create({ id: item.id, sheet_id: item.sheet.id, version_id: item.versionId, occurred_at: item.occurredAt, values: plain(item.values), submit: false, occurrence_id: item.scheduleLink === 'extra' ? null : (item.occurrenceId ?? null), ...place(item), ...activityBody(item) })
+      : await transport.update(item.serverId, { base_revision: item.revision, occurred_at: item.occurredAt, values: plain(item.values), ...place(item), ...activityBody(item) });
+  await save({ ...item, serverId: entry.id });
+  for (const id of [...item.removedFiles]) {
+    await transport.removeFile(id);
+    await save({ ...item, removedFiles: item.removedFiles.filter((x) => x !== id), serverFiles: item.serverFiles.filter((f) => f.id !== id) });
+  }
+  for (const file of item.files) {
+    if (file.serverId) continue;
+    const uploaded = await transport.upload(entry.id, file);
+    await save({ ...item, files: item.files.map((f) => (f.uri === file.uri ? { ...f, serverId: uploaded.id } : f)) });
+  }
+  return item;
+}
+
 /** The server's validation errors by field ("values.hours" → "hours"). */
 function fieldErrors(errors: Record<string, string[]>): Record<string, string> {
   const out: Record<string, string> = {};
@@ -287,6 +321,9 @@ function fromServer(item: Item, entry: ServerEntry): Item {
     ...(entry.activityEndedAt !== undefined ? { activityEndedAt: entry.activityEndedAt } : {}),
     // ADR-0032: the server's stops once it has them (an empty list stays absent on sheets without stops).
     ...(entry.stops !== undefined && (entry.stops.length > 0 || item.stops !== undefined) ? { stops: entry.stops } : {}),
+    // ADR-0037 A10: the server has every event sent; the phone keeps only what it adds next.
+    ...(entry.session !== undefined ? { serverSession: entry.session, sessionEvents: [] } : {}),
+    ...(entry.heldByMe !== undefined ? { heldByMe: entry.heldByMe } : {}),
   };
 }
 
@@ -329,8 +366,10 @@ export async function pullChanges(store: LogbookStore, transport: Transport, sco
 
   for (const entry of changed.entries) {
     const local = (entry.key ? await store.item(scope, entry.key) : null) ?? byServer.get(entry.id) ?? null;
+    // ADR-0037 A10: a session handed to this person (or back, declined) is theirs to carry on here.
+    const carryOn = entry.status === 'draft' && entry.heldByMe === true && !entry.session?.pending && (entry.handedOver === true || local?.awaitingHandover === true);
     // Drafts are the author's own work in progress where they started it.
-    if (!local && entry.status === 'draft') continue;
+    if (!local && entry.status === 'draft' && !carryOn) continue;
     // Unsent changes on the phone win until they are sent.
     if (local && local.status !== 'synced' && !(local.status === 'action_required' && local.error?.code === 'returned')) continue;
 
@@ -365,10 +404,15 @@ export async function pullChanges(store: LogbookStore, transport: Transport, sco
       next = {
         ...next,
         status: 'action_required',
-        error: { code: 'returned', message: entry.lastReview?.comment ?? 'A reviewer returned this entry for correction.' },
+        error: {
+          code: 'returned',
+          message: entry.correction ? `Correction asked by ${entry.correction.by}: ${entry.correction.reason}` : (entry.lastReview?.comment ?? 'A reviewer returned this entry for correction.'),
+        },
       };
+    } else if (carryOn) {
+      next = { ...next, status: 'draft', error: null, awaitingHandover: false };
     } else {
-      next = { ...next, status: 'synced', error: null };
+      next = { ...next, status: 'synced', error: null, ...(local?.awaitingHandover && !entry.session?.pending ? { awaitingHandover: false } : {}) };
     }
     await store.saveItem(next);
     updated++;

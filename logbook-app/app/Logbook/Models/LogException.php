@@ -43,6 +43,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $category
  * @property string|null $impact
  * @property string $restriction
+ * @property string|null $threshold_id ADR-0037 A7: the threshold whose band it was raised in
+ * @property 'warning'|'critical'|null $band
  * @property string|null $rental_agreement_id raised under a rental (ADR-0035)
  * @property string|null $client_key the phone's key when it raised it (ADR-0034 phase 4)
  * @property CarbonImmutable|null $cleared_at

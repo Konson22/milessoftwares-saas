@@ -57,7 +57,8 @@ final class Calculations
             }
             $start = null;
             $end = null;
-            $quantity = round($started->diffInSeconds($ended) / 3600, 2);
+            // ADR-0037 A10: paused time is not worked time.
+            $quantity = round(max(0, $started->diffInSeconds($ended) - $entry->paused_seconds) / 3600, 2);
             $source = 'recorded_duration';
         } else {
             $start = $number($activity['start_field']);

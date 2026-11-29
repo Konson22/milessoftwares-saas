@@ -122,8 +122,11 @@ it('ignores stops on sheets that do not take them, and allows none when optional
     $this->sheet = $optional;
     tripWithStops([])->assertSessionHasNoErrors();
     $this->sheet = $none;
-    // The same vehicle again: its odometer carries on from the last trip.
-    tripWithStops([tripStop('A', '10:00')], extra: ['values' => ['vehicle' => $this->car->id, 'start_km' => '10180', 'end_km' => '10300']])->assertSessionHasNoErrors();
+    // The same vehicle again, the next day (one trip at a time on a car): its odometer carries on.
+    tripWithStops([tripStop('A', '10:00')], extra: [
+        'occurred_at' => '2026-11-21T08:00', 'activity_started_at' => '2026-11-21T08:00', 'activity_ended_at' => '2026-11-21T17:00',
+        'values' => ['vehicle' => $this->car->id, 'start_km' => '10180', 'end_km' => '10300'],
+    ])->assertSessionHasNoErrors();
     expect(latestEntry()->stops)->toBeNull();
 });
 

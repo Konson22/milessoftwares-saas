@@ -46,7 +46,11 @@ final class Schedules
         $times = self::timesInput($data);
         $data['opens_time'] = $times[0]['opens'];
         $data['due_time'] = $times[0]['due'];
-        Recurrence::check($data, ['opens_time', 'due_time']);
+        Recurrence::check($data, ['opens_time', 'due_time'], hours: true);
+        // ADR-0037: every N hours is the first reading repeated through the day.
+        if ($data['frequency'] === 'hourly') {
+            $times = Recurrence::hourlyTimes($times[0], (int) $data['interval']);
+        }
         // One owner of "when is this sheet expected" (ADR-0030 §3): only a scheduled sheet takes schedules.
         if ($schedule === null && ! Recording::allowsSchedules($sheet)) {
             throw ValidationException::withMessages(['frequency' => 'This log sheet is recorded '.mb_strtolower(Recording::LABELS[Recording::mode($sheet)]).'. Make it a scheduled sheet in its template first.']);
@@ -114,8 +118,9 @@ final class Schedules
             $before = $schedule->exists ? self::summary($schedule) : null;
             $schedule->fill([
                 'frequency' => $data['frequency'],
-                'weekdays' => $data['frequency'] === 'weekly' ? array_values(array_map('intval', (array) $data['weekdays'])) : null,
-                'day_of_month' => $data['frequency'] === 'monthly' ? (int) $data['day_of_month'] : null,
+                'weekdays' => Recurrence::weekdaysFor($data),
+                'day_of_month' => Recurrence::dayOfMonthFor($data),
+                'interval' => Recurrence::intervalFor($data),
                 'opens_time' => $data['opens_time'],
                 'due_time' => $data['due_time'],
                 'times' => $times,
@@ -254,7 +259,7 @@ final class Schedules
             $tz = $schedule->timezone;
             $local = $now->setTimezone($tz);
             $from = $schedule->generate_from ?? $schedule->updated_at;
-            $dates = Recurrence::dates($schedule->frequency, $schedule->weekdays, $schedule->day_of_month, $schedule->starts_on, $schedule->ends_on, $local->subDays($lookback), $local->addDay(), $tz);
+            $dates = Recurrence::dates($schedule->frequency, $schedule->weekdays, $schedule->day_of_month, $schedule->starts_on, $schedule->ends_on, $local->subDays($lookback), $local->addDay(), $tz, $schedule->interval);
             if ($dates === []) {
                 continue;
             }
@@ -500,7 +505,7 @@ final class Schedules
         }
         if ($entry->status === 'reviewed') {
             $occurrence->forceFill([
-                'status' => $entry->occurred_at->lte($occurrence->due_at) ? 'completed' : 'late',
+                'status' => $occurrence->timeliness === 'on_time' ? 'completed' : 'late',
                 'reviewed_at' => $entry->reviewed_at,
                 'settled_at' => now(),
             ])->save();
@@ -697,7 +702,9 @@ final class Schedules
 
     private static function meet(ScheduleOccurrence $occurrence, Schedule $schedule, Entry $entry): void
     {
-        $onTime = $entry->occurred_at->lte($occurrence->due_at);
+        // Brief §45 K: once marked missed, a later entry fills it as late, whatever time it
+        // gives; the lateness is never erased.
+        $onTime = $occurrence->status !== 'missed' && $entry->occurred_at->lte($occurrence->due_at);
         $waitForReview = $schedule->completion === 'reviewed' && $entry->status !== 'reviewed';
         $occurrence->forceFill([
             'log_entry_id' => $entry->id,
@@ -720,6 +727,7 @@ final class Schedules
             'resource' => $schedule->resource_id !== null ? LogResource::query()->find($schedule->resource_id)?->label() : null,
             'weekdays' => $schedule->weekdays,
             'day_of_month' => $schedule->day_of_month,
+            'interval' => $schedule->interval,
             'times' => self::times($schedule),
             'late_minutes' => $schedule->late_minutes,
             'responsible' => $schedule->responsible_id !== null ? Tasks::name($schedule->responsible_id) : null,

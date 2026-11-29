@@ -1,6 +1,6 @@
 /// <reference types="jest" />
 import { MemoryStore } from './memory-store';
-import { backoff, buckets, classify, finalize, newItem, pullChanges, syncAll, syncOne, TransportError, type ServerEntry, type Transport } from './sync';
+import { backoff, buckets, classify, editable, finalize, newItem, pullChanges, sendDraft, syncAll, syncOne, TransportError, type ServerEntry, type Transport } from './sync';
 import type { Item, KitSheet, LocalFile, StoredVersion } from './types';
 
 /*
@@ -247,3 +247,54 @@ describe('corrections', () => {
     expect((await store.items(SCOPE))[0].values).toEqual({ reading: 99 });
   });
 });
+
+describe('sessions handed over (ADR-0037 A10)', () => {
+  it('sends an open session as a draft with its events, and takes in a session handed to this person', async () => {
+    const store = new MemoryStore();
+    const server = new FakeServer();
+    await store.saveVersion(SCOPE, version);
+    const open: Item = {
+      ...newItem('0193-session', SCOPE, sheet, version, now()),
+      values: { reading: '10' },
+      activityStartedAt: '2026-11-19T07:00:00Z',
+      activityEndedAt: null,
+      sessionEvents: [{ id: 'ev-1', type: 'pause', at: '2026-11-19T07:30:00Z' }],
+    };
+    await store.saveItem(open);
+    const create = jest.spyOn(server, 'create');
+    const sent = await sendDraft(store, server, open, now);
+    expect(sent.serverId).toBe('e1');
+    expect(create.mock.calls[0][0]).toMatchObject({ submit: false, session_events: [{ id: 'ev-1', type: 'pause' }] });
+    expect(server.calls).toEqual(['create']);
+
+    // Another person's session, handed to this one and accepted: it arrives as a draft to carry on.
+    server.entries.set('e9', {
+      ...server.entries.get('e1')!, id: 'e9', key: 'their-phone-id', heldByMe: true, handedOver: true,
+      session: { state: 'running', startedAt: '2026-11-19T06:00:00Z', endedAt: null, pausedSeconds: 0, workedSeconds: 0, holder: { id: 'u1', name: 'Me' }, pending: null, events: [] },
+    });
+    server.entries.delete('e1');
+    await pullChanges(store, server, SCOPE, now);
+    const taken = (await store.items(SCOPE)).find((i) => i.serverId === 'e9')!;
+    expect(taken.status).toBe('draft');
+    expect(editable(taken)).toBe(true);
+    expect(taken.heldByMe).toBe(true);
+  });
+});
+
+describe('corrections after review (ADR-0037 A11)', () => {
+  it('shows why a reviewed entry came back', async () => {
+    const store = new MemoryStore();
+    const server = new FakeServer();
+    await ready(store);
+    await syncAll(store, server, noFiles, SCOPE, now);
+    const entry = [...server.entries.values()][0];
+    entry.status = 'returned';
+    entry.lastReview = { revision: 1, decision: 'reviewed', comment: null, reviewer: 'Rev', decidedAt: null };
+    entry.correction = { reason: 'Wrong meter reading', by: 'Manager', at: null };
+    await pullChanges(store, server, SCOPE, now);
+    const item = (await store.items(SCOPE))[0];
+    expect(item.status).toBe('action_required');
+    expect(item.error?.message).toBe('Correction asked by Manager: Wrong meter reading');
+  });
+});
+

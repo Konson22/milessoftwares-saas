@@ -5,6 +5,11 @@ import {
     Boxes,
     CalendarCheck,
     CalendarClock,
+    CalendarDays,
+    Building2,
+    Gauge,
+    Printer,
+    Timer,
     CheckCheck,
     ClipboardCheck,
     FileDown,
@@ -63,6 +68,22 @@ import {
     TimelineView,
     TrendsView,
 } from '@/components/report-views';
+import type {
+    CalendarData,
+    DepartmentsData,
+    MeasurementData,
+    SessionGroup,
+    SessionsData,
+} from '@/components/sheet-views';
+import {
+    CalendarView,
+    DepartmentsView,
+    MeasurementView,
+    SessionSummaryView,
+    SessionsView,
+} from '@/components/sheet-views';
+import type { SavedReport } from '@/components/saved-reports';
+import { SavedReportsBar } from '@/components/saved-reports';
 import { useCan } from '@/lib/access';
 import { formatDate } from '@/lib/logbook';
 import {
@@ -70,6 +91,7 @@ import {
     csv,
     stopsCsv,
     index,
+    paper,
     pdf,
     summaryExport,
 } from '@/routes/reports';
@@ -94,12 +116,16 @@ type ReportFilters = Filters & {
 type View =
     | 'overview'
     | 'table'
+    | 'calendar'
     | 'timeline'
+    | 'sessions'
     | 'trends'
+    | 'measurement'
     | 'map'
     | 'activities'
     | 'assets'
-    | 'compliance';
+    | 'compliance'
+    | 'departments';
 
 type Props = {
     filters: ReportFilters;
@@ -120,6 +146,20 @@ type Props = {
     assets: { rows: AssetRow[]; truncated: boolean } | null;
     measurements: MeasurementGroup[] | null;
     compliance: ComplianceData | null;
+    /** ADR-0037 A13. */
+    calendar: CalendarData | null;
+    sessions: SessionsData | null;
+    measurement: MeasurementData | null;
+    sessionSummary: {
+        byAsset: SessionGroup[];
+        byPerson: SessionGroup[];
+    } | null;
+    departments: DepartmentsData | null;
+    savedReports: SavedReport[];
+    savedId: string | null;
+    month: string | null;
+    field: string | null;
+    periods: Record<string, string>;
     /** The filters applied, in words: what exports say at their head. */
     applied: string[];
     counts: {
@@ -212,12 +252,16 @@ const VIEWS: {
 }[] = [
     { key: 'overview', label: 'Overview', icon: LayoutDashboard },
     { key: 'table', label: 'Table', icon: Table2 },
+    { key: 'calendar', label: 'Calendar', icon: CalendarDays },
     { key: 'timeline', label: 'Timeline', icon: CalendarClock },
+    { key: 'sessions', label: 'Sessions', icon: Timer },
     { key: 'trends', label: 'Trends', icon: LineChart },
+    { key: 'measurement', label: 'Measurement', icon: Gauge },
     { key: 'map', label: 'Map', icon: MapIcon },
     { key: 'activities', label: 'Activities and fuel', icon: Fuel },
     { key: 'assets', label: 'By asset', icon: Boxes },
     { key: 'compliance', label: 'Scheduled compliance', icon: CalendarCheck },
+    { key: 'departments', label: 'Departments', icon: Building2 },
 ];
 
 const number = (n: number | null) =>
@@ -272,6 +316,16 @@ export default function Reports({
     assets,
     measurements,
     compliance,
+    calendar,
+    sessions,
+    measurement,
+    sessionSummary,
+    departments,
+    savedReports,
+    savedId,
+    month,
+    field,
+    periods: savedPeriods,
     options,
     counts,
     issues,
@@ -335,6 +389,47 @@ export default function Reports({
                                         <FileSpreadsheet /> Export stops
                                     </a>
                                 </Button>
+                            )}
+                            {sheet !== null && (
+                                <Button asChild variant="outline">
+                                    <a href={paper({ query }).url}>
+                                        <Printer /> Print sheet
+                                    </a>
+                                </Button>
+                            )}
+                            {(view === 'departments' ||
+                                view === 'sessions') && (
+                                <>
+                                    {(['csv', 'pdf'] as const).map((format) => (
+                                        <Button
+                                            key={format}
+                                            asChild
+                                            variant="outline"
+                                        >
+                                            <a
+                                                href={
+                                                    summaryExport(
+                                                        {
+                                                            report: view,
+                                                            format,
+                                                        },
+                                                        { query },
+                                                    ).url
+                                                }
+                                            >
+                                                {format === 'csv' ? (
+                                                    <FileSpreadsheet />
+                                                ) : (
+                                                    <FileDown />
+                                                )}{' '}
+                                                {view === 'departments'
+                                                    ? 'Departments'
+                                                    : 'Sessions'}{' '}
+                                                {format.toUpperCase()}
+                                            </a>
+                                        </Button>
+                                    ))}
+                                </>
                             )}
                             {(view === 'assets' || view === 'compliance') && (
                                 <>
@@ -658,6 +753,15 @@ export default function Reports({
                             </EntryFilters>
                         </div>
                     )}
+                    <SavedReportsBar
+                        reports={savedReports}
+                        current={savedId}
+                        view={view}
+                        filters={query}
+                        options={{ month, field }}
+                        quickPeriod={current}
+                        periods={savedPeriods}
+                    />
                 </section>
 
                 <nav
@@ -695,6 +799,50 @@ export default function Reports({
                 )}
                 {view === 'trends' && (
                     <TrendsView trends={trends} sheetChosen={sheet !== null} />
+                )}
+                {view === 'calendar' && calendar && (
+                    <CalendarView
+                        data={calendar}
+                        onMonth={(month) =>
+                            router.get(
+                                index().url,
+                                { ...query, view: 'calendar', month },
+                                { preserveScroll: true },
+                            )
+                        }
+                        onDay={(day) =>
+                            router.get(index().url, {
+                                ...query,
+                                from: day,
+                                to: day,
+                                view: 'table',
+                            })
+                        }
+                    />
+                )}
+                {view === 'sessions' && sessions && (
+                    <>
+                        <SessionsView data={sessions} />
+                        {sessionSummary && (
+                            <SessionSummaryView {...sessionSummary} />
+                        )}
+                    </>
+                )}
+                {view === 'departments' && departments && (
+                    <DepartmentsView data={departments} />
+                )}
+                {view === 'measurement' && (
+                    <MeasurementView
+                        data={measurement}
+                        sheetChosen={sheet !== null}
+                        onField={(field) =>
+                            router.get(
+                                index().url,
+                                { ...query, view: 'measurement', field },
+                                { preserveScroll: true },
+                            )
+                        }
+                    />
                 )}
                 {view === 'map' && map && <MapView map={map} />}
                 {view === 'activities' && activities && (

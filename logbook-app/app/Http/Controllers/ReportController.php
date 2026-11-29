@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Logbook\Access;
 use App\Logbook\AssetReports;
+use App\Logbook\DepartmentReports;
 use App\Logbook\Entries;
 use App\Logbook\Exceptions;
 use App\Logbook\Fields;
@@ -25,6 +26,8 @@ use App\Logbook\Models\Track;
 use App\Logbook\Recording;
 use App\Logbook\Reports;
 use App\Logbook\ResourceCategories;
+use App\Logbook\SavedReports;
+use App\Logbook\SheetViews;
 use App\Logbook\Stops;
 use App\Logbook\Tasks;
 use App\Logbook\Timeline;
@@ -55,9 +58,14 @@ class ReportController extends Controller
 
     public function index(Request $request): Response
     {
-        $filters = $request->validate([...Reports::rules(), 'view' => ['nullable', Rule::in(self::VIEWS)], 'page' => ['nullable', 'integer', 'min:1']]);
+        $filters = $request->validate([...Reports::rules(), 'view' => ['nullable', Rule::in(self::VIEWS)], 'page' => ['nullable', 'integer', 'min:1'],
+            // ADR-0037 A13: the calendar's month and the measurement's field.
+            'month' => ['nullable', 'date_format:Y-m'], 'field' => ['nullable', 'string', 'max:64'], 'saved' => ['nullable', 'uuid']]);
         $view = (string) ($filters['view'] ?? 'overview');
-        unset($filters['view'], $filters['page']);
+        $month = isset($filters['month']) ? (string) $filters['month'] : null;
+        $field = isset($filters['field']) ? (string) $filters['field'] : null;
+        $saved = isset($filters['saved']) ? (string) $filters['saved'] : null;
+        unset($filters['view'], $filters['page'], $filters['month'], $filters['field'], $filters['saved']);
         $sheet = isset($filters['sheet']) ? Access::sheets()->whereKey((string) $filters['sheet'])->first() : null;
 
         // Only the open view is worked out (ADR-0029).
@@ -78,8 +86,19 @@ class ReportController extends Controller
             'assets' => $view === 'assets' ? AssetReports::assets($filters) : null,
             'measurements' => $view === 'assets' && $sheet !== null ? AssetReports::measurements($sheet, $filters) : null,
             'compliance' => $view === 'compliance' ? AssetReports::compliance($filters) : null,
+            'calendar' => $view === 'calendar' ? SheetViews::calendar($filters, $month) : null,
+            'sessions' => $view === 'sessions' ? SheetViews::sessions($filters) : null,
+            'sessionSummary' => $view === 'sessions' ? DepartmentReports::sessionSummary($filters) : null,
+            'departments' => $view === 'departments' ? DepartmentReports::departments($filters) : null,
+            'measurement' => $view === 'measurement' && $sheet !== null ? SheetViews::measurement($sheet, $filters, $field) : null,
             'applied' => Reports::describe($filters),
             'pdfLimit' => self::PDF_LIMIT,
+            // ADR-0037 A13.
+            'savedReports' => SavedReports::present($this->user()),
+            'savedId' => $saved,
+            'month' => $month,
+            'field' => $field,
+            'periods' => SavedReports::PERIODS,
         ]);
     }
 
@@ -151,7 +170,7 @@ class ReportController extends Controller
         ])->baseRoute('reports.index');
     }
 
-    public const VIEWS = ['overview', 'table', 'timeline', 'trends', 'map', 'activities', 'assets', 'compliance'];
+    public const VIEWS = ['overview', 'table', 'calendar', 'timeline', 'sessions', 'trends', 'measurement', 'map', 'activities', 'assets', 'compliance', 'departments'];
 
     /**
      * The asset or compliance report as CSV or PDF (ADR-0031 §13), with
@@ -159,10 +178,15 @@ class ReportController extends Controller
      */
     public function summaryExport(Request $request, string $report, string $format): StreamedResponse|HttpResponse
     {
-        abort_unless(in_array($report, ['assets', 'compliance'], true) && in_array($format, ['csv', 'pdf'], true), 404);
+        abort_unless(in_array($report, ['assets', 'compliance', 'departments', 'sessions'], true) && in_array($format, ['csv', 'pdf'], true), 404);
         $filters = $request->validate(Reports::rules());
         $tz = Workspace::current()->timezone ?? 'UTC';
-        [$title, $columns, $rows] = $report === 'assets' ? self::assetTable($filters) : self::complianceTable($filters);
+        [$title, $columns, $rows] = match ($report) {
+            'assets' => self::assetTable($filters),
+            'compliance' => self::complianceTable($filters),
+            'departments' => self::departmentTable($filters),
+            default => self::sessionTable($filters),
+        };
 
         return self::download($title, $columns, $rows, Reports::describe($filters), 'logbook-'.$report.'-'.now($tz)->format('Y-m-d'), $format, $this->user()->name);
     }
@@ -196,6 +220,37 @@ class ReportController extends Controller
             }
             fclose($out);
         }, $name.'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /**
+     * ADR-0037 A13.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array{0: string, 1: list<string>, 2: list<list<mixed>>}
+     */
+    private static function departmentTable(array $filters): array
+    {
+        $report = DepartmentReports::departments($filters);
+        $line = fn (string $label, array $r) => [$label, $r['logbooks'], $r['sheets'], $r['entries'], $r['awaiting'], $r['returned'], $r['expected'], $r['onTime'], $r['late'], $r['missed'],
+            $r['compliance'] === null ? null : $r['compliance'].'%', $r['openExceptions'], $r['critical'], $r['overdueTasks']];
+
+        return ['Departments', ['Department', 'Logbooks', 'Log sheets', 'Entries', 'Awaiting review', 'Returned', 'Expected', 'On time', 'Late', 'Missed', 'On-time rate', 'Open exceptions', 'Critical', 'Overdue tasks'],
+            [...array_map(fn (array $r) => $line($r['label'], $r), $report['rows']), $line('Total', $report['totals'])]];
+    }
+
+    /**
+     * ADR-0037 A13: closed sessions by asset, then by person.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array{0: string, 1: list<string>, 2: list<list<mixed>>}
+     */
+    private static function sessionTable(array $filters): array
+    {
+        $report = DepartmentReports::sessionSummary($filters);
+        $line = fn (string $by, array $r) => [$by, $r['label'], $r['sessions'], round($r['minutes'] / 60, 2), round($r['paused'] / 60, 2), $r['km'], $r['hours'], $r['fuel']];
+
+        return ['Sessions', ['By', 'Asset or person', 'Sessions', 'Hours recorded', 'Hours paused', 'Distance (km)', 'Running (h)', 'Fuel estimated (L)'],
+            [...array_map(fn (array $r) => $line('Asset', $r), $report['byAsset']), ...array_map(fn (array $r) => $line('Person', $r), $report['byPerson'])]];
     }
 
     /**
@@ -470,6 +525,30 @@ class ReportController extends Controller
                 'answers' => self::answers($e->version->fields, $e->values, $e->attachments),
             ]),
         ])->setPaper('a4', 'landscape')->download('logbook-entries-'.now($tz)->format('Y-m-d').'.pdf');
+    }
+
+    /**
+     * ADR-0037 A13: one sheet as on paper, a page per week, a column per
+     * field. Same filters and limit as the entries PDF.
+     */
+    public function paper(Request $request): HttpResponse
+    {
+        $filters = $request->validate([...Reports::rules(), 'sheet' => ['required', 'uuid']]);
+        $sheet = Access::sheets()->whereKey((string) $filters['sheet'])->firstOrFail();
+        $total = Reports::query($filters)->count();
+        if ($total > self::PDF_LIMIT) {
+            throw ValidationException::withMessages(['export' => "{$total} entries match. A printed sheet holds at most ".self::PDF_LIMIT.'; narrow the period.']);
+        }
+        $tz = Workspace::current()->timezone ?? 'UTC';
+
+        return Pdf::loadView('logbook.sheet-paper', [
+            'organization' => Workspace::current()?->display_name,
+            'sheet' => $sheet,
+            'applied' => Reports::describe($filters),
+            'timezone' => $tz,
+            'printedBy' => $this->user()->name,
+            ...SheetViews::paper($sheet, $filters, self::PDF_LIMIT),
+        ])->setPaper('a4', 'landscape')->download(strtolower($sheet->code).'-sheet-'.now($tz)->format('Y-m-d').'.pdf');
     }
 
     /** A cell a spreadsheet will not run as a formula (same rule as M&E exports). */

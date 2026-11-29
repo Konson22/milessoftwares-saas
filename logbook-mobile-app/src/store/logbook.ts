@@ -3,8 +3,8 @@ import { create } from 'zustand';
 
 import { files } from '@/logbook/capture';
 import { SqliteStore } from '@/logbook/sqlite-store';
-import { anythingDue, finalize, newItem, pullChanges, purgeOld, refreshKit, retryNow, syncAll, type SyncOutcome } from '@/logbook/sync';
-import { api } from '@/logbook/transport';
+import { anythingDue, finalize, newItem, pullChanges, purgeOld, refreshKit, retryNow, sendDraft, syncAll, type SyncOutcome } from '@/logbook/sync';
+import { api, sessionApi } from '@/logbook/transport';
 import type { Item, Kit, KitSheet, LocalFile, Values } from '@/logbook/types';
 import { uuidv7 } from '@/logbook/uuid';
 import type { Dispatch } from '@/logbook/vehicle-trips';
@@ -41,7 +41,10 @@ interface LogbookState {
   retryFailed(): Promise<number>;
   /** A new draft; from a reminder, for its expected entry (one draft per expected entry). */
   /** resourceId: an inspection started from an asset's page (ADR-0034 phase 4) names that asset. */
-  start(sheet: KitSheet, options?: { occurrenceId?: string; dispatch?: Dispatch; resourceId?: string }): Promise<Item>;
+  start(
+    sheet: KitSheet,
+    options?: { occurrenceId?: string; dispatch?: Dispatch; resourceId?: string; context?: NonNullable<Item['context']>; prefill?: Values },
+  ): Promise<Item>;
   /** Keeps what was typed. A returned entry being corrected becomes a draft until it is sent again. */
   saveDraft(
     item: Item,
@@ -49,6 +52,8 @@ interface LogbookState {
   ): Promise<Item>;
   finish(item: Item): Promise<Record<string, string>>;
   discardDraft(item: Item): Promise<void>;
+  /** ADR-0037 A10: sends the open session as a draft and hands it to another member (online). */
+  handOver(item: Item, toUserId: string, note: string): Promise<void>;
 }
 
 let running: Promise<SyncOutcome | null> | null = null;
@@ -176,15 +181,37 @@ export const useLogbook = create<LogbookState>((set, get) => ({
     if (!version) throw new Error('This log sheet is not on the phone yet. Connect, then open Sync and update the sheets.');
     const made = newItem(uuidv7(Date.now(), (n) => Crypto.getRandomBytes(n)), scope, sheet, version, new Date(), options.occurrenceId ?? null);
     // From a planned trip: its vehicle chosen, and the trip named so the server links them.
-    const item: Item =
+    const started: Item =
       options.dispatch && sheet.subject
         ? { ...made, dispatchId: options.dispatch.id, values: { ...made.values, [sheet.subject]: options.dispatch.resourceId } }
         : options.resourceId && sheet.subject
           ? { ...made, values: { ...made.values, [sheet.subject]: options.resourceId } }
           : made;
+    // ADR-0037 A12: from a check-out or rental item, its record named and its values filled in.
+    const item: Item = options.context ? { ...started, context: options.context, values: { ...started.values, ...(options.prefill ?? {}) } } : started;
     await store.saveItem(item);
     await get().reload();
     return item;
+  },
+
+  async handOver(item, toUserId, note) {
+    const sent = await sendDraft(store, api, item);
+    if (!sent.serverId) throw new Error('The session could not be sent.');
+    const entry = await sessionApi.handover(sent.serverId, toUserId, note);
+    await store.saveItem({
+      ...sent,
+      status: 'synced',
+      serverStatus: entry.status,
+      revision: entry.revision,
+      serverSession: entry.session ?? null,
+      sessionEvents: [],
+      awaitingHandover: true,
+      heldByMe: entry.heldByMe ?? true,
+      error: null,
+      syncedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    await get().reload();
   },
 
   async saveDraft(item, changes) {

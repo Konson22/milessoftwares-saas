@@ -10,6 +10,7 @@ import {
     TextField,
 } from '@/components/fields';
 import { Toggle } from '@/components/work';
+import { create as entryCreate, show as entryShow } from '@/routes/entries';
 import { show as exceptionShow } from '@/routes/exceptions';
 import { show as maintenanceShow } from '@/routes/maintenance';
 import * as items from '@/routes/rentals/items';
@@ -39,6 +40,16 @@ export type RentalItemRow = {
     verifiedBy: string | null;
     verificationNote: string | null;
     overdue: boolean;
+};
+
+/** ADR-0037 A12: an entry started from a rental item. */
+export type ContextEntry = {
+    id: string;
+    reference: string | null;
+    sheet: string;
+    status: string;
+    occurredAt: string;
+    by: string;
 };
 
 export type RentalIssue = {
@@ -437,12 +448,16 @@ export function RentalItemsPanel({
     can,
     me,
     options,
+    entries = {},
+    canRecord = false,
 }: {
     rental: string;
     rows: RentalItemRow[];
     can: Can;
     me: string | null;
     options: Options;
+    entries?: Record<string, ContextEntry[]>;
+    canRecord?: boolean;
 }) {
     return (
         <Panel>
@@ -484,6 +499,28 @@ export function RentalItemsPanel({
                                         <div className="text-xs text-muted-foreground">
                                             {i.location ?? '—'}
                                         </div>
+                                        {(entries[i.id] ?? []).length > 0 && (
+                                            <div className="mt-1 text-xs">
+                                                {(entries[i.id] ?? []).map(
+                                                    (e, n) => (
+                                                        <span key={e.id}>
+                                                            {n > 0 ? ', ' : ''}
+                                                            <Link
+                                                                href={
+                                                                    entryShow(
+                                                                        e.id,
+                                                                    ).url
+                                                                }
+                                                                className="text-primary hover:underline"
+                                                            >
+                                                                {e.reference ??
+                                                                    e.sheet}
+                                                            </Link>
+                                                        </span>
+                                                    ),
+                                                )}
+                                            </div>
+                                        )}
                                     </td>
                                     <td className="px-4 py-2">
                                         {i.handedOverAt ? (
@@ -599,6 +636,22 @@ export function RentalItemsPanel({
                                                             />
                                                         )}
                                                     </Toggle>
+                                                )}
+                                            {canRecord &&
+                                                i.handedOverAt &&
+                                                !i.returnedAt && (
+                                                    <Link
+                                                        href={
+                                                            entryCreate({
+                                                                query: {
+                                                                    context: `rental_item:${i.id}`,
+                                                                },
+                                                            }).url
+                                                        }
+                                                        className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted"
+                                                    >
+                                                        Record an entry
+                                                    </Link>
                                                 )}
                                             {can.report && i.handedOverAt && (
                                                 <Toggle

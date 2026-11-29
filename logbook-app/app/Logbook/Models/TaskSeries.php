@@ -27,6 +27,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $frequency
  * @property list<int>|null $weekdays
  * @property int|null $day_of_month
+ * @property int|null $interval ADR-0037: hours (every N hours) or days (every N days)
  * @property string $start_time
  * @property string $due_time
  * @property string $timezone

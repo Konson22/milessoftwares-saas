@@ -6,6 +6,7 @@ use App\Logbook\Models\AccessGrant;
 use App\Logbook\Models\Entry;
 use App\Logbook\Models\Logbook;
 use App\Logbook\Models\LogSheet;
+use App\Logbook\Models\SessionEvent;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 
@@ -220,6 +221,10 @@ final class Access
 
         return Entry::query()->where(function (Builder $q) use ($member) {
             $q->where('created_by', $member->id)
+                // ADR-0037 A10: a session handed to them, or offered to them, or that they held.
+                ->orWhere('held_by', $member->id)
+                ->orWhereIn('id', SessionEvent::query()->select('log_entry_id')->where('type', 'handover')
+                    ->where(fn (Builder $h) => $h->where('to_user_id', $member->id)->orWhere('recorded_by', $member->id)))
                 ->orWhere(fn (Builder $readable) => self::limit($readable->where('status', '!=', 'draft'), ['review', 'view'], member: $member));
         });
     }
@@ -240,7 +245,10 @@ final class Access
 
         return self::limit(Entry::query(), ['review'], member: $member)
             ->where('status', 'submitted')
-            ->where('created_by', '!=', $member->id);
+            ->where('created_by', '!=', $member->id)
+            // ADR-0037 A10: nor a session they held.
+            ->whereNotIn('id', SessionEvent::query()->select('log_entry_id')->where('type', 'handover')
+                ->where('answer', 'accepted')->where('to_user_id', $member->id));
     }
 
     /**

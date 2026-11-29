@@ -116,6 +116,7 @@ trait PresentsWork
             'frequency' => $series->frequency,
             'weekdays' => $series->weekdays ?? [],
             'dayOfMonth' => $series->day_of_month,
+            'interval' => $series->interval,
             'startTime' => $series->start_time,
             'dueTime' => $series->due_time,
             'timezone' => $series->timezone,

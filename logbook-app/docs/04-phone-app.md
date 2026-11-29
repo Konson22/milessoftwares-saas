@@ -1,8 +1,8 @@
 # 4. The phone app
 
 **Miles Logbook** for Android (package `com.tatook.logbook`) is for the people who write the log,
-do the work and review it. Setting up logbooks, log sheets, schedules, resources, access,
-reports and the audit trail stays on the web.
+do the work, look after assets and review it. Setting up logbooks, log sheets, schedules, assets,
+access, reports and the audit trail stays on the web.
 
 ## Signing in
 
@@ -25,20 +25,28 @@ reports and the audit trail stays on the web.
 ## Menu
 
 The menu opens from the button at the top left, or by swiping in from the left edge. It shows
-who you are and the workspace.
+who you are and the workspace, in four groups:
 
-- **Home:** the tabs above.
-- **Reviews:** entries waiting for you (only if you review); mark them reviewed or return them
-  with a comment.
-- **Sync:** sync now, retry what failed, update log sheets, and see what has not been sent.
-- **Notifications** and **Account**.
+- **Daily work:** Home, New entry, My entries, Tasks.
+- **Assets:** My assets, Scan a label, Bookings (for people who request assets or run the
+  check-out desk), Rentals today (for people who record handovers and returns). See
+  [Assets on the phone](#assets-on-the-phone).
+- **Records:** Reviews (only if you review), Sync (sync now, retry what failed, update log
+  sheets, see what has not been sent), Notifications.
+- **You:** Account.
 
-Other screens, opened on top of the menu: an entry, a review, a task and a trip.
+Counts beside each line show what waits for you. Other screens open on top: an entry, a review,
+a task, a trip, an asset, a count.
 
 ## Writing entries
 
-- The form follows the log sheet exactly: the same field types, required fields, limits,
-  units and conditional fields as the web, checked by the same rules.
+- The form follows the log sheet exactly: the same field types (sections, checklists, ratings,
+  signatures, GPS points, calculated fields, tables, references…), required fields, limits,
+  units and rules as the web, checked against the same table of cases. Calculated fields are
+  shown as you type; the server works them out again and its value is kept.
+- A log sheet published with form features newer than the installed app says **Update the app
+  to fill this sheet**, and can be filled on the web meanwhile. The phone never sends an entry
+  it could not show properly.
 - Readings outside the normal range are warned about before sending, and still recorded.
 - **Photos** from the camera or gallery, and **files** from the phone, in file fields.
 - **Person** and **Resource** fields pick from the workspace's people and resources, downloaded
@@ -50,6 +58,20 @@ Other screens, opened on top of the menu: an entry, a review, a task and a trip.
 - **Location:** on log sheets that take one, **Take location** reads the phone's position once,
   with its accuracy, and warns when it is less accurate than the sheet asks. During a trip,
   the entry can be linked to it instead.
+
+## Sessions
+
+On event-based log sheets (a trip, a generator run), the entry is a session.
+
+- The **session card** shows it running: **Pause** and **Resume** (paused time is left out),
+  add a **reading** or a **note**, all also offline; they are sent with the entry.
+- **Hand over** to another person needs a connection. The person receiving it sees it under
+  **Handed to you** and confirms; the session then carries on in their name.
+- A session stays open across restarts and is never ended by the phone itself.
+- On sheets with exclusive use, an asset already in someone's open session is refused when the
+  phone syncs, with the reason.
+- A returned entry can carry a **correction request** ("Correction asked by…: reason"); correct
+  it and send it again, and it is reviewed again.
 
 ## Tasks on the phone
 
@@ -96,6 +118,24 @@ Only on log sheets set to record a route (template › Location), and only when 
 - **Earlier trips** lists the trips on this phone and whether each was sent. Ended trips the
   workspace has received leave the phone after 30 days.
 - The app asks only for location _while in use_; it never asks for background location.
+
+## Assets on the phone
+
+- **My assets:** the assets in your custody, assigned to you today, or on a transfer to you,
+  with their open issues. Cached to read offline.
+- **Scan a label** (camera, or type the code): opens the asset in your workspace. From the
+  asset: **Report issue**, **Ask for maintenance**, **Confirm receipt** of a transfer, **Start an
+  inspection** with the asset filled in, release it or check it in, **Book this asset**.
+- **Counts:** for people who verify, scan to mark assets found and answer each one. Closing a
+  count is done on the web.
+- **Bookings:** _Mine_ (what you hold, with **I have it** or **Decline**, and your requests),
+  _Book_ (choose a period, see what is free, choose assets, purpose, project, send) and _Desk_
+  (for check-out keepers: ready to go out, and out now to check in).
+- **Rentals today:** handovers and returns due, with condition, meter reading and damage.
+- Every one of these actions is kept on the phone, encrypted, until the server accepts it, and is
+  never done twice. One the server refuses stays with its reason until you dismiss it.
+- Scanning needs the camera; the app asks for it the first time. These screens need the latest
+  build of the app.
 
 ## Two separate statuses
 
