@@ -16,7 +16,7 @@ const base =
 
 export const button = {
     /** Main action on white: the logo blue, white text (5.5:1). */
-    primary: `${base} bg-site-accent text-white shadow-sm hover:bg-site-accent-hover`,
+    primary: `${base} bg-site-accent text-white hover:bg-site-accent-hover`,
     /** Emphasised alternative on white (Request a demo): dark logo green. */
     green: `${base} bg-site-green text-white shadow-sm hover:bg-site-green-hover`,
     /** Strong secondary action on light. */

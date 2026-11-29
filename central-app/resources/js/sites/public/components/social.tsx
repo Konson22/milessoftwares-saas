@@ -38,13 +38,18 @@ export const socialLinks = [
     },
 ];
 
-/** A round brand icon linking out, for the footer and the contact page. */
+/**
+ * A round brand icon linking out, for the footer, the contact page and
+ * (`small`) the header's contact strip.
+ */
 export function SocialIcon({
     link,
     className = '',
+    small = false,
 }: {
     link: (typeof socialLinks)[number];
     className?: string;
+    small?: boolean;
 }) {
     return (
         <a
@@ -52,11 +57,11 @@ export function SocialIcon({
             target="_blank"
             rel="noopener noreferrer"
             aria-label={`${link.label} (opens in a new tab)`}
-            className={`inline-flex size-10 items-center justify-center rounded-full transition-colors ${className}`}
+            className={`inline-flex ${small ? 'size-7' : 'size-10'} items-center justify-center rounded-full transition-colors ${className}`}
         >
             <svg
                 viewBox="0 0 24 24"
-                className="size-5"
+                className={small ? 'size-3.5' : 'size-5'}
                 fill="currentColor"
                 aria-hidden
             >

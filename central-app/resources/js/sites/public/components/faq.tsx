@@ -44,6 +44,33 @@ export function faq(trialDays: number): Question[] {
     ];
 }
 
+/** What people ask before getting in touch, on the contact page. */
+export function contactFaq(trialDays: number): Question[] {
+    return [
+        {
+            question: 'How quickly will you reply?',
+            answer: 'Within one working day, whether you use the form, email or WhatsApp. Every message reaches our team.',
+        },
+        {
+            question: 'Can I see the software before I decide?',
+            answer: `Yes. Ask for a demo with the Sales topic above and we walk you through it, or start a ${trialDays}-day free trial and try it yourself. No payment details are needed to start.`,
+        },
+        {
+            question:
+                'I already use Miles Global Softwares. Where do I get help?',
+            answer: 'Choose Support above, or write to us by email or WhatsApp. Tell us your business name and what you were doing, and add a screenshot if you can.',
+        },
+        {
+            question: 'Do you quote for custom software?',
+            answer: 'Yes. Choose Custom software and describe what you need: the people who will use it, the work it covers and any systems it should connect to. We reply with questions or a quotation.',
+        },
+        {
+            question: 'Can we partner with you?',
+            answer: 'We are glad to hear from resellers, implementers and organizations that want to roll our products out to their members. Choose Partnership and tell us about your organization.',
+        },
+    ];
+}
+
 /** Questions about trials and billing, on the pricing page. */
 export function pricingFaq(trialDays: number): Question[] {
     return [

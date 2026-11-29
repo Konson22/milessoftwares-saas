@@ -138,7 +138,7 @@ export default function Platform({ canonical }: Props) {
                                 </p>
                                 <span
                                     aria-hidden
-                                    className="absolute bottom-0 left-7 h-1 w-12 rounded-t-full bg-site-highlight sm:left-9"
+                                    className="absolute bottom-0 left-7 h-1 w-12 rounded-t-full bg-site-lime sm:left-9"
                                 />
                             </div>
                             <ul className="divide-y divide-site-line px-7 sm:px-9">
@@ -213,7 +213,7 @@ function WorkspacePicture() {
         <div aria-hidden className="relative mx-auto max-w-md py-8">
             <div className="relative rotate-[-2deg] rounded-xl bg-white shadow-2xl ring-1 ring-site-navy-line">
                 <div className="flex items-center gap-3 rounded-t-xl bg-site-accent-deep px-6 py-4">
-                    <span className="aspect-square w-4 bg-site-highlight [clip-path:polygon(0_0,100%_0,58%_50%,58%_100%,26%_100%,26%_50%,0_50%)]" />
+                    <span className="aspect-square w-4 bg-site-lime [clip-path:polygon(0_0,100%_0,58%_50%,58%_100%,26%_100%,26%_50%,0_50%)]" />
                     <span className="font-semibold text-white">
                         Your workspace
                     </span>
@@ -285,7 +285,7 @@ function WorkspacePicture() {
             </div>
 
             <div className="absolute top-2 -left-6 site-float">
-                <span className="inline-flex items-center gap-2 rounded-full bg-site-highlight px-4 py-2 text-sm font-bold text-site-night shadow-lg shadow-black/30">
+                <span className="inline-flex items-center gap-2 rounded-full bg-site-lime px-4 py-2 text-sm font-bold text-site-night shadow-lg shadow-black/30">
                     <ShieldCheck className="size-4" />
                     One sign-in
                 </span>

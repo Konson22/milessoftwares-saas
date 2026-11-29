@@ -122,9 +122,9 @@ export default function FinancePage({
 
             <ImageHero
                 picture={{
-                    src: '/images/hero/finance-hero.webp',
-                    small: '/images/hero/finance-hero-1280.webp',
-                    base: 'bg-[#012979]',
+                    src: '/images/hero/finance-hero-navy.webp',
+                    small: '/images/hero/finance-hero-navy-1280.webp',
+                    base: 'bg-site-navy',
                 }}
                 title={product.headline}
                 intro={product.subhead}
@@ -386,7 +386,7 @@ export default function FinancePage({
                 aria-labelledby="finance-cta-heading"
                 className="px-4 pb-16 sm:px-6 sm:pb-24 lg:px-8"
             >
-                <div className="site-dark mx-auto grid max-w-7xl items-center gap-8 rounded-xl bg-[#012979] px-6 py-12 sm:px-12 sm:py-16 lg:grid-cols-[1fr_auto]">
+                <div className="site-dark mx-auto grid max-w-7xl items-center gap-8 rounded-xl bg-site-navy px-6 py-12 sm:px-12 sm:py-16 lg:grid-cols-[1fr_auto]">
                     <div className="text-center lg:text-left">
                         <h2
                             id="finance-cta-heading"

@@ -4,12 +4,14 @@
 // Cuts the Miles Global Softwares logo variants from the official logo
 // (2172×724, white page): a globe mark on the left (blue and green lines,
 // a yellow arc, circuit traces, navy "MGS") and, to its right, "Miles
-// Global" in navy over "Softwares" in green.
+// Global" in navy over "Softwares" in green. The site uses no green text, so
+// "Softwares" is recoloured to the logo blue (#0068c8).
 //
 // The page and the white cells inside the globe are removed (every
 // near-white pixel goes), with the fringe within two pixels of them softened
 // by colour-to-alpha against white. The -light variants, for dark
-// backgrounds, turn the navy ("Miles Global" and "MGS") white.
+// backgrounds, turn the navy ("Miles Global" and "MGS") white and the blue
+// "Softwares" cyan (#00a8f0).
 //
 // The mark (logo-icon, favicons, apple-touch) is the globe, cropped from the
 // logo: everything left of x 800.
@@ -55,11 +57,26 @@ for ($y = 0; $y < $H; $y++) {
         [$bx0, $by0, $bx1, $by1] = [min($bx0, $x), min($by0, $y), max($bx1, $x), max($by1, $y)];
     }
 }
-printf("logo box %d,%d to %d,%d
-", $bx0, $by0, $bx1, $by1);
+printf("logo box %d,%d to %d,%d\n", $bx0, $by0, $bx1, $by1);
 
-/** For dark backgrounds: the navy ("Miles Global", "MGS") in white. */
-function lighten(GdImage $img): GdImage
+// "Softwares": the green lettering right of the globe (x 800 on) in blue.
+const TEXT_FROM = 800;
+for ($y = 0; $y < $H; $y++) {
+    for ($x = TEXT_FROM; $x < $W; $x++) {
+        $c = imagecolorat($cut, $x, $y);
+        $a = ($c >> 24) & 127;
+        [$r, $g, $b] = [($c >> 16) & 255, ($c >> 8) & 255, $c & 255];
+        if ($a < 127 && $g > $r + 40 && $g > $b + 40) {
+            imagesetpixel($cut, $x, $y, imagecolorallocatealpha($cut, 0x00, 0x68, 0xc8, $a));
+        }
+    }
+}
+
+/**
+ * For dark backgrounds: the navy ("Miles Global", "MGS") in white, and the
+ * blue "Softwares" (from x `$textFrom` on) in cyan.
+ */
+function lighten(GdImage $img, int $textFrom = PHP_INT_MAX): GdImage
 {
     $w = imagesx($img); $h = imagesy($img);
     $out = imagecreatetruecolor($w, $h);
@@ -71,7 +88,10 @@ function lighten(GdImage $img): GdImage
             $c = imagecolorat($img, $x, $y);
             $a = ($c >> 24) & 127;
             [$r, $g, $b] = [($c >> 16) & 255, ($c >> 8) & 255, $c & 255];
-            if ($a < 127 && $r < 60 && $g < 70 && $b < 140 && $b > $r + 30) {
+            if ($a === 127) continue;
+            if ($x >= $textFrom && $r === 0x00 && $g === 0x68 && $b === 0xc8) {
+                imagesetpixel($out, $x, $y, imagecolorallocatealpha($out, 0x00, 0xa8, 0xf0, $a));
+            } elseif ($r < 60 && $g < 70 && $b < 140 && $b > $r + 30) {
                 imagesetpixel($out, $x, $y, imagecolorallocatealpha($out, 255, 255, 255, $a));
             }
         }
@@ -113,10 +133,9 @@ $save = function (GdImage $img, string $path) {
 
 $pad = 4;
 $full = crop($cut, $bx0 - $pad, $by0 - $pad, $bx1 - $bx0 + 1 + 2 * $pad, $by1 - $by0 + 1 + 2 * $pad);
-$fullLight = lighten($full);
+$fullLight = lighten($full, TEXT_FROM - ($bx0 - $pad));
 [$fw, $fh] = [imagesx($full), imagesy($full)];
-printf("full %dx%d
-", $fw, $fh);
+printf("full %dx%d\n", $fw, $fh);
 
 // Wide logo, 320 px high (png) and 160 px (webp, the public site header).
 $h = 320; $w = (int) round($fw * $h / $fh);
@@ -159,5 +178,4 @@ foreach ($entries as $s => $png) {
     $data .= $png;
 }
 file_put_contents("$public/favicon.ico", $ico.$data);
-echo "favicon.ico 16/32/48
-";
+echo "favicon.ico 16/32/48\n";

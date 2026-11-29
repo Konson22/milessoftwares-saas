@@ -8,28 +8,28 @@
         @page { margin: 0; }
         * { box-sizing: border-box; }
         body { margin: 0; font-family: 'DejaVu Sans', sans-serif; font-size: 10pt; color: #1e293b; line-height: 1.45; }
-        .band { height: 8px; background: #0a68d6; }
-        .band span { display: block; height: 8px; width: 35%; background: #22a8f5; margin-left: 65%; }
+        .band { height: 8px; background: #0068c8; }
+        .band span { display: block; height: 8px; width: 35%; background: #00a8f0; margin-left: 65%; }
         .page { padding: 34px 44px 30px; }
         table { width: 100%; border-collapse: collapse; }
         td, th { vertical-align: top; }
         .logo { height: 54px; }
         .title { text-align: right; }
-        .title h1 { margin: 0; font-size: 24pt; letter-spacing: 2px; color: #021546; }
-        .title .kind { margin-top: 2px; font-size: 10pt; font-weight: bold; color: #0a68d6; text-transform: uppercase; letter-spacing: 1px; }
+        .title h1 { margin: 0; font-size: 24pt; letter-spacing: 2px; color: #001a54; }
+        .title .kind { margin-top: 2px; font-size: 10pt; font-weight: bold; color: #0068c8; text-transform: uppercase; letter-spacing: 1px; }
         .muted { color: #64748b; }
-        .label { font-size: 7.5pt; font-weight: bold; color: #0a68d6; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px; }
+        .label { font-size: 7.5pt; font-weight: bold; color: #0068c8; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px; }
         .parties { margin-top: 26px; }
         .parties td { width: 50%; }
         .parties td:first-child { padding-right: 28px; }
-        .strong { font-weight: bold; color: #021546; }
-        .meta { margin-top: 22px; background: #f3f8ff; border: 1px solid #dfe7f3; }
+        .strong { font-weight: bold; color: #001a54; }
+        .meta { margin-top: 22px; background: #e6f0fb; border: 1px solid #dfe7f3; }
         .meta td { padding: 10px 14px; width: 25%; border-right: 1px solid #dfe7f3; }
         .meta td:last-child { border-right: 0; }
-        .meta .value { font-weight: bold; color: #021546; }
-        .paid { color: #0059ad; }
+        .meta .value { font-weight: bold; color: #001a54; }
+        .paid { color: #0058aa; }
         .lines { margin-top: 24px; }
-        .lines th { background: #021546; color: #ffffff; text-align: left; font-size: 8pt; text-transform: uppercase; letter-spacing: 1px; padding: 9px 12px; }
+        .lines th { background: #001a54; color: #ffffff; text-align: left; font-size: 8pt; text-transform: uppercase; letter-spacing: 1px; padding: 9px 12px; }
         .lines th.amount, .lines td.amount { text-align: right; white-space: nowrap; }
         .lines .col-desc { width: 46%; }
         .lines .col-period { width: 30%; }
@@ -40,15 +40,15 @@
         .totals td { padding: 5px 12px; }
         .totals .key { text-align: right; width: 80%; color: #475569; }
         .totals .val { text-align: right; width: 20%; white-space: nowrap; }
-        .totals .grand td { border-top: 2px solid #021546; padding-top: 9px; font-size: 12pt; font-weight: bold; color: #021546; }
-        .note { margin-top: 26px; padding: 14px 16px; border-left: 4px solid #4fb0ff; background: #effaff; }
+        .totals .grand td { border-top: 2px solid #001a54; padding-top: 9px; font-size: 12pt; font-weight: bold; color: #001a54; }
+        .note { margin-top: 26px; padding: 14px 16px; border-left: 4px solid #7fd4ff; background: #e6f0fb; }
         .note p { margin: 0 0 4px; }
         .plans { margin-top: 22px; }
         .plans th { text-align: left; font-size: 8pt; color: #64748b; text-transform: uppercase; letter-spacing: 1px; padding: 6px 12px; border-bottom: 1px solid #dfe7f3; }
         .plans td { padding: 8px 12px; border-bottom: 1px solid #eef2f7; }
         .plans td.amount, .plans th.amount { text-align: right; }
         .footer { position: fixed; bottom: 0; left: 0; right: 0; padding: 14px 44px 18px; border-top: 1px solid #dfe7f3; font-size: 8pt; color: #64748b; text-align: center; }
-        .footer .brand { color: #021546; font-weight: bold; }
+        .footer .brand { color: #001a54; font-weight: bold; }
     </style>
 </head>
 <body>

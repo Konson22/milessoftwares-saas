@@ -145,7 +145,7 @@ export default function Products({ catalog, trialDays, canonical }: Props) {
                                 <span className="hidden sm:inline">
                                     {label}
                                 </span>
-                                <span className="rounded-full bg-white px-1.5 py-0.5 text-xs font-bold text-site-accent-ink ring-1 ring-site-line group-aria-pressed/choice:bg-site-highlight group-aria-pressed/choice:text-site-night group-aria-pressed/choice:ring-0 sm:px-2">
+                                <span className="rounded-full bg-white px-1.5 py-0.5 text-xs font-bold text-site-accent-ink ring-1 ring-site-line group-aria-pressed/choice:bg-site-lime group-aria-pressed/choice:text-site-night group-aria-pressed/choice:ring-0 sm:px-2">
                                     {count}
                                 </span>
                             </button>
@@ -294,14 +294,14 @@ function ProductsHero({
         <>
             <ImageHero
                 picture={{
-                    src: '/images/hero/products-hero-wide.webp',
-                    small: '/images/hero/products-hero-wide-1280.webp',
-                    base: 'bg-[#012a7f]',
+                    src: '/images/hero/products-hero-navy.webp',
+                    small: '/images/hero/products-hero-navy-1280.webp',
+                    base: 'bg-site-navy',
                 }}
                 title={
                     <>
                         One platform for{' '}
-                        <span className="text-[#9fe0ff]">
+                        <span className="text-site-highlight">
                             every part of your business.
                         </span>
                     </>

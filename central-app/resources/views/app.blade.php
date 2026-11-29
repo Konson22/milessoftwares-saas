@@ -30,9 +30,9 @@
             }
         </style>
 
-        <link rel="icon" href="/favicon.ico?v=20261129" sizes="any">
-        <link rel="icon" href="/favicon-96x96.png?v=20261129" type="image/png" sizes="96x96">
-        <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=20261129">
+        <link rel="icon" href="/favicon.ico?v=20261129b" sizes="any">
+        <link rel="icon" href="/favicon-96x96.png?v=20261129b" type="image/png" sizes="96x96">
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=20261129b">
         <meta name="theme-color" content="#001a54">
 
         @php

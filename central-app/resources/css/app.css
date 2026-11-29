@@ -17,37 +17,35 @@
  * public site's palette and font.
  */
 @theme {
-    /* Brand colours, sampled from the Miles Global Softwares logo: the navy of
-       "MILES GLOBAL" (#021546), the blue of the "SOFTWARES" pill (#0a68d6,
-       deepening to #013d81), the green of the swoosh and "ERP" badge
-       (#26a506) and the light blue of the globe (#22a8f5).
-       Blue leads; green is a small second accent only. The token names
-       (navy, blue, cyan) are kept from earlier palettes. */
-    --color-brand-ink: #010d2e;
-    --color-brand-navy: #021546;
-    --color-brand-navy-light: #0a2d66;
-    --color-brand-blue: #0a68d6;
-    --color-brand-blue-dark: #013d81;
-    --color-brand-cyan: #22a8f5;
-    --color-brand-teal: #013d81;
-    --color-brand-green: #26a506;
+    /* Brand colours (signed-in hosts), from the Miles Global Softwares logo:
+       the navy of "Miles Global" (#001a54), the globe's blue (#0068c8,
+       deepening to #0058aa), its cyan (#00a8f0) and the logo green
+       (#3cbf0a, never for text). The token names (navy, blue, cyan, teal)
+       are kept from earlier palettes. */
+    --color-brand-ink: #000f38;
+    --color-brand-navy: #001a54;
+    --color-brand-navy-light: #0a2a6e;
+    --color-brand-blue: #0068c8;
+    --color-brand-blue-dark: #0058aa;
+    --color-brand-cyan: #00a8f0;
+    --color-brand-teal: #0058aa;
+    --color-brand-green: #3cbf0a;
 
-    /* Public site (marketing pages only; the signed-in hosts keep the
-       brand-* colours above), in the green of the Miles Global logo.
-       Green is the brand and every interactive element; lime marks the
-       main action and accent words on the dark green hero; white and pale
-       green carry most of the page. All solid, no gradients.
+    /* Public site (marketing pages), in the logo's colours. All solid, no
+       gradients, and no green text: green is for buttons, ribbons and
+       badges only.
 
-       ink       headings (deep green)    body     body text
-       muted     secondary text           wash     pale green sections
-       line      borders and dividers     tint     pale green behind icons
+       ink       headings (navy)          body     body text
+       muted     secondary text           wash     pale grey sections
+       line      borders and dividers     tint     pale blue behind icons
        accent    buttons, links, active   accent-hover / -deep  hover
-       highlight lime that reads on the dark green (accent words)
-       lime      main action on dark green (dark text), lime-hover
-       leaf      bright logo green for small marks
-       green     emphasis button (white text) and its hover
-       navy, night, navy-light, navy-line: the dark green hero, bands and
-       footer (token names kept from earlier palettes). */
+       highlight cyan text and marks on navy
+       lime      logo green: main action on navy (navy text), ribbons,
+                 badges; lime-hover, lime-deep and lime-fold for its shades
+       leaf      cyan for small marks
+       green     dark green emphasis button (white text) and its hover
+       navy, night, navy-light, navy-line: the navy hero, bands and footer
+       (token names kept from earlier palettes). */
     --color-site-ink: #001a54;
     --color-site-body: #1e2433;
     --color-site-muted: #4f5470;
@@ -88,35 +86,35 @@
 /*
  * The signed-in hosts in the logo's colours: the navy of the
  * lettering for the sidebar, the blue for the active item, buttons and
- * focus rings, cyan and green further down the chart series. Overrides the shared theme for this app only; the product
- * apps keep their own.
+ * focus rings, cyan and green further down the chart series. Overrides
+ * the shared theme for this app only; the product apps keep their own.
  */
 :root {
-    --primary: #0a68d6;
-    --ring: #0a68d6;
-    --chart-1: #0a68d6;
-    --chart-2: #021546;
-    --chart-3: #22a8f5;
-    --chart-4: #26a506;
-    --chart-5: #8f9bb3;
-    --sidebar: #021546;
-    --sidebar-primary: #0a68d6;
+    --primary: #0068c8;
+    --ring: #0068c8;
+    --chart-1: #0068c8;
+    --chart-2: #001a54;
+    --chart-3: #00a8f0;
+    --chart-4: #3cbf0a;
+    --chart-5: #82869e;
+    --sidebar: #001a54;
+    --sidebar-primary: #0068c8;
     --sidebar-primary-foreground: #ffffff;
-    --sidebar-ring: #22a8f5;
+    --sidebar-ring: #00a8f0;
 }
 
 .dark {
-    --primary: #22a8f5;
-    --ring: #22a8f5;
-    --chart-1: #22a8f5;
-    --chart-2: #86dcff;
-    --chart-3: #26a506;
-    --chart-4: #d6f4ff;
-    --chart-5: #8f9bb3;
-    --sidebar: #010d2e;
-    --sidebar-primary: #0a68d6;
+    --primary: #00a8f0;
+    --ring: #00a8f0;
+    --chart-1: #00a8f0;
+    --chart-2: #7fd4ff;
+    --chart-3: #3cbf0a;
+    --chart-4: #d6f2ff;
+    --chart-5: #82869e;
+    --sidebar: #000f38;
+    --sidebar-primary: #0068c8;
     --sidebar-primary-foreground: #ffffff;
-    --sidebar-ring: #22a8f5;
+    --sidebar-ring: #00a8f0;
 }
 
 @layer utilities {

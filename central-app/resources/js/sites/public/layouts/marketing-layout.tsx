@@ -1,22 +1,33 @@
 import { Link, usePage } from '@inertiajs/react';
 import {
     ArrowRight,
+    ChevronDown,
+    ChevronRight,
     Code2,
     Download,
+    House,
+    Info,
     KeyRound,
+    LayoutGrid,
     Layers,
+    Mail,
+    MapPin,
     Menu,
-    ChevronDown,
+    MessageSquare,
+    Phone,
+    Tag,
+    UserRound,
     X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PropsWithChildren } from 'react';
 import { milesProducts } from '@/sites/public/components/content';
 import Analytics from '@/sites/public/components/analytics';
 import MetaPixel from '@/sites/public/components/meta-pixel';
 import { demoUrl } from '@/sites/public/components/offerings';
 import {
+    businessAddress,
     businessAddressLine,
     facebookUrl,
     SocialIcon,
@@ -24,7 +35,7 @@ import {
     supportEmail,
     whatsappNumber,
 } from '@/sites/public/components/social';
-import { button, container } from '@/sites/public/components/styles';
+import { container } from '@/sites/public/components/styles';
 import { login, register } from '@/routes';
 
 type MenuItem = {
@@ -39,14 +50,15 @@ type MenuItem = {
  * stays highlighted (a product's own page under Products).
  */
 type NavEntry =
-    | { title: string; href: string; section?: string[] }
+    | { title: string; href: string; icon: LucideIcon; section?: string[] }
     | { title: string; id: string; items: MenuItem[] };
 
 const nav: NavEntry[] = [
-    { title: 'Home', href: '/' },
+    { title: 'Home', href: '/', icon: House },
     {
         title: 'Products',
         href: '/products',
+        icon: LayoutGrid,
         section: ['/products', '/erp', '/apps'],
     },
     {
@@ -67,7 +79,7 @@ const nav: NavEntry[] = [
             },
         ],
     },
-    { title: 'Pricing', href: '/pricing' },
+    { title: 'Pricing', href: '/pricing', icon: Tag },
     {
         title: 'Resources',
         id: 'resources',
@@ -86,8 +98,8 @@ const nav: NavEntry[] = [
             },
         ],
     },
-    { title: 'About Us', href: '/about' },
-    { title: 'Contact', href: '/contact' },
+    { title: 'About Us', href: '/about', icon: Info },
+    { title: 'Contact', href: '/contact', icon: MessageSquare },
 ];
 
 /** A menu link without its fragment, for the current-page check. */
@@ -123,14 +135,55 @@ function Brand({ light = false }: { light?: boolean }) {
             <img
                 src={
                     light
-                        ? '/images/logo-site-light.webp?v=20261129'
-                        : '/images/logo-site.webp?v=20261129'
+                        ? '/images/logo-site-light.webp?v=20261129b'
+                        : '/images/logo-site.webp?v=20261129b'
                 }
                 alt="Miles Global Softwares"
                 width={509}
                 height={160}
                 className="h-12 w-auto sm:h-14"
             />
+        </Link>
+    );
+}
+
+/**
+ * The header's sign-in link: a soft pill with a user icon, quieter than
+ * Get Started. `full` stretches it across its cell (the phone menu).
+ */
+function LoginButton({ full = false }: { full?: boolean }) {
+    return (
+        <a
+            href={login.url()}
+            className={`inline-flex h-11 items-center justify-center gap-2 rounded-full bg-site-wash px-5 text-sm font-semibold text-site-ink ring-1 ring-site-line transition-colors hover:bg-site-tint hover:text-site-accent hover:ring-site-tint-strong ${full ? 'w-full' : ''}`}
+        >
+            <UserRound className="size-4" aria-hidden />
+            Login
+        </a>
+    );
+}
+
+/**
+ * The header's main action: a blue pill with a white arrow badge that
+ * slides on hover. `full` stretches it across its cell (the phone menu).
+ */
+function StartButton({
+    full = false,
+    onClick,
+}: {
+    full?: boolean;
+    onClick?: () => void;
+}) {
+    return (
+        <Link
+            href="/start"
+            onClick={onClick}
+            className={`group inline-flex h-11 items-center justify-center gap-2.5 rounded-full bg-site-accent py-1 pr-1.5 pl-5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-site-accent-hover ${full ? 'w-full' : ''}`}
+        >
+            Get Started
+            <span className="inline-flex size-8 items-center justify-center rounded-full bg-white text-site-accent motion-safe:transition-transform group-hover:translate-x-0.5">
+                <ArrowRight className="size-4" aria-hidden />
+            </span>
         </Link>
     );
 }
@@ -243,27 +296,95 @@ function NavMenu({
     );
 }
 
+/**
+ * The navy strip above the main nav: support's email, the WhatsApp number
+ * and the office's city on the left, the social links on the right. It
+ * folds away once the page is scrolled (`folded`), so the sticky header
+ * stays slim. Phones show the email and the icons only.
+ */
+function ContactStrip({ folded }: { folded: boolean }) {
+    const whatsapp = socialLinks.find((link) => link.name === 'WhatsApp');
+
+    return (
+        <div
+            className={`site-dark overflow-hidden bg-site-navy text-xs text-slate-200 transition-[height] duration-300 sm:text-[13px] ${folded ? 'h-0' : 'h-9'}`}
+            inert={folded}
+        >
+            <div
+                className={`${container} flex h-9 items-center justify-between gap-4`}
+            >
+                <ul className="flex min-w-0 items-center gap-x-5">
+                    <li className="min-w-0">
+                        <a
+                            href={`mailto:${supportEmail}`}
+                            className="flex items-center gap-1.5 truncate hover:text-white hover:underline"
+                        >
+                            <Mail
+                                className="size-3.5 shrink-0 text-site-highlight"
+                                aria-hidden
+                            />
+                            {supportEmail}
+                        </a>
+                    </li>
+                    {whatsapp && (
+                        <li className="hidden sm:block">
+                            <a
+                                href={whatsapp.href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex items-center gap-1.5 hover:text-white hover:underline"
+                            >
+                                <Phone
+                                    className="size-3.5 shrink-0 text-site-highlight"
+                                    aria-hidden
+                                />
+                                {whatsappNumber}
+                                <span className="sr-only">
+                                    {' '}
+                                    on WhatsApp (opens in a new tab)
+                                </span>
+                            </a>
+                        </li>
+                    )}
+                    <li className="hidden items-center gap-1.5 md:flex">
+                        <MapPin
+                            className="size-3.5 shrink-0 text-site-highlight"
+                            aria-hidden
+                        />
+                        {businessAddress.locality}, {businessAddress.country}
+                    </li>
+                </ul>
+                <div className="flex shrink-0 items-center gap-2">
+                    <span className="hidden text-slate-300 sm:inline">
+                        Follow us
+                    </span>
+                    {socialLinks.map((link) => (
+                        <SocialIcon
+                            key={link.name}
+                            link={link}
+                            small
+                            className="text-white hover:bg-site-navy-light hover:text-site-highlight"
+                        />
+                    ))}
+                </div>
+            </div>
+        </div>
+    );
+}
+
 export default function MarketingLayout({ children }: PropsWithChildren) {
     const { trialDays } = usePage<{ trialDays: number }>().props;
     const [menuOpen, setMenuOpen] = useState(false);
     const [scrolled, setScrolled] = useState(false);
     const path = useCurrentPath();
 
-    useEffect(() => {
-        if (!menuOpen) {
-            return;
-        }
-
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') {
-                setMenuOpen(false);
-            }
-        };
-
-        window.addEventListener('keydown', onKeyDown);
-
-        return () => window.removeEventListener('keydown', onKeyDown);
-    }, [menuOpen]);
+    const menuButton = useRef<HTMLButtonElement>(null);
+    // Stable, so the menu's Escape listener is not re-added every render;
+    // focus goes back to the button that opened it.
+    const closeMenu = useCallback(() => {
+        setMenuOpen(false);
+        menuButton.current?.focus();
+    }, []);
 
     // Scrolled past the first 24px: the marker at the top of the page has
     // left the viewport. An observer, not window.scrollY, so nothing reads
@@ -303,6 +424,7 @@ export default function MarketingLayout({ children }: PropsWithChildren) {
             <header
                 className={`fixed inset-x-0 top-0 z-40 border-b bg-white transition-[border-color,box-shadow] duration-300 ${scrolled ? 'border-site-line shadow-sm' : 'border-transparent'}`}
             >
+                <ContactStrip folded={scrolled} />
                 <nav
                     aria-label="Main"
                     className={`${container} flex h-[4.5rem] items-center gap-4 xl:gap-6`}
@@ -333,92 +455,31 @@ export default function MarketingLayout({ children }: PropsWithChildren) {
                             ),
                         )}
                     </ul>
-                    <div className="ml-auto hidden items-center gap-3 whitespace-nowrap lg:ml-0 lg:flex">
-                        <a
-                            href={login.url()}
-                            className={`${button.outline} lg:px-4`}
-                        >
-                            Login
-                        </a>
-                        <Link
-                            href="/start"
-                            className={`${button.primary} lg:px-4`}
-                        >
-                            Get Started
-                        </Link>
+                    <div className="ml-auto hidden items-center gap-2 whitespace-nowrap lg:ml-0 lg:flex">
+                        <LoginButton />
+                        <StartButton />
                     </div>
                     <button
+                        ref={menuButton}
                         type="button"
-                        className={`ml-auto inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-site-line text-site-ink hover:bg-slate-50 lg:hidden`}
+                        className="ml-auto inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-site-navy text-white hover:bg-site-navy-light lg:hidden"
                         aria-expanded={menuOpen}
                         aria-controls="mobile-menu"
-                        onClick={() => setMenuOpen((open) => !open)}
+                        onClick={() => setMenuOpen(true)}
                     >
-                        {menuOpen ? (
-                            <X className="size-5" aria-hidden />
-                        ) : (
-                            <Menu className="size-5" aria-hidden />
-                        )}
+                        <Menu className="size-5" aria-hidden />
                         <span className="sr-only">Menu</span>
                     </button>
                 </nav>
-                <div
-                    id="mobile-menu"
-                    hidden={!menuOpen}
-                    className="max-h-[calc(100svh-4.5rem)] overflow-y-auto border-t border-site-line bg-white lg:hidden"
-                >
-                    <ul className="mx-auto max-w-7xl space-y-1 px-4 py-3 sm:px-6">
-                        {nav.map((item) =>
-                            'items' in item ? (
-                                <li key={item.id}>
-                                    <p className="px-3 pt-2 pb-1 text-sm font-semibold text-slate-500">
-                                        {item.title}
-                                    </p>
-                                    <ul className="space-y-1">
-                                        {item.items.map((link) => (
-                                            <li key={link.href}>
-                                                <MobileLink
-                                                    href={link.href}
-                                                    path={path}
-                                                    onClick={() =>
-                                                        setMenuOpen(false)
-                                                    }
-                                                >
-                                                    {link.title}
-                                                </MobileLink>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                </li>
-                            ) : (
-                                <li key={item.href}>
-                                    <MobileLink
-                                        href={item.href}
-                                        section={item.section}
-                                        path={path}
-                                        onClick={() => setMenuOpen(false)}
-                                    >
-                                        {item.title}
-                                    </MobileLink>
-                                </li>
-                            ),
-                        )}
-                    </ul>
-                    <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 pb-4 sm:px-6">
-                        <Link
-                            href="/start"
-                            onClick={() => setMenuOpen(false)}
-                            className={button.primary}
-                        >
-                            Get Started: {trialDays}-day free trial
-                        </Link>
-                        <a href={login.url()} className={button.outline}>
-                            Login
-                        </a>
-                    </div>
-                </div>
             </header>
-            <main id="main" className="flex-1">
+            <MobileMenu
+                open={menuOpen}
+                path={path}
+                trialDays={trialDays}
+                onClose={closeMenu}
+            />
+            {/* The contact strip's height, so pages clear the taller header. */}
+            <main id="main" className="flex-1 pt-9">
                 {children}
             </main>
             <footer className="site-dark bg-site-navy text-sm text-slate-300">
@@ -592,26 +653,198 @@ function FooterColumn({
     );
 }
 
-function MobileLink({
-    href,
-    section,
+/**
+ * The phone and tablet menu: a full-screen panel that slides in from the
+ * right. The logo and a close button on top; each page as a row with its
+ * icon; Solutions and Resources as described cards; then Login and Get
+ * Started, and the contact block (email, WhatsApp, social links) at the
+ * foot. While open the page behind does not scroll; Escape, the close
+ * button or following a link closes it.
+ */
+function MobileMenu({
+    open,
     path,
-    onClick,
-    children,
-}: PropsWithChildren<{
-    href: string;
-    section?: string[];
+    trialDays,
+    onClose,
+}: {
+    open: boolean;
     path: string;
-    onClick: () => void;
-}>) {
+    trialDays: number;
+    onClose: () => void;
+}) {
+    const closeButton = useRef<HTMLButtonElement>(null);
+    const whatsapp = socialLinks.find((link) => link.name === 'WhatsApp');
+
+    useEffect(() => {
+        if (!open) {
+            return;
+        }
+
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                onClose();
+            }
+        };
+        const root = document.documentElement;
+        const overflow = root.style.overflow;
+
+        root.style.overflow = 'hidden';
+        window.addEventListener('keydown', onKeyDown);
+        closeButton.current?.focus();
+
+        return () => {
+            root.style.overflow = overflow;
+            window.removeEventListener('keydown', onKeyDown);
+        };
+    }, [open, onClose]);
+
     return (
-        <Link
-            href={href}
-            aria-current={currentOf({ href, section }, path)}
-            onClick={onClick}
-            className="block rounded-lg px-3 py-2.5 font-semibold text-slate-700 hover:bg-slate-50 aria-[current=page]:bg-site-tint aria-[current=page]:text-site-accent aria-[current=true]:bg-site-tint aria-[current=true]:text-site-accent"
+        <div
+            id="mobile-menu"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu"
+            inert={!open}
+            className={`fixed inset-0 z-50 flex flex-col bg-white motion-safe:duration-300 lg:hidden ${open ? 'translate-x-0 motion-safe:transition-[translate]' : 'invisible translate-x-full motion-safe:transition-[translate,visibility]'}`}
         >
-            {children}
-        </Link>
+            <div className="flex h-[4.5rem] shrink-0 items-center justify-between border-b border-site-line px-4 sm:px-6">
+                <Brand />
+                <button
+                    ref={closeButton}
+                    type="button"
+                    onClick={onClose}
+                    className="inline-flex size-11 items-center justify-center rounded-xl bg-site-wash text-site-ink ring-1 ring-site-line hover:bg-site-tint"
+                >
+                    <X className="size-5" aria-hidden />
+                    <span className="sr-only">Close menu</span>
+                </button>
+            </div>
+
+            <nav
+                aria-label="Main"
+                className="flex-1 overflow-y-auto px-4 py-5 sm:px-6"
+            >
+                <ul className="space-y-1.5">
+                    {nav.map((item) =>
+                        'items' in item ? null : (
+                            <li key={item.href}>
+                                <Link
+                                    href={item.href}
+                                    aria-current={currentOf(item, path)}
+                                    onClick={onClose}
+                                    className="group flex items-center gap-3 rounded-xl px-3 py-2.5 text-base font-semibold text-site-ink hover:bg-site-wash aria-[current=page]:bg-site-tint aria-[current=page]:text-site-accent aria-[current=true]:bg-site-tint aria-[current=true]:text-site-accent"
+                                >
+                                    <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-site-tint text-site-accent group-aria-[current=page]:bg-site-accent group-aria-[current=page]:text-white group-aria-[current=true]:bg-site-accent group-aria-[current=true]:text-white">
+                                        <item.icon
+                                            className="size-5"
+                                            aria-hidden
+                                        />
+                                    </span>
+                                    <span className="flex-1">{item.title}</span>
+                                    <ChevronRight
+                                        className="size-4 text-slate-400"
+                                        aria-hidden
+                                    />
+                                </Link>
+                            </li>
+                        ),
+                    )}
+                </ul>
+
+                {nav.map((item) =>
+                    'items' in item ? (
+                        <section key={item.id} className="mt-6">
+                            <h2 className="px-1 text-sm font-semibold text-site-muted">
+                                {item.title}
+                            </h2>
+                            <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+                                {item.items.map(({ icon: Icon, ...link }) => (
+                                    <li key={link.href}>
+                                        <Link
+                                            href={link.href}
+                                            aria-current={
+                                                path === pageOf(link.href)
+                                                    ? 'page'
+                                                    : undefined
+                                            }
+                                            onClick={onClose}
+                                            className="flex h-full items-start gap-3 rounded-xl border border-site-line p-3 hover:border-site-accent aria-[current=page]:border-site-accent aria-[current=page]:bg-site-tint"
+                                        >
+                                            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-site-navy text-white">
+                                                <Icon
+                                                    className="size-5"
+                                                    aria-hidden
+                                                />
+                                            </span>
+                                            <span>
+                                                <span className="block font-semibold text-site-ink">
+                                                    {link.title}
+                                                </span>
+                                                {link.body && (
+                                                    <span className="mt-0.5 block text-sm leading-snug text-site-muted">
+                                                        {link.body}
+                                                    </span>
+                                                )}
+                                            </span>
+                                        </Link>
+                                    </li>
+                                ))}
+                            </ul>
+                        </section>
+                    ) : null,
+                )}
+            </nav>
+
+            <div className="shrink-0 border-t border-site-line">
+                <div className="grid grid-cols-2 gap-2 px-4 pt-4 pb-3 sm:px-6">
+                    <LoginButton full />
+                    <StartButton full onClick={onClose} />
+                    <p className="col-span-2 text-center text-xs text-site-muted">
+                        {trialDays}-day free trial, no payment details.
+                    </p>
+                </div>
+                <div className="site-dark flex items-center justify-between gap-3 bg-site-navy px-4 py-3 text-sm text-slate-200 sm:px-6">
+                    <div className="min-w-0 space-y-1">
+                        <a
+                            href={`mailto:${supportEmail}`}
+                            className="flex items-center gap-2 truncate hover:text-white"
+                        >
+                            <Mail
+                                className="size-4 shrink-0 text-site-highlight"
+                                aria-hidden
+                            />
+                            {supportEmail}
+                        </a>
+                        {whatsapp && (
+                            <a
+                                href={whatsapp.href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex items-center gap-2 hover:text-white"
+                            >
+                                <Phone
+                                    className="size-4 shrink-0 text-site-highlight"
+                                    aria-hidden
+                                />
+                                {whatsappNumber}
+                                <span className="sr-only">
+                                    {' '}
+                                    on WhatsApp (opens in a new tab)
+                                </span>
+                            </a>
+                        )}
+                    </div>
+                    <div className="flex shrink-0 gap-2">
+                        {socialLinks.map((link) => (
+                            <SocialIcon
+                                key={link.name}
+                                link={link}
+                                className="bg-site-navy-light text-white ring-1 ring-site-navy-line hover:text-site-highlight"
+                            />
+                        ))}
+                    </div>
+                </div>
+            </div>
+        </div>
     );
 }

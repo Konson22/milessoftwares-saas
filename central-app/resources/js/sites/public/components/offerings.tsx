@@ -279,7 +279,7 @@ function DeploymentSeal({ option }: { option: Deployment }) {
                     aria-hidden
                     className="absolute top-2 -right-3 -z-10 h-full w-8 bg-site-leaf [clip-path:polygon(0_0,100%_0,65%_50%,100%_100%,0_100%)]"
                 />
-                <span className="relative block bg-site-highlight px-3 py-1.5 text-center text-xs font-extrabold tracking-[0.12em] text-site-night uppercase shadow-md shadow-site-night/20">
+                <span className="relative block bg-site-lime px-3 py-1.5 text-center text-xs font-extrabold tracking-[0.12em] text-site-night uppercase shadow-md shadow-site-night/20">
                     {option.tag}
                 </span>
             </div>

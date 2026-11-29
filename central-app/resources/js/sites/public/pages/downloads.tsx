@@ -223,12 +223,12 @@ function AppCard({ app }: { app: App }) {
                         {app.size !== null && ` · ${megabytes(app.size)}`}
                     </p>
                 </div>
-                <span className="relative shrink-0 rounded-full bg-site-highlight px-3 py-1 text-xs font-extrabold text-site-night">
+                <span className="relative shrink-0 rounded-full bg-site-lime px-3 py-1 text-xs font-extrabold text-site-night">
                     Version {app.version}
                 </span>
                 <span
                     aria-hidden
-                    className="absolute bottom-0 left-6 h-1 w-12 rounded-t-full bg-site-highlight sm:left-8"
+                    className="absolute bottom-0 left-6 h-1 w-12 rounded-t-full bg-site-lime sm:left-8"
                 />
             </div>
             <div className="flex flex-1 flex-col p-6 sm:p-8">
@@ -692,7 +692,7 @@ function DevicesPicture() {
             {/* The PC: a window with the counter. */}
             <div className="relative overflow-hidden rounded-lg bg-white shadow-2xl ring-1 ring-site-navy-line">
                 <div className="flex items-center gap-2 bg-site-night px-4 py-2.5">
-                    <span className="aspect-square w-3 bg-site-highlight [clip-path:polygon(0_0,100%_0,58%_50%,58%_100%,26%_100%,26%_50%,0_50%)]" />
+                    <span className="aspect-square w-3 bg-site-lime [clip-path:polygon(0_0,100%_0,58%_50%,58%_100%,26%_100%,26%_50%,0_50%)]" />
                     <span className="text-xs font-semibold text-white">
                         Counter
                     </span>
@@ -755,7 +755,7 @@ function DevicesPicture() {
             </div>
 
             <div className="site-float absolute -top-1 -left-4">
-                <span className="inline-flex items-center gap-2 rounded-full bg-site-highlight px-4 py-2 text-sm font-bold text-site-night shadow-lg shadow-black/30">
+                <span className="inline-flex items-center gap-2 rounded-full bg-site-lime px-4 py-2 text-sm font-bold text-site-night shadow-lg shadow-black/30">
                     <Wifi className="size-4" />
                     Keeps selling offline
                 </span>

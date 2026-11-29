@@ -114,8 +114,8 @@ export function LightBackdrop() {
     return (
         <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
             <div className="absolute top-16 right-[7%] hidden size-28 rounded-full border-2 border-dashed border-site-tint-strong md:block" />
-            <div className="site-float absolute top-[22%] left-[6%] hidden size-4 rounded-full bg-site-highlight md:block" />
-            <div className="site-float-slow absolute right-[16%] bottom-[18%] hidden size-3 rounded-full bg-site-highlight md:block" />
+            <div className="site-float absolute top-[22%] left-[6%] hidden size-4 rounded-full bg-site-lime md:block" />
+            <div className="site-float-slow absolute right-[16%] bottom-[18%] hidden size-3 rounded-full bg-site-lime md:block" />
             <div className="site-dots absolute bottom-6 left-[12%] hidden h-24 w-40 text-site-tint-strong md:block" />
         </div>
     );

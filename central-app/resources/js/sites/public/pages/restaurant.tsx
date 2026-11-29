@@ -30,7 +30,7 @@ import {
  * least 8:1 on `base`, `deep` and `deeper`; `ink` keeps 6:1 on white.
  */
 const tone = {
-    base: 'bg-[#00256e]',
+    base: 'bg-site-navy',
     deep: 'bg-site-navy',
     deeper: 'bg-site-navy-light',
     ink: 'text-site-accent',
@@ -223,8 +223,8 @@ export default function RestaurantPage({
 
             <ImageHero
                 picture={{
-                    src: '/images/hero/restaurant-hero.webp',
-                    small: '/images/hero/restaurant-hero-1280.webp',
+                    src: '/images/hero/restaurant-hero-navy.webp',
+                    small: '/images/hero/restaurant-hero-navy-1280.webp',
                     base: tone.base,
                 }}
                 title={product.headline}

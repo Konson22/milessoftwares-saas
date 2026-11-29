@@ -9,13 +9,13 @@ export default function AppLogoIcon({
     return (
         <>
             <img
-                src="/images/logo-icon.png?v=20261129"
+                src="/images/logo-icon.png?v=20261129b"
                 alt={alt}
                 className={`dark:hidden ${className ?? ''}`}
                 {...props}
             />
             <img
-                src="/images/logo-icon-light.png?v=20261129"
+                src="/images/logo-icon-light.png?v=20261129b"
                 alt={alt}
                 className={`hidden dark:block ${className ?? ''}`}
                 {...props}

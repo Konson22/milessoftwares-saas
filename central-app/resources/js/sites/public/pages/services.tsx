@@ -283,7 +283,7 @@ export default function Services({ canonical }: Props) {
                                     </h3>
                                     <span
                                         aria-hidden
-                                        className="absolute bottom-0 left-7 h-1 w-12 rounded-t-full bg-site-highlight sm:left-9"
+                                        className="absolute bottom-0 left-7 h-1 w-12 rounded-t-full bg-site-lime sm:left-9"
                                     />
                                 </div>
                                 <div className="flex flex-1 flex-col p-7 sm:p-9">
