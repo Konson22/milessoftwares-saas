@@ -26,6 +26,7 @@ import { CompactCard, catalogIcon } from '@/sites/public/components/catalog';
 import type { CatalogEntry } from '@/sites/public/components/catalog';
 import { cloudPillars, howItWorks } from '@/sites/public/components/content';
 import FaqList, { faq } from '@/sites/public/components/faq';
+import HeroEcosystem from '@/sites/public/components/hero-ecosystem';
 import WhyMiles from '@/sites/public/components/why-miles';
 import {
     DeploymentOptions,
@@ -224,22 +225,9 @@ export default function MarketingHome({
                             </Link>
                         </div>
                     </div>
-                    <figure className="order-first mx-auto w-full max-w-xl lg:order-none lg:-mr-4 lg:max-w-none xl:-mr-10">
-                        <img
-                            src="/images/home/hero-devices.webp?v=20261126c"
-                            srcSet="/images/home/hero-devices-800.webp?v=20261126c 800w, /images/home/hero-devices.webp?v=20261126c 1462w"
-                            sizes="(min-width: 1024px) 50vw, 100vw"
-                            alt="Miles Global Softwares on a laptop and a phone: a dashboard with sales, receivables, inventory and expenses, and the mobile app's Sales, Inventory, Finance, HR, Projects and Reports"
-                            width={1462}
-                            height={872}
-                            fetchPriority="high"
-                            decoding="async"
-                            className="w-full"
-                        />
-                        <figcaption className="sr-only">
-                            Illustration; the figures are examples.
-                        </figcaption>
-                    </figure>
+                    <div className="order-first mx-auto w-full max-w-xl lg:order-none lg:max-w-none">
+                        <HeroEcosystem />
+                    </div>
                 </div>
             </section>
 
