@@ -30,10 +30,10 @@
             }
         </style>
 
-        <link rel="icon" href="/favicon.ico?v=20261126c" sizes="any">
-        <link rel="icon" href="/favicon-96x96.png?v=20261126c" type="image/png" sizes="96x96">
-        <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=20261126c">
-        <meta name="theme-color" content="#071a3d">
+        <link rel="icon" href="/favicon.ico?v=20261129" sizes="any">
+        <link rel="icon" href="/favicon-96x96.png?v=20261129" type="image/png" sizes="96x96">
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=20261129">
+        <meta name="theme-color" content="#001a54">
 
         @php
             // Public site pages only: never the signed-in hosts.

@@ -44,7 +44,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="robots" content="noindex">
         <title>@yield('title') · Miles Global Softwares</title>
-        <link rel="icon" href="/favicon.ico?v=20261126c" sizes="any">
+        <link rel="icon" href="/favicon.ico?v=20261129" sizes="any">
         <style>
             :root {
                 --bg: #ffffff;
@@ -183,8 +183,8 @@
         <main>
             <a class="brand" href="{{ PlatformHosts::url(PlatformHosts::root()) }}">
                 <picture>
-                    <source srcset="/images/logo-with-text-light.png?v=20261126c" media="(prefers-color-scheme: dark)">
-                    <img src="/images/logo-with-text.png?v=20261126c" alt="Miles Global Softwares">
+                    <source srcset="/images/logo-with-text-light.png?v=20261129" media="(prefers-color-scheme: dark)">
+                    <img src="/images/logo-with-text.png?v=20261129" alt="Miles Global Softwares">
                 </picture>
             </a>
 

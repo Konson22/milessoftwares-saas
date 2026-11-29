@@ -15,7 +15,7 @@ import {
     Smartphone,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import type { CSSProperties } from 'react';
+import BadgeCard from '@/sites/public/components/badge-card';
 import type { CatalogEntry } from '@/sites/public/components/catalog';
 import { IconBox } from '@/sites/public/components/page-hero';
 import { display } from '@/sites/public/components/styles';
@@ -233,8 +233,8 @@ function DeploymentSeal({ option }: { option: Deployment }) {
             >
                 <path
                     d={seal}
-                    fill="#071a3d"
-                    stroke="#087bf5"
+                    fill="#001a54"
+                    stroke="#00a8f0"
                     strokeWidth="3"
                     strokeLinejoin="round"
                 />
@@ -243,7 +243,7 @@ function DeploymentSeal({ option }: { option: Deployment }) {
                     cy="100"
                     r="78"
                     fill="none"
-                    stroke="#1d3566"
+                    stroke="#1d3d80"
                     strokeWidth="2"
                     strokeDasharray="1 6"
                     strokeLinecap="round"
@@ -253,7 +253,7 @@ function DeploymentSeal({ option }: { option: Deployment }) {
                     cy="100"
                     r="70"
                     fill="none"
-                    stroke="#0c2552"
+                    stroke="#0a2a6e"
                     strokeWidth="1"
                 />
             </svg>
@@ -333,7 +333,7 @@ export function DeploymentOptions({
                             >
                                 <path
                                     d="M0 18 C 90 2, 170 34, 260 16 S 370 6, 400 12 V40 H0 Z"
-                                    fill="#0756b8"
+                                    fill="#0068c8"
                                 />
                                 <path
                                     d="M0 28 C 100 12, 190 42, 280 24 S 370 16, 400 22 V40 H0 Z"
@@ -428,9 +428,10 @@ export function DeploymentOptions({
  * The services in three cards for the homepage: the six on the Services
  * page, grouped by what the customer is after.
  */
-const serviceGroups: Omit<Service, 'href' | 'cta'>[] = [
+const serviceGroups: (Omit<Service, 'href' | 'cta'> & { label: string })[] = [
     {
         id: 'custom-erp',
+        label: 'Custom ERP',
         icon: Boxes,
         title: 'Custom ERP and integrations',
         body: 'A system designed around your departments, approvals and reports, connected to the software you already use.',
@@ -442,6 +443,7 @@ const serviceGroups: Omit<Service, 'href' | 'cta'>[] = [
     },
     {
         id: 'web-applications',
+        label: 'Web & Mobile',
         icon: MonitorSmartphone,
         title: 'Web, desktop and mobile apps',
         body: 'Portals, websites and online shops; counter apps that keep working offline; Android and iOS apps for staff or customers.',
@@ -453,6 +455,7 @@ const serviceGroups: Omit<Service, 'href' | 'cta'>[] = [
     },
     {
         id: 'erp-customization',
+        label: 'Customize',
         icon: Settings2,
         title: 'Customize a Miles Global Softwares product',
         body: 'Start from one of our ERPs and have it adapted: extra fields, documents, print layouts, reports and approval steps.',
@@ -465,162 +468,25 @@ const serviceGroups: Omit<Service, 'href' | 'cta'>[] = [
 ];
 
 /**
- * One colour per banner, all from the logo's blues: the fill, the
- * text on that fill, the colour for headings on white and a lighter
- * shade of the fill for the header's circle.
- */
-const bannerThemes: {
-    fill: string;
-    onFill: string;
-    ink: string;
-    soft: string;
-}[] = [
-    { fill: '#0756b8', onFill: '#ffffff', ink: '#0756b8', soft: '#087bf5' },
-    { fill: '#071a3d', onFill: '#ffffff', ink: '#071a3d', soft: '#0c2552' },
-    { fill: '#087bf5', onFill: '#080f1f', ink: '#0756b8', soft: '#e4e6ec' },
-];
-
-/**
- * The custom-work services as three roll-up banner stands: a top rail, a
- * tall banner with a curved coloured header and a round icon frame, the
- * points, a coloured foot with the link, and the stand's base. Each banner
- * links to its section on the Services page.
+ * The custom-work services as badge cards, the same cards as the home
+ * page's suite and ERP bands, each linking to its section on the Services
+ * page.
  */
 export function ServiceCards() {
     return (
-        <ol className="grid gap-x-8 gap-y-12 md:grid-cols-2 lg:grid-cols-3">
-            {serviceGroups.map((service, i) => {
-                const theme = bannerThemes[i % bannerThemes.length];
-                const Icon = service.icon;
-
-                return (
-                    <li
-                        key={service.id}
-                        className="group flex flex-col items-center"
-                        style={
-                            {
-                                '--banner': theme.fill,
-                                '--banner-on': theme.onFill,
-                                '--banner-ink': theme.ink,
-                                '--banner-soft': theme.soft,
-                            } as CSSProperties
-                        }
-                    >
-                        {/* The top rail the banner hangs from. */}
-                        <span
-                            aria-hidden
-                            className="relative z-10 h-3 w-[calc(100%+0.75rem)] rounded-full bg-linear-to-b from-slate-300 via-slate-500 to-slate-700 shadow-md"
-                        />
-
-                        <Link
-                            href={`/services#${service.id}`}
-                            className="relative isolate -mt-1.5 flex w-full flex-1 flex-col overflow-hidden bg-white shadow-xl ring-1 shadow-site-night/15 ring-site-line transition-transform duration-300 group-hover:-translate-y-1 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-(--banner)"
-                        >
-                            {/* Header: the banner colour with stripes, a big number and a curved foot. */}
-                            <span className="relative block h-44 bg-(--banner) text-(--banner-on)">
-                                <span
-                                    aria-hidden
-                                    className="absolute -top-16 -right-16 size-48 rounded-full bg-(--banner-soft)"
-                                />
-                                <span
-                                    aria-hidden
-                                    className="absolute top-5 left-6 font-public-display text-6xl leading-none font-extrabold text-(--banner-soft) tabular-nums"
-                                >
-                                    {String(i + 1).padStart(2, '0')}
-                                </span>
-                                <svg
-                                    aria-hidden
-                                    viewBox="0 0 400 60"
-                                    preserveAspectRatio="none"
-                                    className="absolute inset-x-0 -bottom-px block h-14 w-full"
-                                >
-                                    <path
-                                        d="M0 30 Q 200 -10 400 30 V60 H0 Z"
-                                        fill="var(--banner-soft)"
-                                    />
-                                    <path
-                                        d="M0 44 Q 200 4 400 44 V60 H0 Z"
-                                        fill="#ffffff"
-                                    />
-                                </svg>
-                                {/* The round frame where a photo would sit on a printed banner. */}
-                                <span className="absolute -bottom-10 left-1/2 inline-flex size-28 -translate-x-1/2 items-center justify-center rounded-full bg-white shadow-lg ring-[6px] shadow-site-night/20 ring-(--banner)/25 transition-transform duration-500 group-hover:scale-105 group-hover:rotate-6">
-                                    <span className="inline-flex size-20 items-center justify-center rounded-full bg-(--banner) text-(--banner-on)">
-                                        <Icon
-                                            className="size-9"
-                                            strokeWidth={1.75}
-                                            aria-hidden
-                                        />
-                                    </span>
-                                </span>
-                            </span>
-
-                            <span className="flex flex-1 flex-col px-6 pt-16 pb-7 sm:px-7">
-                                <span
-                                    className={`block text-center font-public-display text-2xl text-balance text-(--banner-ink)! ${display}`}
-                                >
-                                    {service.title}
-                                </span>
-                                <span
-                                    aria-hidden
-                                    className="mx-auto mt-3 block h-1 w-12 rounded-full bg-(--banner)"
-                                />
-                                <span className="mt-4 block text-center text-sm leading-relaxed text-slate-600">
-                                    {service.body}
-                                </span>
-                                <span className="mt-6 flex flex-col divide-y divide-site-line rounded-xl bg-site-wash px-4 ring-1 ring-site-line">
-                                    {service.points.map((point) => (
-                                        <span
-                                            key={point}
-                                            className="flex items-center gap-3 py-3 text-sm font-medium text-slate-700"
-                                        >
-                                            <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-(--banner) text-(--banner-on) shadow-sm">
-                                                <Check
-                                                    className="size-3.5"
-                                                    strokeWidth={3}
-                                                    aria-hidden
-                                                />
-                                            </span>
-                                            {point}
-                                        </span>
-                                    ))}
-                                </span>
-                            </span>
-
-                            {/* Foot band: the link, with a lighter slanted strip. */}
-                            <span className="relative flex items-center justify-between gap-3 overflow-hidden bg-(--banner) px-6 py-4 text-(--banner-on) sm:px-7">
-                                <span
-                                    aria-hidden
-                                    className="absolute inset-y-0 right-0 w-2/5 bg-site-navy-light [clip-path:polygon(22%_0,100%_0,100%_100%,0_100%)]"
-                                />
-                                <span className="relative text-sm font-bold">
-                                    Learn more
-                                    <span className="sr-only">
-                                        {' '}
-                                        about {service.title}
-                                    </span>
-                                </span>
-                                <span className="relative inline-flex size-9 items-center justify-center rounded-full bg-white text-(--banner-ink) shadow-md">
-                                    <ArrowRight
-                                        className="size-4 transition-transform group-hover:translate-x-0.5"
-                                        aria-hidden
-                                    />
-                                </span>
-                            </span>
-                        </Link>
-
-                        {/* The stand's base and its shadow on the floor. */}
-                        <span
-                            aria-hidden
-                            className="relative z-10 h-4 w-[calc(100%+1.5rem)] rounded-t-md rounded-b-2xl bg-linear-to-b from-slate-400 via-slate-600 to-slate-800 shadow-lg"
-                        />
-                        <span
-                            aria-hidden
-                            className="mt-1 h-3 w-[90%] rounded-[50%] bg-slate-200"
-                        />
-                    </li>
-                );
-            })}
-        </ol>
+        <ul className="grid gap-5 md:grid-cols-2 lg:grid-cols-3 lg:gap-6">
+            {serviceGroups.map((service, i) => (
+                <BadgeCard
+                    key={service.id}
+                    href={`/services#${service.id}`}
+                    icon={service.icon}
+                    label={service.label}
+                    title={service.title}
+                    body={service.body}
+                    points={service.points}
+                    round={i % 2 === 1}
+                />
+            ))}
+        </ul>
     );
 }

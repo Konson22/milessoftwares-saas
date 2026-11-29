@@ -48,33 +48,37 @@
        green     emphasis button (white text) and its hover
        navy, night, navy-light, navy-line: the dark green hero, bands and
        footer (token names kept from earlier palettes). */
-    --color-site-ink: #071a3d;
+    --color-site-ink: #001a54;
     --color-site-body: #1e2433;
     --color-site-muted: #4f5470;
     --color-site-wash: #f3f4f7;
-    --color-site-tint: #e6effd;
-    --color-site-tint-strong: #c7dcfb;
+    --color-site-tint: #e6f0fb;
+    --color-site-tint-strong: #c5dcf5;
     --color-site-soft: #ffffff;
     --color-site-line: #e4e6ec;
-    --color-site-black: #080f1f;
-    --color-site-navy: #071a3d;
-    --color-site-navy-light: #0c2552;
-    --color-site-navy-line: #1d3566;
-    --color-site-night: #080f1f;
-    --color-site-accent: #0756b8;
-    --color-site-accent-ink: #0756b8;
-    --color-site-accent-hover: #06479a;
-    --color-site-accent-deep: #06479a;
-    --color-site-highlight: #5aa9ff;
-    --color-site-lime: #0a6cdb;
-    --color-site-lime-hover: #0756b8;
-    --color-site-leaf: #087bf5;
-    --color-site-leaf-tint: #e6effd;
-    --color-site-green: #0756b8;
-    --color-site-green-hover: #06479a;
+    --color-site-black: #000c2e;
+    --color-site-navy: #001a54;
+    --color-site-navy-light: #0a2a6e;
+    --color-site-navy-line: #1d3d80;
+    --color-site-night: #000f38;
+    --color-site-accent: #0068c8;
+    --color-site-accent-ink: #0068c8;
+    --color-site-accent-hover: #0058aa;
+    --color-site-accent-deep: #0058aa;
+    --color-site-highlight: #00a8f0;
+    --color-site-lime: #3cbf0a;
+    --color-site-lime-hover: #5ccf2a;
+    --color-site-leaf: #00a8f0;
+    --color-site-leaf-tint: #e6f0fb;
+    --color-site-green: #1d7a00;
+    --color-site-green-hover: #166000;
     --color-site-silver: #82869e;
     --color-site-silver-light: #e4e6ec;
     --color-site-slate: #475569;
+    /* The logo's yellow arc: small accents on navy only. */
+    --color-site-gold: #fcbc00;
+    --color-site-lime-deep: #2e9606;
+    --color-site-lime-fold: #1f6a02;
     --font-public:
         'Inter Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
     --font-public-display:

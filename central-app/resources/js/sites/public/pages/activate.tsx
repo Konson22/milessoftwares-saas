@@ -207,7 +207,7 @@ function Done({
     return (
         <div className="space-y-5">
             <p className="flex items-center gap-2 text-lg font-semibold text-site-ink">
-                <CheckCircle2 className="size-5 text-site-leaf" aria-hidden />
+                <CheckCircle2 className="size-5 text-site-accent" aria-hidden />
                 Activated for {app.device} {result.device}
             </p>
             <p className="text-sm text-slate-600">

@@ -21,8 +21,9 @@ import {
     Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import BadgeCard, { badgeLabel } from '@/sites/public/components/badge-card';
 import { CtaBand, FeatureGrid } from '@/sites/public/components/blocks';
-import { CompactCard, catalogIcon } from '@/sites/public/components/catalog';
+import { catalogIcon } from '@/sites/public/components/catalog';
 import type { CatalogEntry } from '@/sites/public/components/catalog';
 import { cloudPillars, howItWorks } from '@/sites/public/components/content';
 import FaqList, { faq } from '@/sites/public/components/faq';
@@ -87,6 +88,8 @@ const customSteps: { icon: LucideIcon; title: string; body: string }[] = [
  */
 const suite: {
     icon: LucideIcon;
+    /** The short name on the badge's ribbon. */
+    label: string;
     title: string;
     body: string;
     href: string;
@@ -94,6 +97,7 @@ const suite: {
 }[] = [
     {
         icon: Calculator,
+        label: 'Finance',
         title: 'Finance & Accounting',
         body: 'Ledger, invoices, bills, budgets and financial reports.',
         href: '/apps/finance',
@@ -101,6 +105,7 @@ const suite: {
     },
     {
         icon: Package,
+        label: 'Inventory',
         title: 'Inventory Management',
         body: 'Track stock, warehouses and supply across branches.',
         href: '/apps/inventory',
@@ -108,6 +113,7 @@ const suite: {
     },
     {
         icon: ShoppingCart,
+        label: 'Sales & POS',
         title: 'Sales & POS',
         body: 'Fast, reliable sales and point-of-sale operations.',
         href: '/erp/retail',
@@ -115,6 +121,7 @@ const suite: {
     },
     {
         icon: Users,
+        label: 'HR & Payroll',
         title: 'HR & Payroll',
         body: 'Staff records, contracts, payroll and payslips.',
         href: '/apps/hr',
@@ -122,6 +129,7 @@ const suite: {
     },
     {
         icon: FolderOpen,
+        label: 'Projects',
         title: 'Projects & M&E',
         body: 'Plan, track, monitor and evaluate projects and results.',
         href: '/apps/projects',
@@ -129,6 +137,7 @@ const suite: {
     },
     {
         icon: ClipboardList,
+        label: 'Procurement',
         title: 'Procurement',
         body: 'Requests, quotations, purchase orders and approvals.',
         href: '/apps/procurement',
@@ -287,15 +296,19 @@ export default function MarketingHome({
                             </Link>
                         </div>
                     </div>
-                    <ul className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
-                        {suite.map((item) => (
-                            <CompactCard
+                    <ul className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
+                        {suite.map((item, index) => (
+                            <BadgeCard
                                 key={item.title}
                                 href={item.href}
                                 icon={item.icon}
+                                label={item.label}
                                 title={item.title}
                                 body={item.body}
                                 status={statusOf.get(item.slug)}
+                                // Rosette and round seal in turn, as on a
+                                // sheet of badges.
+                                round={index % 2 === 1}
                             />
                         ))}
                     </ul>
@@ -326,15 +339,17 @@ export default function MarketingHome({
                             <ArrowRight className="size-4" aria-hidden />
                         </Link>
                     </div>
-                    <ul className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
-                        {erps.map((erp) => (
-                            <CompactCard
+                    <ul className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
+                        {erps.map((erp, index) => (
+                            <BadgeCard
                                 key={erp.slug}
                                 href={`/${erp.url}`}
                                 icon={catalogIcon(erp.icon)}
+                                label={badgeLabel(erp.name)}
                                 title={erp.name}
                                 body={erp.summary}
                                 status={erp.status}
+                                round={index % 2 === 1}
                             />
                         ))}
                     </ul>

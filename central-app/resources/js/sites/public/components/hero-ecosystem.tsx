@@ -96,7 +96,7 @@ export default function HeroEcosystem() {
             {/* A soft halo behind the dashboard. */}
             <div
                 aria-hidden
-                className="eco-halo pointer-events-none absolute aspect-[1.5] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#0a3a8c] shadow-[0_0_0_16px_#06275e]"
+                className="eco-halo pointer-events-none absolute aspect-[1.5] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#0a2a6e] shadow-[0_0_0_16px_#0a2a6e]"
                 style={{
                     left: pct(C.x, W),
                     top: pct(C.y, H),
@@ -132,7 +132,7 @@ export default function HeroEcosystem() {
                                     d={`M ${r * Math.cos(a)} ${r * Math.sin(a)} L 0 0`}
                                     pathLength={1}
                                     vectorEffect="non-scaling-stroke"
-                                    stroke={on ? '#4fd6ff' : '#1f68ff'}
+                                    stroke={on ? '#3cbf0a' : '#0068c8'}
                                     strokeWidth={on ? 2.5 : 1.5}
                                     strokeLinecap="round"
                                     className="eco-line"
@@ -166,7 +166,7 @@ export default function HeroEcosystem() {
                             >
                                 <span className="absolute top-1/2 left-1/2 -mt-[1.1667%] -ml-[1.1667%] w-[2.3333%]">
                                     <span
-                                        className={`grid aspect-square place-items-center rounded-full bg-[#0a3a8c] opacity-0 ${flow.direction === 'in' ? 'eco-flow-in' : 'eco-flow-out'}`}
+                                        className={`grid aspect-square place-items-center rounded-full bg-[#0a2a6e] opacity-0 ${flow.direction === 'in' ? 'eco-flow-in' : 'eco-flow-out'}`}
                                         style={
                                             {
                                                 '--r': `${(FLOW_FROM / (RX * 2)) * 100}cqw`,
@@ -174,7 +174,7 @@ export default function HeroEcosystem() {
                                             } as CSSProperties
                                         }
                                     >
-                                        <span className="aspect-square w-[43%] rounded-full bg-[#4fd6ff]" />
+                                        <span className="aspect-square w-[43%] rounded-full bg-[#3cbf0a]" />
                                     </span>
                                 </span>
                             </div>

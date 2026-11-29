@@ -15,14 +15,14 @@ const base =
     'inline-flex h-11 items-center justify-center gap-2 rounded-lg px-5 text-sm font-semibold whitespace-nowrap transition-colors duration-150 aria-disabled:pointer-events-none aria-disabled:bg-slate-200 aria-disabled:text-slate-500 disabled:pointer-events-none disabled:bg-slate-200 disabled:text-slate-500';
 
 export const button = {
-    /** Main action on white: dark blue, white text (6.9:1). */
+    /** Main action on white: the logo blue, white text (5.5:1). */
     primary: `${base} bg-site-accent text-white shadow-sm hover:bg-site-accent-hover`,
-    /** Emphasised alternative on white (Request a demo). */
+    /** Emphasised alternative on white (Request a demo): dark logo green. */
     green: `${base} bg-site-green text-white shadow-sm hover:bg-site-green-hover`,
     /** Strong secondary action on light. */
     dark: `${base} bg-site-navy text-white hover:bg-site-night`,
-    /** Main action on the navy hero or a band: bright blue, white text (5:1). */
-    light: `${base} bg-site-lime text-white hover:bg-site-lime-hover`,
+    /** Main action on the navy hero or a band: the logo green, navy text (6.8:1). */
+    light: `${base} bg-site-lime text-site-navy hover:bg-site-lime-hover`,
     /** Secondary action on navy: a white outline. */
     outlineDark: `${base} border border-white text-white hover:bg-site-navy-light`,
     /** Secondary action on white or silver: a blue outline. */
@@ -56,19 +56,6 @@ export const type = {
 export const card =
     'rounded-xl border border-site-line bg-white shadow-xs transition-[border-color,box-shadow] duration-200 hover:border-site-accent hover:shadow-md';
 
-/**
- * The compact product card: a navy surface with a blue icon, a white name,
- * a silver gray line and a light blue link. It lifts and takes a blue edge
- * on hover or keyboard focus. Carries `site-dark`, so status pills and the
- * focus ring inside switch to their forms for dark backgrounds.
- */
-export const darkCard =
-    'site-dark group flex h-full flex-col rounded-xl bg-site-navy p-6 shadow-[0_1px_2px_rgb(8_15_31/0.12),0_12px_28px_-14px_rgb(8_15_31/0.5)] ring-1 ring-site-navy-line transition-[box-shadow,transform,--tw-ring-color] duration-200 hover:-translate-y-0.5 hover:ring-site-leaf focus-visible:ring-site-leaf';
-
-/** The blue icon square on a navy card. */
-export const darkIcon =
-    'inline-flex size-12 shrink-0 items-center justify-center rounded-xl bg-site-navy-light text-site-leaf ring-1 ring-site-navy-line transition-colors group-hover:bg-site-accent group-hover:text-white';
-
 /** Static surface (feature tiles, steps): same chrome, no hover. */
 export const panel = 'rounded-xl border border-site-line bg-white shadow-xs';
 
@@ -100,12 +87,12 @@ export const darkBand =
 
 /**
  * Colour pairs for icon boxes, taken in turn by a row of features: dark
- * blue on pale blue, then electric blue on the same, so a row is not all
+ * logo blue on pale blue, then the deeper blue on the same, so a row is not all
  * one shade. Icons keep 3:1 on their box.
  */
 export const tints = [
     'bg-site-tint text-site-accent in-[.site-dark]:bg-site-navy-light in-[.site-dark]:text-white',
-    'bg-site-leaf-tint text-site-green in-[.site-dark]:bg-site-navy-light in-[.site-dark]:text-white',
+    'bg-site-leaf-tint text-site-accent-hover in-[.site-dark]:bg-site-navy-light in-[.site-dark]:text-white',
 ] as const;
 
 /** A small status label (Early access, Coming soon). */

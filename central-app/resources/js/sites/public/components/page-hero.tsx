@@ -199,7 +199,7 @@ function Constellation() {
                     cx={x}
                     cy={y}
                     r={i % 4 === 0 ? 2.6 : 1.6}
-                    fill={i % 4 === 0 ? '#5aa9ff' : '#087bf5'}
+                    fill={i % 4 === 0 ? '#3cbf0a' : '#00a8f0'}
                 />
             ))}
         </svg>
