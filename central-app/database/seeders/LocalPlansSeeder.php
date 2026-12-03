@@ -55,8 +55,10 @@ class LocalPlansSeeder extends Seeder
         'ngo-suite' => ['NGO Suite', 'Projects with partners and donors, grants, Finance & Accounting, Procurement and Monitoring & Evaluation with field data collection.', 'ngo', ['projects', 'finance', 'mel', 'procurement'], null],
         // Miles Procurement on its own (ADR-0023). Price awaiting approval.
         'procurement-standard' => ['Procurement Standard', 'Plans, requisitions, sourcing and evaluation, purchase orders, receiving and supplier invoices.', 'procurement', ['procurement'], null],
-        // Miles Logbook on its own (ADR-0025).
-        'logbook-standard' => ['Logbook Standard', 'Log sheets, numbered entries with supervisor review, attachments, reports and the audit trail.', 'logbook', ['logbook'], 1500],
+        // Miles Assets Management System (the logbook application, ADR-0039/0040): one plan, every feature;
+        // the application has no per-plan features, so a cheaper tier would unlock the same things.
+        // Demo pricing, as the other plans here (owner, 2026-12-03).
+        'assets-standard' => ['Assets Management System', 'Asset register, branches, offices, stores and staff, office and staff assignments with handover forms, transfers, QR labels, verification, maintenance, reports, and log sheets.', 'logbook', ['logbook'], 4900],
     ];
 
     public function run(): void

@@ -1176,6 +1176,129 @@
             ]
         },
         {
+            "slug": "assets",
+            "category": "application",
+            "name": "Assets Management System",
+            "icon": "package",
+            "registry": {
+                "type": "application",
+                "code": "logbook"
+            },
+            "highlights": [
+                "Branches, offices, stores and staff",
+                "Office and staff assignments with handover forms",
+                "Transfers with receipt confirmation",
+                "QR labels and physical verification",
+                "Allocation rules and approvals"
+            ],
+            "offering": {
+                "platforms": ["web"],
+                "connectivity": ["online"],
+                "licensing": ["subscription"],
+                "desktop": [],
+                "mobile": []
+            },
+            "summary": "Every asset, who holds it, where it is and what state it is in.",
+            "overview": [
+                "Miles Assets Management System keeps one register of everything an organization owns or rents: computers, phones, network equipment, furniture, generators, air conditioners and vehicles, organized by category and subcategory, each with the specifications that matter for its kind.",
+                "The organization is set up the way it works: a main branch and other branches, departments, offices and stores, and the staff in them. An asset is assigned to an office for shared use, with a named accountable custodian, or to a staff member personally, or kept unallocated in a store. One asset never has two holders at once.",
+                "Every issue and return has a printable handover form that the receiver acknowledges. Moving an asset to another branch is a transfer: requested, approved, dispatched and confirmed on arrival, with damaged or missing items resolved, not lost. Every movement is kept permanently, with who asked, who approved, who moved it and who received it.",
+                "Allocation rules limit how many laptops, phones or other assets one person may hold, across every branch, with approved exceptions when there is a reason. Requests and approvals follow your rules, and nobody approves their own request.",
+                "QR and barcode labels, physical verification counts by branch, office, store or staff member, maintenance and repairs, warranties, retirement and disposal with data sanitization, and a reporting centre that prints and exports to Excel and PDF. Imports bring existing records in; encrypted backups are tested by restoring them."
+            ],
+            "headline": "Every asset accounted for, from purchase to disposal.",
+            "subhead": "Miles Assets Management System tracks equipment, vehicles and furniture across branches, offices, stores and staff: who holds each asset, where it is, what condition it is in, and every move it has made.",
+            "audience": "Organizations with equipment to account for: NGOs and UN agencies, government offices, schools, hospitals and companies with several branches.",
+            "seoTitle": "Asset tracking software",
+            "seoDescription": "Asset management for organizations with branches: asset register, office and staff assignments, transfers, QR labels, verification and reports.",
+            "features": [
+                {
+                    "icon": "building-2",
+                    "title": "Your organization",
+                    "body": "Main branch and branches, departments, offices, stores and staff, each seeing only what they should."
+                },
+                {
+                    "icon": "package",
+                    "title": "One asset register",
+                    "body": "Categories and subcategories with their own specification fields, from laptops to generators."
+                },
+                {
+                    "icon": "user-check",
+                    "title": "Office and staff assignments",
+                    "body": "Shared office assets with an accountable custodian, personal assets with allocation limits, spares in stores."
+                },
+                {
+                    "icon": "clipboard-check",
+                    "title": "Handovers and returns",
+                    "body": "Printable forms, acknowledgement by the receiver, returns confirmed on receipt."
+                },
+                {
+                    "icon": "truck",
+                    "title": "Transfers and movements",
+                    "body": "Inter-branch transfers confirmed on arrival, and a permanent history of every move."
+                },
+                {
+                    "icon": "qr-code",
+                    "title": "Labels and verification",
+                    "body": "QR and barcode labels; counts by branch, office, store or person, with discrepancies approved, never overwritten."
+                },
+                {
+                    "icon": "wrench",
+                    "title": "Maintenance and warranty",
+                    "body": "Repairs, service schedules, warranty claims, retirement and disposal with data sanitization."
+                },
+                {
+                    "icon": "bar-chart",
+                    "title": "Dashboards and reports",
+                    "body": "Organization and branch dashboards and over forty reports, exported to Excel and PDF."
+                }
+            ],
+            "workflow": [
+                {
+                    "title": "Register",
+                    "body": "Record each asset, or import your existing list."
+                },
+                {
+                    "title": "Assign",
+                    "body": "Issue it to an office or a staff member with a handover form."
+                },
+                {
+                    "title": "Track",
+                    "body": "Transfers, repairs and returns are recorded as they happen."
+                },
+                {
+                    "title": "Verify",
+                    "body": "Count what is really there and resolve every difference."
+                }
+            ],
+            "faqs": [
+                {
+                    "question": "Can we bring in the assets we already track in Excel?",
+                    "answer": "Yes. Upload a CSV or Excel file, match its columns, and every row is checked by the same rules as the screens before anything is saved. Rows with problems are listed with their reasons; nothing existing is overwritten."
+                },
+                {
+                    "question": "Can a staff member hold more than one laptop?",
+                    "answer": "Only if your rules allow it. You set how many of each kind of asset a person may hold, by organization, branch, department or position; an approved exception allows one more, for a set time."
+                },
+                {
+                    "question": "Does depreciation happen here?",
+                    "answer": "Asset accounting and monthly depreciation are in Finance & Accounting. Asset Management keeps the operational record: who holds what, where it is and its condition, with purchase costs kept in their own currency."
+                },
+                {
+                    "question": "Can each branch see only its own assets?",
+                    "answer": "Yes. Access is given by branch or office; the main office can see every branch. This applies to screens, reports, exports and documents."
+                },
+                {
+                    "question": "Does it include log books?",
+                    "answer": "Yes. The same application keeps digital log sheets for generators, vehicles and daily activity, linked to the assets they record."
+                },
+                {
+                    "question": "Is there a phone app?",
+                    "answer": "Yes, an Android app to scan labels, look up assets and count them during verification is built and coming soon to Google Play. Until then everything works in the phone's browser."
+                }
+            ]
+        },
+        {
             "slug": "logbook",
             "category": "application",
             "name": "Logbook",
@@ -1193,7 +1316,7 @@
             },
             "summary": "Structured operational records, reviewed and traceable.",
             "headline": "Every shift, on the record.",
-            "subhead": "Miles Logbook replaces paper log books: daily activity, generator, vehicle and maintenance logs built from your own forms, numbered, reviewed by a supervisor and kept with a permanent history.",
+            "subhead": "Miles Logbook replaces paper log books: daily activity, generator, vehicle and maintenance logs built from your own forms, numbered, reviewed by a supervisor and kept with a permanent history. It is part of Miles Assets Management System.",
             "audience": "Organizations that keep operational logs: facilities, IT, fleet, security and field offices.",
             "seoTitle": "Digital logbook software",
             "seoDescription": "Digital logbook software: build your own log sheets, record numbered entries with attachments, have supervisors review them, and export reports to CSV and PDF.",
@@ -1241,6 +1364,10 @@
                 {
                     "question": "Does Logbook work offline or on phones?",
                     "answer": "Yes. Logbook works in the browser on phones as well as computers, and the Miles Logbook Android app, coming soon to Google Play, lets staff write entries with no signal. Entries wait safely on the phone and are sent, once only, when the connection is back. Supervisors can review entries in the app too."
+                },
+                {
+                    "question": "Is Logbook sold on its own?",
+                    "answer": "Logbook is part of Miles Assets Management System: the log sheets record the assets in the register, and one subscription covers both."
                 }
             ]
         },
@@ -1349,60 +1476,6 @@
                 {
                     "question": "When will CRM be available?",
                     "answer": "It is planned. Join the waitlist and we will tell you first."
-                }
-            ]
-        },
-        {
-            "slug": "assets",
-            "category": "application",
-            "name": "Asset Management",
-            "icon": "package",
-            "registry": null,
-            "offering": {
-                "platforms": ["web"],
-                "connectivity": ["online"],
-                "licensing": ["subscription"],
-                "desktop": [],
-                "mobile": []
-            },
-            "summary": "Equipment, vehicles and property: who has what, and what it is worth.",
-            "headline": "Every asset tracked, from purchase to disposal.",
-            "subhead": "Asset Management is planned for tracking equipment and vehicles day to day. Asset accounting and depreciation are already in Finance & Accounting.",
-            "audience": "Organizations with equipment, vehicles or property to look after.",
-            "seoTitle": "Asset Management software",
-            "seoDescription": "Asset management on the way: equipment, vehicles and property, assignments and maintenance, with depreciation in Finance & Accounting.",
-            "features": [
-                {
-                    "icon": "package",
-                    "title": "Asset register",
-                    "body": "Everything you own, with its location and condition."
-                },
-                {
-                    "icon": "user-check",
-                    "title": "Assignments",
-                    "body": "Who has which asset."
-                },
-                {
-                    "icon": "wrench",
-                    "title": "Maintenance",
-                    "body": "Service schedules and history."
-                }
-            ],
-            "workflow": [
-                {
-                    "title": "Register",
-                    "body": "Record the asset when it arrives."
-                },
-                { "title": "Assign", "body": "Hand it to a person or place." },
-                {
-                    "title": "Maintain",
-                    "body": "Keep it serviced until disposal."
-                }
-            ],
-            "faqs": [
-                {
-                    "question": "Can I depreciate assets today?",
-                    "answer": "Yes. Finance & Accounting has an asset register with monthly depreciation and disposals. Asset Management will add day-to-day tracking."
                 }
             ]
         }

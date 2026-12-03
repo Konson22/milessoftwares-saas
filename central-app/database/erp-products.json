@@ -123,9 +123,9 @@
         },
         {
             "code": "logbook",
-            "name": "Logbook",
-            "tagline": "Structured operational records, reviewed and traceable.",
-            "description": "Configurable log sheets for daily activity, generator, vehicle and maintenance logs: versioned templates, numbered entries, supervisor review, private attachments, reports with CSV and PDF exports, and a permanent audit trail. Miles Logbook is its own application (ADR-0025) and works on its own.",
+            "name": "Miles Assets Management System",
+            "tagline": "Every asset, who holds it, where it is and what state it is in.",
+            "description": "Asset register with categories and subcategories, branches, offices, stores and staff; office and staff assignments with handover forms, allocation rules, transfers confirmed on receipt, movement history, QR labels, physical verification, maintenance, disposal, imports, backups and reports; plus configurable log sheets with supervisor review. One application (code logbook, ADR-0025/0039/0040).",
             "status": "pilot",
             "sort_order": 70,
             "applications": [{ "code": "logbook", "requirement": "required" }]
