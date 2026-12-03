@@ -2,15 +2,21 @@
 
 namespace App\Logbook;
 
+use App\Logbook\Models\Branch;
 use App\Logbook\Models\Location;
 use App\Logbook\Models\LogException;
 use App\Logbook\Models\LogResource;
+use App\Logbook\Models\ResourceAssignment;
 use App\Logbook\Models\ResourceCategory;
+use App\Logbook\Models\ResourceSubcategory;
 use App\Logbook\Models\Verification;
 use App\Logbook\Models\VerificationItem;
 use App\Models\User;
+use App\Models\WorkspaceMember;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -22,12 +28,30 @@ use Illuminate\Validation\ValidationException;
  * - Each asset is checked as found, missing, damaged or found elsewhere;
  *   an asset that turns up but was not expected is added (by code or QR).
  * - Closing reconciles: the counts are kept, a missing or damaged asset
- *   raises one issue each, and assets found elsewhere move to the place
- *   they were seen when the closer chooses so. Nothing else changes.
+ *   raises one issue each.
+ *
+ * ADR-0039 C3 (brief §21): campaigns have a due date, assigned officers
+ * and may cover one custodian; each item keeps what was expected when the
+ * campaign started. Outcomes add wrong custodian, condition mismatch and
+ * unable to verify; scanning the same asset again is reported as a
+ * duplicate. A finding never overwrites official records by itself:
+ * discrepancies wait for approval by someone other than whoever recorded
+ * them (verification.resolve), and only then change the location, the
+ * condition or mark the asset lost. Custody is corrected through custody
+ * workflows (return, transfer), never here.
  */
 final class Verifications
 {
     public const VERIFY = 'logbook.assets.verify';
+
+    public const RESOLVE = 'logbook.verification.resolve';
+
+    public static function resolves(?Member $member = null): bool
+    {
+        $member ??= Member::current();
+
+        return $member->can(self::RESOLVE) || $member->can('logbook.manage');
+    }
 
     public static function verifies(?Member $member = null): bool
     {
@@ -40,12 +64,12 @@ final class Verifications
     public static function visible(): Builder
     {
         $member = Member::current();
-        abort_unless(self::verifies($member) || $member->can('logbook.audit.view') || $member->can('logbook.reports.view'), 403);
+        abort_unless(self::verifies($member) || self::resolves($member) || $member->can('logbook.audit.view') || $member->can('logbook.reports.view'), 403);
 
         return Verification::query();
     }
 
-    /** @param  array<string, mixed>  $data  title, location_id, department_id, category_id, notes */
+    /** @param  array<string, mixed>  $data  title, location_id, department_id, category_id, branch_id, subcategory_id, holder_type, holder_id, notes */
     public static function start(array $data, User $by): Verification
     {
         abort_unless(self::verifies(), 403, 'You do not run verification counts here.');
@@ -63,27 +87,70 @@ final class Verifications
         if ($department !== null && ! array_key_exists($department, Departments::names())) {
             $errors['department_id'] = 'Choose one of the workspace departments.';
         }
-        if ($location === null && $department === null && $category === null) {
-            $errors['location_id'] = 'Choose where, which department or which category to count.';
+        // ADR-0040 O5: a branch the member reaches, and a subcategory (of the category, if one is chosen).
+        $branch = is_string($data['branch_id'] ?? null) && $data['branch_id'] !== '' ? $data['branch_id'] : null;
+        if ($branch !== null && (! Branch::query()->whereKey($branch)->exists() || ! MemberScopes::reachesBranch($branch))) {
+            $errors['branch_id'] = 'Choose a branch you look after.';
+        }
+        $subcategory = is_string($data['subcategory_id'] ?? null) && $data['subcategory_id'] !== '' ? ResourceSubcategory::query()->find($data['subcategory_id']) : null;
+        if (is_string($data['subcategory_id'] ?? null) && $data['subcategory_id'] !== '' && ($subcategory === null || ($category !== null && $subcategory->category_id !== $category->id))) {
+            $errors['subcategory_id'] = 'Choose a subcategory of the chosen category.';
+        }
+        // ADR-0039 C3: one custodian's assets, a due date, assigned officers.
+        $holderType = in_array($data['holder_type'] ?? null, ['user', 'person'], true) ? $data['holder_type'] : null;
+        $holderId = $holderType !== null && is_string($data['holder_id'] ?? null) && $data['holder_id'] !== '' ? $data['holder_id'] : null;
+        if ($holderType !== null && $holderId === null) {
+            $errors['holder_id'] = 'Choose the custodian.';
+        }
+        $due = is_string($data['due_on'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $data['due_on']) === 1 ? $data['due_on'] : null;
+        $officers = array_values(array_filter(is_array($data['officer_ids'] ?? null) ? $data['officer_ids'] : [], 'is_string'));
+        foreach ($officers as $officer) {
+            if (! WorkspaceMember::query()->ofUser($officer)->exists()) {
+                $errors['officer_ids'] = 'Choose members of this workspace.';
+            }
+        }
+        if ($location === null && $department === null && $category === null && $holderId === null && $branch === null && $subcategory === null
+            && ! filter_var($data['all_assets'] ?? false, FILTER_VALIDATE_BOOL)) {
+            $errors['location_id'] = 'Choose where, which branch, department, category or custodian to count, or every asset.';
         }
         if ($errors !== []) {
             throw ValidationException::withMessages($errors);
         }
 
-        return DB::transaction(function () use ($data, $by, $title, $location, $department, $category) {
+        return DB::transaction(function () use ($data, $by, $title, $location, $department, $category, $holderType, $holderId, $due, $officers, $branch, $subcategory) {
             $session = Verification::query()->create([
                 'reference' => References::next(References::VERIFICATIONS['sequence'], References::VERIFICATIONS['prefix']),
                 'title' => $title, 'location_id' => $location?->id, 'department_id' => $department, 'category_id' => $category?->id,
                 'notes' => self::text($data['notes'] ?? null), 'started_by' => $by->id,
+                'due_on' => $due, 'officer_ids' => $officers === [] ? null : $officers, 'holder_type' => $holderType, 'holder_id' => $holderId,
+                'branch_id' => $branch, 'subcategory_id' => $subcategory?->id,
             ]);
             $places = $location !== null ? self::under($location->id) : null;
-            $assets = LogResource::query()->where('kind', 'asset')->whereNotIn('lifecycle_stage', ['disposed', 'retired'])
-                ->when($places !== null, fn (Builder $q) => $q->whereIn('location_id', $places))
+            $held = $holderId !== null ? ResourceAssignment::query()->where('role', 'custodian')->whereNull('ended_at')
+                ->where($holderType === 'user' ? 'user_id' : 'person_id', $holderId)
+                ->where(fn ($q) => $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', Assignments::today()))->select('log_resource_id') : null;
+            // ADR-0040 O5: an office or store counts what is there and what is assigned to it.
+            $assignedThere = $places !== null ? ResourceAssignment::query()->where('role', 'custodian')->whereNull('ended_at')->whereIn('location_id', $places)
+                ->where(fn ($q) => $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', Assignments::today()))->select('log_resource_id') : null;
+            // Within the starter's branch reach; the snapshot of what is expected (brief §21).
+            $assets = Assets::visible()->where('kind', 'asset')->whereNotIn('lifecycle_stage', ['disposed', 'retired'])
+                ->when($places !== null, fn (Builder $q) => $q->where(fn (Builder $w) => $w->whereIn('location_id', $places)->orWhereIn('id', $assignedThere)))
+                ->when($branch !== null, fn (Builder $q) => $q->where('branch_id', $branch))
+                ->when($subcategory !== null, fn (Builder $q) => $q->where('subcategory_id', $subcategory->id))
                 ->when($department !== null, fn (Builder $q) => $q->where('department_id', $department))
                 ->when($category !== null, fn (Builder $q) => $q->where('category_id', $category->id))
-                ->pluck('id');
-            foreach ($assets as $id) {
-                VerificationItem::query()->create(['verification_id' => $session->id, 'resource_id' => $id, 'expected' => true]);
+                ->when($held !== null, fn (Builder $q) => $q->whereIn('id', $held))
+                ->with('location')->get();
+            foreach ($assets as $asset) {
+                $custody = Assignments::custodianRow($asset->id);
+                VerificationItem::query()->create([
+                    'verification_id' => $session->id, 'resource_id' => $asset->id, 'expected' => true,
+                    'expected_location_id' => $asset->location_id, 'expected_location' => $asset->location?->path(),
+                    'expected_holder' => $custody?->holder(), 'expected_condition' => $asset->condition,
+                    // ADR-0040 O5: the expected branch, assignment and accountable custodian.
+                    'expected_branch_id' => $asset->branch_id, 'expected_assignment' => $custody !== null ? ($custody->assignment_type ?? 'staff') : 'unallocated',
+                    'expected_custodian' => $custody === null ? null : (mb_substr((string) ($custody->assignment_type === 'staff' ? $custody->holder() : $custody->accountable?->name), 0, 200) ?: null),
+                ]);
             }
             AuditTrail::record('verification.started', $session, $by, ['assets' => $assets->count()]);
 
@@ -91,13 +158,13 @@ final class Verifications
         });
     }
 
-    /** @param  array<string, mixed>  $data  result, condition, seen_location_id, note */
+    /** @param  array<string, mixed>  $data  result, condition, seen_location_id, seen_holder, note, photo */
     public static function check(Verification $session, VerificationItem $item, array $data, User $by): VerificationItem
     {
         self::mustBeOpen($session);
         $result = is_string($data['result'] ?? null) ? $data['result'] : '';
         if (! array_key_exists($result, Verification::RESULTS)) {
-            throw ValidationException::withMessages(['result' => 'Choose found, missing, damaged or found elsewhere.']);
+            throw ValidationException::withMessages(['result' => 'Choose one of the outcomes offered.']);
         }
         $condition = is_string($data['condition'] ?? null) && $data['condition'] !== '' ? $data['condition'] : null;
         if ($condition !== null && ! array_key_exists($condition, LogResource::CONDITIONS)) {
@@ -108,15 +175,129 @@ final class Verifications
             throw ValidationException::withMessages(['seen_location_id' => 'Say where it was found.']);
         }
         $note = self::text($data['note'] ?? null, 500);
-        if (in_array($result, ['missing', 'damaged'], true) && $note === null) {
-            throw ValidationException::withMessages(['note' => $result === 'missing' ? 'Say where you looked.' : 'Describe the damage.']);
+        if (in_array($result, ['missing', 'damaged', 'unable'], true) && $note === null) {
+            throw ValidationException::withMessages(['note' => match ($result) {
+                'missing' => 'Say where you looked.', 'unable' => 'Say why it could not be verified.', default => 'Describe the damage.',
+            }]);
+        }
+        $seenHolder = self::text($data['seen_holder'] ?? null, 200);
+        if ($result === 'wrong_custodian' && $seenHolder === null) {
+            throw ValidationException::withMessages(['seen_holder' => 'Say who actually holds it.']);
+        }
+        if ($result === 'condition_mismatch' && $condition === null) {
+            throw ValidationException::withMessages(['condition' => 'Say the condition it is actually in.']);
+        }
+        // ADR-0040 O5: the branch it was actually found in, and an optional photo (brief §22).
+        $seenBranch = match (true) {
+            $result === 'missing' || $result === 'unable' => null,
+            $result === 'elsewhere' => Location::query()->whereKey($seen)->value('branch_id') ?? $item->expected_branch_id,
+            default => $item->expected_branch_id,
+        };
+        $photo = $data['photo'] ?? null;
+        $photoPath = $item->photo_path;
+        if ($photo instanceof UploadedFile) {
+            $stored = $photo->storeAs("logbook/{$session->organization_id}/verifications/{$session->id}", Str::uuid7()->toString().'.'.strtolower($photo->guessExtension() ?? 'jpg'), Attachments::DISK);
+            if ($stored === false) {
+                throw ValidationException::withMessages(['photo' => 'The photo could not be stored. Try again.']);
+            }
+            $photoPath = $stored;
         }
         $item->forceFill([
-            'result' => $result, 'condition' => $result === 'missing' ? null : $condition, 'seen_location_id' => $result === 'elsewhere' ? $seen : null,
-            'note' => $note, 'checked_by' => $by->id, 'checked_at' => now(),
+            'result' => $result, 'condition' => in_array($result, ['missing', 'unable'], true) ? null : $condition,
+            'seen_location_id' => $result === 'elsewhere' ? $seen : null, 'seen_holder' => $result === 'wrong_custodian' ? $seenHolder : null,
+            'seen_branch_id' => $seenBranch, 'photo_path' => $photoPath,
+            'note' => $note, 'checked_by' => $by->id, 'checked_at' => now(), 'scan_count' => max(1, $item->scan_count),
         ])->save();
 
         return $item;
+    }
+
+    /**
+     * A scan during the count (scanner, camera or typed code): an expected
+     * asset not yet checked is verified; one already checked is reported as
+     * a duplicate scan and left as it is; an unknown one is added as
+     * unexpected.
+     *
+     * @return array{item: VerificationItem, duplicate: bool}
+     */
+    public static function scan(Verification $session, string $code, User $by): array
+    {
+        self::mustBeOpen($session);
+        $term = trim($code);
+        if (preg_match('~/a/([A-Za-z0-9]{24,40})(?:[/?#]|$)~', $term, $m) === 1) {
+            $term = $m[1];
+        }
+        $resource = AssetQr::find($term) ?? Assets::visible()->where('kind', 'asset')->where(fn (Builder $q) => $q->whereRaw('lower(code) = ?', [mb_strtolower($term)])
+            ->orWhereRaw('lower(barcode) = ?', [mb_strtolower($term)])->orWhereRaw('lower(serial_number) = ?', [mb_strtolower($term)]))->first();
+        if ($resource === null) {
+            throw ValidationException::withMessages(['code' => 'No asset has this code, barcode or label.']);
+        }
+
+        return DB::transaction(function () use ($session, $resource, $by) {
+            $item = VerificationItem::query()->where('verification_id', $session->id)->where('resource_id', $resource->id)->lockForUpdate()->first();
+            if ($item === null) {
+                return ['item' => self::addFound($session, $resource->code, $by), 'duplicate' => false];
+            }
+            $duplicate = $item->scan_count > 0 || $item->result !== null;
+            $item->forceFill([
+                'scan_count' => $item->scan_count + 1, 'last_scanned_at' => now(),
+                ...($item->result === null ? ['result' => 'found', 'condition' => $resource->condition, 'checked_by' => $by->id, 'checked_at' => now()] : []),
+            ])->save();
+
+            return ['item' => $item, 'duplicate' => $duplicate];
+        });
+    }
+
+    /**
+     * Someone other than whoever recorded the finding approves the
+     * correction (records change then) or rejects it (nothing changes).
+     */
+    public static function resolve(VerificationItem $item, string $decision, ?string $note, User $by): VerificationItem
+    {
+        abort_unless(self::resolves(), 403, 'Only those who resolve verification discrepancies decide this.');
+        $note = self::text($note) ?? throw ValidationException::withMessages(['resolution_note' => 'Say why.']);
+
+        return DB::transaction(function () use ($item, $decision, $note, $by) {
+            $item = VerificationItem::query()->whereKey($item->id)->lockForUpdate()->firstOrFail();
+            if ($item->resolution !== 'pending') {
+                throw ValidationException::withMessages(['resolution' => 'Nothing is waiting for a decision on this finding.']);
+            }
+            if ($item->checked_by === $by->id) {
+                abort(403, 'Whoever recorded the finding does not approve its correction.');
+            }
+            $session = Verification::query()->findOrFail($item->verification_id);
+            $resource = LogResource::query()->whereKey($item->resource_id)->lockForUpdate()->firstOrFail();
+            if ($decision === 'approve') {
+                $place = $item->result === 'elsewhere' ? $item->seen_location_id : (! $item->expected ? $session->location_id : null);
+                if ($place !== null && $place !== $resource->location_id) {
+                    Movements::record($resource, 'verification', [
+                        'from' => Assignments::custodianRow($resource->id), 'to_location_id' => $place,
+                        'reason' => "Found elsewhere during {$session->reference}: {$note}", 'initiated_by' => $item->checked_by,
+                        'approved_by' => $by->id, 'executed_by' => $by->id,
+                        'source_type' => 'verification', 'source_id' => $session->id, 'source_reference' => $session->reference,
+                    ]);
+                    $from = $resource->location?->path();
+                    $resource->forceFill(['location_id' => $place])->save();
+                    $resource->unsetRelation('location');
+                    AuditTrail::record('resource.location_changed', $resource, $by, ['from' => $from, 'to' => $resource->location?->path(), 'verification' => $session->reference]);
+                }
+                if (in_array($item->result, ['condition_mismatch', 'damaged'], true) && $item->condition !== null && $item->condition !== $resource->condition) {
+                    $resource->forceFill(['condition' => $item->condition])->save();
+                }
+                if ($item->result === 'missing' && $resource->lost_at === null) {
+                    AssetRegister::reportLost($resource, "Missing at verification {$session->reference}: {$item->note}", $by, $session->reference);
+                }
+            }
+            $item->forceFill([
+                'resolution' => $decision === 'approve' ? 'approved' : 'rejected', 'resolution_note' => $note,
+                'resolved_by' => $by->id, 'resolved_at' => now(),
+            ])->save();
+            AuditTrail::record('verification.discrepancy_'.($decision === 'approve' ? 'approved' : 'rejected'), $session, $by, [
+                'asset' => $resource->label(), 'result' => Verification::RESULTS[$item->result ?? ''] ?? 'Unexpected asset', 'note' => $note,
+            ]);
+
+            return $item;
+        });
     }
 
     /** An asset found during the count that was not expected there. */
@@ -140,9 +321,9 @@ final class Verifications
     }
 
     /** Reconciles and closes the count (see the class comment). */
-    public static function close(Verification $session, User $by, bool $moveFound, ?string $notes): Verification
+    public static function close(Verification $session, User $by, ?string $notes): Verification
     {
-        return DB::transaction(function () use ($session, $by, $moveFound, $notes) {
+        return DB::transaction(function () use ($session, $by, $notes) {
             $session = Verification::query()->whereKey($session->id)->lockForUpdate()->firstOrFail();
             self::mustBeOpen($session);
             $items = $session->items()->with('resource')->get();
@@ -168,14 +349,12 @@ final class Verifications
                     Notifications::later(Exceptions::class, 'notifyRaised', [$issue->id, $by->id]);
                     $item->forceFill(['exception_id' => $issue->id])->save();
                 }
-                if ($item->condition !== null && $item->condition !== $item->resource->condition) {
-                    $item->resource->forceFill(['condition' => $item->condition])->save();
+                // ADR-0039 C3: findings wait for approval; nothing official changes on close.
+                if (in_array($item->result, Verification::DISCREPANCIES, true) || ! $item->expected) {
+                    $item->forceFill(['resolution' => 'pending'])->save();
                 }
-                if ($moveFound && $item->result === 'elsewhere' && $item->seen_location_id !== null && $item->seen_location_id !== $item->resource->location_id) {
-                    $from = $item->resource->location?->path();
-                    $item->resource->forceFill(['location_id' => $item->seen_location_id])->save();
-                    $item->resource->unsetRelation('location');
-                    AuditTrail::record('resource.location_changed', $item->resource, $by, ['from' => $from, 'to' => $item->resource->location?->path(), 'verification' => $session->reference]);
+                if (! in_array($item->result, ['missing', 'unable'], true)) {
+                    $item->resource->forceFill(['last_verified_at' => $item->checked_at ?? now()])->save();
                 }
                 AuditTrail::record('resource.verified', $item->resource, $by, ['verification' => $session->reference, 'result' => Verification::RESULTS[$item->result ?? ''] ?? $item->result]);
             }

@@ -85,7 +85,7 @@ function ActivityRow({ event: e }: { event: ActivityEvent }) {
                 <Icon className="size-4" aria-hidden />
             </span>
             <span className="min-w-0 flex-1">
-                <span className="font-medium">{e.user ?? 'Miles Logbook'}</span>{' '}
+                <span className="font-medium">{e.user ?? 'Miles Assets Management System'}</span>{' '}
                 {action(e.action)}{' '}
                 {e.subjectType === 'entry' && e.subjectId ? (
                     <Link

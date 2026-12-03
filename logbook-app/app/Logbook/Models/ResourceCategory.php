@@ -2,6 +2,7 @@
 
 namespace App\Logbook\Models;
 
+use App\Logbook\Classification;
 use App\Logbook\Models\Concerns\TenantModel;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -18,6 +19,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property list<string>|null $types the types suggested in it (Car, Pickup…)
  * @property int $sort
  * @property bool $active
+ * @property string|null $code ADR-0040 O2
+ * @property string|null $icon
+ * @property list<array<string, mixed>>|null $fields default specification fields every subcategory inherits
  */
 class ResourceCategory extends Model
 {
@@ -29,9 +33,19 @@ class ResourceCategory extends Model
 
     protected $attributes = ['active' => true, 'sort' => 0];
 
+    /** ADR-0040 O2: the category's type names exist as subcategories. */
+    protected static function booted(): void
+    {
+        static::saved(function (ResourceCategory $category) {
+            if ($category->wasRecentlyCreated || $category->wasChanged('types')) {
+                Classification::syncTypes($category);
+            }
+        });
+    }
+
     protected function casts(): array
     {
-        return ['active' => 'boolean', 'sort' => 'integer', 'types' => 'array'];
+        return ['active' => 'boolean', 'sort' => 'integer', 'types' => 'array', 'fields' => 'array'];
     }
 
     /** @return HasMany<LogResource, $this> */

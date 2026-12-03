@@ -105,7 +105,7 @@ it('refuses to publish another mode while schedules still run, and keeps earlier
     $versions = inTenant(fn () => LogSheetVersion::query()->where('log_sheet_id', $sheet->id)->orderBy('version')->get());
     expect($versions->pluck('recording.mode')->all())->toBe(['scheduled', 'event'])
         ->and($versions[0]->id)->toBe($first);
-    expect(inTenant(fn () => AuditEvent::query()->where('action', 'template.published')->latest('created_at')->first()->details['recording']))->toBe('event');
+    expect(inTenant(fn () => AuditEvent::query()->where('action', 'template.published')->get()->sortByDesc(fn ($e) => $e->details['version'] ?? 0)->first()->details['recording']))->toBe('event');
 });
 
 it('keeps the mode through a draft and refuses an unknown one', function () {

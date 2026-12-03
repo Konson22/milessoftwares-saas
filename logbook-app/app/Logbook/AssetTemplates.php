@@ -23,12 +23,16 @@ use Illuminate\Validation\ValidationException;
  */
 final class AssetTemplates
 {
-    public const FIELD_TYPES = ['text', 'number', 'date'];
+    /**
+     * ADR-0039 C1 (brief §8): number is kept for older templates (any
+     * number); integer and decimal are the RFP's; dropdown has choices.
+     */
+    public const FIELD_TYPES = ['text', 'textarea', 'number', 'integer', 'decimal', 'date', 'dropdown', 'multiselect', 'boolean', 'url'];
 
     public const MAX_FIELDS = 20;
 
     /**
-     * @return array<string, array{name: string, type: string, category: string, kind: string, description: string, fields: list<array{name: string, label: string, type: string, unit?: string|null}>, measurements: list<string>, fuel: array{method: string, fuel_type: string}|null, suggested_sheets: list<string>}>
+     * @return array<string, array{name: string, type: string, category: string, kind: string, description: string, fields: list<array{name: string, label: string, type: string, unit?: string|null, required?: bool, choices?: list<string>}>, measurements: list<string>, fuel: array{method: string, fuel_type: string}|null, suggested_sheets: list<string>}>
      */
     public static function starters(): array
     {
@@ -104,6 +108,44 @@ final class AssetTemplates
                 'measurements' => ['Condition'],
                 'fuel' => null,
                 'suggested_sheets' => ['equipment_inspection', 'it_maintenance', 'incident_report'],
+            ],
+            // ADR-0039 C1 (brief §8): ICT types with typed, required specifications.
+            'ict_laptop' => [
+                'name' => 'ICT laptop', 'type' => 'Laptop', 'category' => 'it', 'kind' => 'asset',
+                'description' => 'A laptop issued to one person: specifications, custody, returns and repairs.',
+                'fields' => [
+                    [...$f('Processor'), 'required' => true], [...$f('RAM capacity', 'integer', 'GB'), 'required' => true],
+                    [...$f('Storage capacity', 'integer', 'GB'), 'required' => true],
+                    [...$f('Storage type', 'dropdown'), 'required' => true, 'choices' => ['SSD', 'HDD', 'eMMC']],
+                    $f('Operating system'), $f('Screen size', 'decimal', 'in'), $f('MAC address'),
+                ],
+                'measurements' => ['Condition'],
+                'fuel' => null,
+                'suggested_sheets' => ['equipment_inspection', 'it_maintenance', 'incident_report'],
+            ],
+            'ict_network_switch' => [
+                'name' => 'Network switch', 'type' => 'Network switch', 'category' => 'it', 'kind' => 'asset',
+                'description' => 'A network switch: ports, speed, PoE, management address and firmware.',
+                'fields' => [
+                    [...$f('Number of network ports', 'integer'), 'required' => true],
+                    [...$f('Port speed', 'dropdown'), 'required' => true, 'choices' => ['100 Mbps', '1 Gbps', '2.5 Gbps', '10 Gbps']],
+                    [...$f('PoE capability', 'boolean'), 'required' => true],
+                    $f('MAC address'), $f('Management IP address'), $f('Firmware version'),
+                ],
+                'measurements' => ['Condition'],
+                'fuel' => null,
+                'suggested_sheets' => ['equipment_inspection', 'it_maintenance', 'incident_report'],
+            ],
+            'ict_ups' => [
+                'name' => 'UPS', 'type' => 'UPS', 'category' => 'it', 'kind' => 'asset',
+                'description' => 'An uninterruptible power supply: rating, battery and voltages.',
+                'fields' => [
+                    [...$f('Power rating', 'decimal', 'VA'), 'required' => true], $f('Battery capacity', 'decimal', 'Ah'),
+                    $f('Input voltage', 'decimal', 'V'), $f('Output voltage', 'decimal', 'V'),
+                ],
+                'measurements' => ['Condition'],
+                'fuel' => null,
+                'suggested_sheets' => ['equipment_inspection', 'it_maintenance'],
             ],
             'solar_system' => [
                 'name' => 'Solar Power System', 'type' => 'Solar power system', 'category' => 'power', 'kind' => 'asset',
@@ -297,7 +339,33 @@ final class AssetTemplates
             $names[$name] = true;
             $type = in_array($field['type'] ?? null, self::FIELD_TYPES, true) ? $field['type'] : 'text';
             $unit = is_string($field['unit'] ?? null) && trim($field['unit']) !== '' ? mb_substr(trim($field['unit']), 0, 20) : null;
-            $fields[] = ['name' => $name, 'label' => mb_substr($label, 0, 60), 'type' => $type, ...($unit !== null ? ['unit' => $unit] : [])];
+            $choices = [];
+            if (in_array($type, ['dropdown', 'multiselect'], true)) {
+                $raw = is_array($field['choices'] ?? null) ? $field['choices'] : preg_split('/[,;]/', (string) ($field['choices'] ?? ''));
+                $choices = array_values(array_unique(array_filter(array_map(fn ($c) => is_string($c) ? mb_substr(trim($c), 0, 60) : '', $raw ?: []), fn ($c) => $c !== '')));
+                if ($choices === []) {
+                    $errors["fields.{$i}.choices"] = 'A choice list needs its choices.';
+
+                    continue;
+                }
+            }
+            $required = filter_var($field['required'] ?? false, FILTER_VALIDATE_BOOL);
+            // ADR-0040 O2: a default value and number limits (display order = the order of the fields).
+            $default = is_scalar($field['default'] ?? null) && trim((string) $field['default']) !== '' ? mb_substr(trim((string) $field['default']), 0, 200) : null;
+            $min = isset($field['min']) && is_numeric($field['min']) ? (float) $field['min'] : null;
+            $max = isset($field['max']) && is_numeric($field['max']) ? (float) $field['max'] : null;
+            if ($min !== null && $max !== null && $min > $max) {
+                $errors["fields.{$i}.max"] = 'The largest value is below the smallest.';
+
+                continue;
+            }
+            $fields[] = [
+                'name' => $name, 'label' => mb_substr($label, 0, 60), 'type' => $type, ...($unit !== null ? ['unit' => $unit] : []),
+                ...($required ? ['required' => true] : []), ...($choices !== [] ? ['choices' => array_slice($choices, 0, 50)] : []),
+                ...($default !== null ? ['default' => $default] : []),
+                ...(in_array($type, ['number', 'integer', 'decimal'], true) && $min !== null ? ['min' => $min] : []),
+                ...(in_array($type, ['number', 'integer', 'decimal'], true) && $max !== null ? ['max' => $max] : []),
+            ];
         }
         if (count($fields) > self::MAX_FIELDS) {
             $errors['fields'] = 'At most '.self::MAX_FIELDS.' details.';
@@ -311,12 +379,19 @@ final class AssetTemplates
      * manager added. Each is {label, value, unit?}, keyed by name; empty
      * values are dropped.
      *
+     * @param  array<mixed>  $specFields  the asset type's fields: typed, maybe required (ADR-0039 C1)
      * @return array{0: array<string, array{label: string, value: string, unit?: string}>, 1: array<string, string>}
      */
-    public static function metadataInput(mixed $input): array
+    public static function metadataInput(mixed $input, array $specFields = []): array
     {
         $out = [];
         $errors = [];
+        $spec = [];
+        foreach ($specFields as $field) {
+            if (is_array($field) && is_string($field['name'] ?? null)) {
+                $spec[$field['name']] = $field;
+            }
+        }
         foreach (array_values(is_array($input) ? $input : []) as $i => $row) {
             $label = is_array($row) && is_string($row['label'] ?? null) ? trim($row['label']) : '';
             $value = is_array($row) && is_scalar($row['value'] ?? null) ? trim((string) $row['value']) : '';
@@ -334,12 +409,72 @@ final class AssetTemplates
                 continue;
             }
             $unit = is_string($row['unit'] ?? null) && trim($row['unit']) !== '' ? mb_substr(trim($row['unit']), 0, 20) : null;
-            $out[Fields::nameFor($label)] = ['label' => mb_substr($label, 0, 60), 'value' => $value, ...($unit !== null ? ['unit' => $unit] : [])];
+            $name = Fields::nameFor($label);
+            if (isset($spec[$name])) {
+                [$value, $problem] = self::specValue($spec[$name], $value);
+                if ($problem !== null) {
+                    $errors["metadata.{$i}.value"] = $problem;
+
+                    continue;
+                }
+                $unit ??= $spec[$name]['unit'] ?? null;
+            }
+            $out[$name] = ['label' => mb_substr($label, 0, 60), 'value' => $value, ...($unit !== null ? ['unit' => $unit] : [])];
         }
         if (count($out) > 40) {
             $errors['metadata'] = 'At most 40 details.';
         }
+        // Brief §8: required specifications of the asset type.
+        $missing = [];
+        foreach ($spec as $name => $field) {
+            if (($field['required'] ?? false) === true && ! isset($out[$name])) {
+                $missing[] = (string) ($field['label'] ?? $name);
+            }
+        }
+        if ($missing !== [] && ! isset($errors['metadata'])) {
+            $errors['metadata'] = 'Required for this asset type: '.implode(', ', $missing).'.';
+        }
 
         return [$out, $errors];
+    }
+
+    /**
+     * A specification value checked against its field type, normalised.
+     *
+     * @param  array<string, mixed>  $field
+     * @return array{0: string, 1: string|null} the value and a problem, if any
+     */
+    public static function specValue(array $field, string $value): array
+    {
+        $label = (string) ($field['label'] ?? 'This detail');
+        $type = $field['type'] ?? 'text';
+        if (in_array($type, ['number', 'integer', 'decimal'], true) && is_numeric($value)) {
+            if (isset($field['min']) && (float) $value < (float) $field['min']) {
+                return [$value, "{$label}: at least {$field['min']}."];
+            }
+            if (isset($field['max']) && (float) $value > (float) $field['max']) {
+                return [$value, "{$label}: at most {$field['max']}."];
+            }
+        }
+
+        return match ($type) {
+            'integer' => preg_match('/^-?\d+$/', $value) === 1 ? [$value, null] : [$value, "{$label}: a whole number."],
+            'decimal', 'number' => is_numeric($value) ? [$value, null] : [$value, "{$label}: a number."],
+            'date' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) === 1 && strtotime($value) !== false ? [$value, null] : [$value, "{$label}: a date (YYYY-MM-DD)."],
+            'dropdown' => in_array($value, (array) ($field['choices'] ?? []), true) ? [$value, null] : [$value, "{$label}: choose one of ".implode(', ', (array) ($field['choices'] ?? [])).'.'],
+            'boolean' => match (mb_strtolower($value)) {
+                'yes', 'true', '1', 'y' => ['Yes', null],
+                'no', 'false', '0', 'n' => ['No', null],
+                default => [$value, "{$label}: yes or no."],
+            },
+            'multiselect' => (function () use ($value, $field, $label) {
+                $picked = array_values(array_unique(array_filter(array_map('trim', explode(',', $value)), fn ($v) => $v !== '')));
+                $wrong = array_diff($picked, (array) ($field['choices'] ?? []));
+
+                return $wrong === [] ? [implode(', ', $picked), null] : [$value, "{$label}: choose from ".implode(', ', (array) ($field['choices'] ?? [])).'.'];
+            })(),
+            'url' => filter_var($value, FILTER_VALIDATE_URL) !== false && preg_match('#^https?://#i', $value) === 1 ? [$value, null] : [$value, "{$label}: a web address starting with http:// or https://."],
+            default => [$value, null],
+        };
     }
 }

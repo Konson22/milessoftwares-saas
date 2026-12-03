@@ -7,6 +7,7 @@ use App\Logbook\Models\LogSheet;
 use App\Logbook\Models\Person;
 use App\Logbook\Models\ResourceAssignment;
 use App\Logbook\Models\ResourceCategory;
+use App\Logbook\Models\ResourceSubcategory;
 use App\Logbook\Models\VehicleDetail;
 use App\Logbook\ResourceCategories;
 use Illuminate\Support\Facades\Cache;
@@ -117,13 +118,16 @@ it('keeps one custodian at a time and the custody history', function () {
     $staff = inTenant(fn () => Person::query()->create(['name' => 'Gina Guard', 'employment_status' => 'active']));
     $store = inTenant(fn () => Location::query()->create(['name' => 'Main store']));
 
-    $this->post($url, ['target_type' => 'user', 'target_id' => $this->team['writer']->id, 'starts_on' => '2026-01-01', 'condition' => 'good'])->assertSessionHasNoErrors();
+    $yard = inTenant(fn () => Location::query()->create(['name' => 'Yard']));
+    // ADR-0040 O3: custody held by a person ends only with a return, so the history starts at a place.
+    $this->post($url, ['target_type' => 'location', 'target_id' => $yard->id, 'starts_on' => '2026-01-01', 'condition' => 'good'])->assertSessionHasNoErrors();
     $this->post($url, ['target_type' => 'department', 'target_id' => FLEET_DEPARTMENT, 'starts_on' => '2026-03-01'])->assertSessionHasNoErrors();
     $this->post($url, ['target_type' => 'department', 'target_id' => FLEET_DEPARTMENT, 'starts_on' => '2026-04-01'])->assertSessionHasErrors('target_id');
     $this->post($url, ['target_type' => 'person', 'target_id' => $staff->id, 'starts_on' => '2026-02-01'])->assertSessionHasErrors('starts_on');
     $this->post($url, ['target_type' => 'location', 'target_id' => $store->id, 'starts_on' => '2026-05-01'])->assertSessionHasNoErrors();
     $this->post($url, ['target_type' => 'person', 'target_id' => $staff->id])->assertSessionHasNoErrors();
     $this->post($url, ['target_type' => 'department', 'target_id' => '01a1f5aa-0000-7000-8000-0000000000ff'])->assertSessionHasErrors('target_id');
+    $this->post($url, ['target_type' => 'department', 'target_id' => FLEET_DEPARTMENT])->assertSessionHasErrors(['target_id' => 'It is allocated to Gina Guard: record its return first.']);
 
     $rows = inTenant(fn () => ResourceAssignment::query()->where('log_resource_id', $gen->id)->where('role', 'custodian')->orderBy('starts_on')->get());
     expect($rows)->toHaveCount(4)
@@ -142,7 +146,10 @@ it('keeps one custodian at a time and the custody history', function () {
 
 it('adds new default categories to a workspace that already has its own', function () {
     inTenant(function () {
-        ResourceCategory::query()->whereIn('key', ['machinery', 'office', 'warehouse'])->delete();
+        // An older workspace: these categories (and their subcategories) never existed.
+        $old = ResourceCategory::query()->whereIn('key', ['machinery', 'office', 'warehouse'])->pluck('id');
+        ResourceSubcategory::query()->whereIn('category_id', $old)->delete();
+        ResourceCategory::query()->whereIn('id', $old)->delete();
         // A workspace category already called like a new default is not doubled.
         ResourceCategory::query()->create(['name' => 'Warehouse equipment', 'sort' => 5, 'active' => true]);
         ResourceCategories::ensure();

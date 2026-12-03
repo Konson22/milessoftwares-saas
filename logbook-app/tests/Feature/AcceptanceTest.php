@@ -204,6 +204,10 @@ it('D: a driver\'s daily vehicle report reads the day\'s trips and fuel, and lin
         ->and(inTenant(fn () => ExceptionEntry::query()->where('exception_id', $issue->id)->pluck('log_entry_id')->all()))->toBe([$report->id])
         ->and(inTenant(fn () => $issue->fresh()->restriction))->toBe('out_of_service')
         ->and(inTenant(fn () => $car->fresh()->operational_status))->toBe('out_of_service');
+    // Those who manage the issue hear of it, by email: it now takes the vehicle off the road.
+    $again = inTenant(fn () => Notification::query()->where('event', 'exception.reported_again')->get());
+    expect($again->pluck('user_id')->map(fn ($u) => (string) $u)->all())->toContain((string) $this->team['manager']->id)
+        ->and($again->first()->title)->toBe("{$issue->reference} reported again: Out of service");
     // Sent again (a resubmission): still one link.
     inTenant(fn () => Exceptions::fromSubmission($report->fresh()));
     expect(inTenant(fn () => ExceptionEntry::query()->count()))->toBe(1);
@@ -211,6 +215,10 @@ it('D: a driver\'s daily vehicle report reads the day\'s trips and fuel, and lin
     $this->get(p("exceptions/{$issue->id}"))->assertInertia(fn ($page) => $page->where('exception.reportedAgain.0.id', $report->id));
     as_($this->team['writer'], 'logbook_contributor');
     $this->get(p("entries/{$report->id}"))->assertInertia(fn ($page) => $page->where('entry.day.trips', 2));
+    // The phone reads it too, online.
+    $this->actingAsAppMember('acme', rolePermissions('logbook_contributor'), user: $this->team['writer']);
+    Cache::flush();
+    $this->getJson($this->workspaceUrl('acme', "api/v1/entries/{$report->id}"))->assertOk()->assertJsonPath('day.trips', 2)->assertJsonPath('day.km', 120);
 });
 
 it('E: repeating rows are checked row by row, totalled, and printed as a table', function () {

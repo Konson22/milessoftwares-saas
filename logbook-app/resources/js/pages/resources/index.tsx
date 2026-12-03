@@ -1,6 +1,7 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Boxes } from 'lucide-react';
 import { useState } from 'react';
+import { ASSIGNMENT_LABELS } from '@/components/asset-profile';
 import { EmptyState } from '@miles/ui/components/empty-state';
 import { PageHeader } from '@/components/page-header';
 import { Panel, PanelHeader } from '@miles/ui/components/panel';
@@ -27,11 +28,20 @@ type Resource = {
     category: string | null;
     kind: 'asset' | 'monitored_location';
     status: 'active' | 'inactive' | 'retired';
+    assetStatus: string | null;
+    serialNumber: string | null;
+    serialFlagged: boolean;
     description: string | null;
     locationId: string | null;
     location: string | null;
     active: boolean;
     responsible: string | null;
+    /** ADR-0040 O3: staff, office, store, location, department or unallocated. */
+    assignment: string | null;
+    holder: string | null;
+    accountable: string | null;
+    branchId: string | null;
+    officeId: string | null;
     template: string | null;
     /** Log sheets that record it (ADR-0031). */
     sheets: number;
@@ -60,11 +70,33 @@ type Location = {
     active: boolean;
 };
 
+/** ADR-0039 C1: AssetStatus::STATUSES. */
+const ASSET_STATUS: Record<string, string> = {
+    in_store: 'In store',
+    assigned: 'Assigned',
+    shared_use: 'Shared use',
+    in_transit: 'In transit',
+    under_repair: 'Under repair',
+    lost: 'Lost',
+    damaged: 'Damaged',
+    retired: 'Retired',
+    disposed: 'Disposed',
+};
+
 type Props = {
+    assetStatuses: Record<string, string>;
     resources: Resource[];
     locations: Location[];
     categories: Category[];
+    /** ADR-0040 O5: branches the member reaches. */
+    branches: { value: string; label: string }[];
 };
+
+/** A filter given in the address (dashboard links). */
+const param = (name: string): string =>
+    typeof window === 'undefined'
+        ? ''
+        : (new URLSearchParams(window.location.search).get(name) ?? '');
 
 /**
  * The asset register (ADR-0031): equipment, vehicles and monitored places,
@@ -72,24 +104,31 @@ type Props = {
  * Pickup…). Registering and changing happen on their own page.
  */
 export default function Resources({
+    assetStatuses,
     resources,
     locations: places,
     categories,
+    branches,
 }: Props) {
     const can = useCan();
     const manage = can('logbook.manage') || can('logbook.assets.manage');
     const [q, setQ] = useState('');
     // ?category=vehicles opens the register on one category (the Vehicles menu item).
+    // The dashboard links by category id; the Vehicles menu item by key.
     const [category, setCategory] = useState(() => {
-        const key =
-            typeof window === 'undefined'
-                ? null
-                : new URLSearchParams(window.location.search).get('category');
+        const key = param('category');
 
-        return categories.find((c) => c.key === key)?.id ?? '';
+        return categories.find((c) => c.key === key || c.id === key)?.id ?? '';
     });
     const [kind, setKind] = useState('');
-    const [status, setStatus] = useState('current');
+    const [status, setStatus] = useState(() =>
+        ['retired', 'disposed'].includes(param('assetStatus')) ? '' : 'current',
+    );
+    const [branch, setBranch] = useState(param('branch'));
+    const office = param('office');
+    // ADR-0039 C1: the RFP status, derived from the records.
+    const [assetStatus, setAssetStatus] = useState(param('assetStatus'));
+    const [assignment, setAssignment] = useState(param('assignment'));
     const placeOptions = places
         .filter((l) => l.active)
         .map((l) => ({ value: l.id, label: l.path }));
@@ -97,11 +136,20 @@ export default function Resources({
     const shown = resources.filter(
         (r) =>
             (needle === '' ||
-                `${r.code} ${r.name} ${r.type} ${r.location ?? ''} ${r.responsible ?? ''}`
+                `${r.code} ${r.name} ${r.type} ${r.serialNumber ?? ''} ${r.location ?? ''} ${r.responsible ?? ''}`
                     .toLowerCase()
                     .includes(needle)) &&
             (category === '' || (r.categoryId ?? '') === category) &&
             (kind === '' || r.kind === kind) &&
+            (branch === '' || r.branchId === branch) &&
+            (office === '' || r.officeId === office) &&
+            (assignment === '' ||
+                r.assignment === assignment ||
+                (assignment === 'unallocated' && r.assignment === 'store')) &&
+            (assetStatus === '' ||
+                (assetStatus === 'serial_review'
+                    ? r.serialFlagged
+                    : r.assetStatus === assetStatus)) &&
             (status === 'current'
                 ? r.status !== 'retired'
                 : status === '' || r.status === status),
@@ -160,7 +208,7 @@ export default function Resources({
             <div className="grid gap-6 lg:grid-cols-3">
                 <Panel className="lg:col-span-2">
                     <PanelHeader title={`Assets (${shown.length})`} />
-                    <div className="grid gap-3 border-b px-4 py-3 sm:grid-cols-4">
+                    <div className="grid gap-3 border-b px-4 py-3 sm:grid-cols-3 lg:grid-cols-5">
                         <TextField
                             label="Search"
                             value={q}
@@ -204,6 +252,46 @@ export default function Resources({
                                 { value: 'retired', label: 'Retired' },
                             ]}
                             empty="All"
+                        />
+                        <SelectField
+                            label="Asset status"
+                            value={assetStatus}
+                            onChange={setAssetStatus}
+                            options={[
+                                ...Object.entries(assetStatuses).map(
+                                    ([value, label]) => ({ value, label }),
+                                ),
+                                {
+                                    value: 'serial_review',
+                                    label: 'Serial number to review',
+                                },
+                            ]}
+                            empty="Any"
+                        />
+                        {branches.length > 1 && (
+                            <SelectField
+                                label="Branch"
+                                value={branch}
+                                onChange={setBranch}
+                                options={branches}
+                                empty="All"
+                            />
+                        )}
+                        <SelectField
+                            label="Assignment"
+                            value={assignment}
+                            onChange={setAssignment}
+                            options={[
+                                { value: 'staff', label: 'Staff' },
+                                { value: 'office', label: 'Office' },
+                                {
+                                    value: 'unallocated',
+                                    label: 'Unallocated (incl. in store)',
+                                },
+                                { value: 'department', label: 'Department' },
+                                { value: 'location', label: 'At a place' },
+                            ]}
+                            empty="Any"
                         />
                     </div>
                     {shown.length === 0 ? (
@@ -334,6 +422,10 @@ function AssetRow({ r, manage }: { r: Resource; manage: boolean }) {
                             r.type,
                             r.location,
                             r.responsible && `responsible ${r.responsible}`,
+                            r.assignment === 'unallocated'
+                                ? 'unallocated'
+                                : r.holder &&
+                                  `${ASSIGNMENT_LABELS[r.assignment ?? ''] ?? 'held by'}: ${r.holder}${r.accountable ? ` (accountable ${r.accountable})` : ''}`,
                             r.fuelRate && `fuel ${r.fuelRate}`,
                         ]
                             .filter(Boolean)
@@ -348,6 +440,14 @@ function AssetRow({ r, manage }: { r: Resource; manage: boolean }) {
                 <div className="flex items-center gap-2">
                     {r.kind === 'monitored_location' && (
                         <Badge tone="info">Monitored location</Badge>
+                    )}
+                    {r.serialFlagged && (
+                        <Badge tone="warning">Serial to review</Badge>
+                    )}
+                    {r.assetStatus && (
+                        <Badge>
+                            {ASSET_STATUS[r.assetStatus] ?? r.assetStatus}
+                        </Badge>
                     )}
                     <Status value={r.status} />
                     {manage && (

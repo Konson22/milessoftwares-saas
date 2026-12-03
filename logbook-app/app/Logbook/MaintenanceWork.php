@@ -67,7 +67,9 @@ final class MaintenanceWork
         $member ??= Member::current();
         $query = Maintenance::query();
         if (self::requests($member) || $member->can('logbook.reports.view')) {
-            return $query;
+            // ADR-0039 B3/D4: within the member's branch reach, and always their own.
+            return $query->where(fn (Builder $q) => $q->whereIn('resource_id', Assets::visible($member)->select('id'))
+                ->orWhere('requested_by', $member->id)->orWhere('assignee_id', $member->id));
         }
 
         return $query->where(fn (Builder $q) => $q->where('requested_by', $member->id)->orWhere('assignee_id', $member->id));
@@ -182,10 +184,12 @@ final class MaintenanceWork
     }
 
     /** The work order: who does it (a member, an outside provider or both) and by when. */
-    public static function assign(Maintenance $record, User $by, ?string $assigneeId, ?string $provider, mixed $dueOn, ?int $revision = null): Maintenance
+    public static function assign(Maintenance $record, User $by, ?string $assigneeId, ?string $provider, mixed $dueOn, ?int $revision = null, ?string $warrantyClaim = null): Maintenance
     {
         abort_unless(self::approves(), 403, 'Only maintenance approvers issue work orders.');
         $provider = self::text($provider, 160);
+        // ADR-0039 A2 (brief §20): the supplier's warranty claim, when the work is under warranty.
+        $warrantyClaim = self::text($warrantyClaim, 80);
         $assigneeId = is_string($assigneeId) && $assigneeId !== '' ? $assigneeId : null;
         if ($assigneeId === null && $provider === null) {
             throw ValidationException::withMessages(['assignee_id' => 'Choose who does the work, or name the outside provider.']);
@@ -195,7 +199,7 @@ final class MaintenanceWork
         }
         $due = self::date($dueOn);
 
-        return DB::transaction(function () use ($record, $by, $assigneeId, $provider, $due, $revision) {
+        return DB::transaction(function () use ($record, $by, $assigneeId, $provider, $due, $revision, $warrantyClaim) {
             $record = self::lock($record, $revision);
             if (! in_array($record->status, ['approved', 'assigned'], true)) {
                 throw ValidationException::withMessages(['assignee_id' => 'Only approved work is assigned.']);
@@ -203,11 +207,12 @@ final class MaintenanceWork
             $before = ['assignee' => $record->assignee_id !== null ? Tasks::name($record->assignee_id) : null, 'provider' => $record->provider];
             $record->forceFill([
                 'status' => 'assigned', 'assignee_id' => $assigneeId, 'provider' => $provider,
+                'warranty_claim_reference' => $warrantyClaim ?? $record->warranty_claim_reference,
                 'due_on' => $due?->toDateString() ?? $record->due_on?->toDateString(), 'revision' => $record->revision + 1,
             ])->save();
             AuditTrail::record('maintenance.assigned', $record, $by, [
                 'from' => $before, 'to' => ['assignee' => $assigneeId !== null ? Tasks::name($assigneeId) : null, 'provider' => $provider],
-                'due' => $record->due_on?->toDateString(),
+                'due' => $record->due_on?->toDateString(), 'warranty_claim' => $record->warranty_claim_reference,
             ]);
             if ($assigneeId !== null) {
                 Notifications::later(self::class, 'notifyPerson', [$record->id, $by->id, 'maintenance.assigned', $assigneeId]);
@@ -282,6 +287,14 @@ final class MaintenanceWork
                 'revision' => $record->revision + 1,
             ])->save();
             AuditTrail::record('maintenance.started', $record, $by);
+            // Brief §17: sent to an outside provider is a movement; in-house work is not.
+            if ($record->provider !== null) {
+                Movements::record($resource, 'repair_dispatch', [
+                    'from' => Assignments::custodianRow($resource->id), 'to' => ['provider', null, $record->provider],
+                    'reason' => $record->title, 'initiated_by' => $record->requested_by, 'approved_by' => $record->decided_by, 'executed_by' => $by->id,
+                    'source_type' => 'maintenance', 'source_id' => $record->id, 'source_reference' => $record->reference,
+                ]);
+            }
             if ($record->take_out_of_service) {
                 AssetCondition::settle($resource, $by);
             }
@@ -333,6 +346,13 @@ final class MaintenanceWork
                 'revision' => $record->revision + 1,
             ])->save();
             AuditTrail::record('maintenance.completed', $record, $by, ['cost' => $cost !== null ? number_format($cost, 2, '.', '').' '.$currency : null]);
+            if ($record->provider !== null && $record->started_at !== null) {
+                Movements::record($record->resource()->firstOrFail(), 'repair_return', [
+                    'from' => ['provider', null, $record->provider], 'to' => Assignments::custodianRow($record->resource_id),
+                    'reason' => $record->work_done, 'executed_by' => $by->id,
+                    'source_type' => 'maintenance', 'source_id' => $record->id, 'source_reference' => $record->reference,
+                ]);
+            }
             Notifications::later(self::class, 'notifyApprovers', [$record->id, $by->id, 'maintenance.completed']);
 
             return $record;
@@ -500,6 +520,13 @@ final class MaintenanceWork
             }
             if ($record->requested_by === $by->id) {
                 throw ValidationException::withMessages(['decision_note' => 'Someone other than whoever requested it decides.']);
+            }
+            // ADR-0039 D1: configured approval steps; only the last approval approves.
+            $resource = $record->resource()->firstOrFail();
+            if (! ApprovalFlow::decide('maintenance', $record, $by, $to === 'approved', $note, ['category_id' => $resource->category_id, 'department_id' => $resource->department_id])['final']) {
+                $record->forceFill(['revision' => $record->revision + 1])->save();
+
+                return $record;
             }
             $record->forceFill(['status' => $to, 'decided_by' => $by->id, 'decided_at' => now(), 'decision_note' => $note, 'revision' => $record->revision + 1])->save();
             AuditTrail::record("maintenance.{$to}", $record, $by, ['note' => $note]);

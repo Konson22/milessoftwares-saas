@@ -483,7 +483,7 @@ export default function EntryShow({
                                 {history.map((h) => (
                                     <li key={h.id}>
                                         <strong>
-                                            {h.user ?? 'Miles Logbook'}
+                                            {h.user ?? 'Miles Assets Management System'}
                                         </strong>{' '}
                                         {action(h.action)}
                                         <span className="block text-xs text-muted-foreground">

@@ -41,7 +41,7 @@ final class AssetPhone
             ->pluck('log_resource_id')->map(fn ($id) => (string) $id)->all();
         // Standing assignments include custody: "assigned" means allowed to use it without holding it.
         $assigned = array_values(array_diff(Assignments::assetIdsFor($me->id, $today), $custody));
-        $incoming = AssetTransfer::query()->where('status', 'approved')->where('to_type', 'user')->where('to_id', $me->id)
+        $incoming = AssetTransfer::query()->whereIn('status', ['approved', 'in_transit'])->where('to_type', 'user')->where('to_id', $me->id)
             ->pluck('resource_id')->map(fn ($id) => (string) $id)->all();
         $ids = array_values(array_unique([...$custody, ...$assigned, ...$incoming]));
         $open = LogException::query()->whereIn('resource_id', $ids)->whereIn('status', LogException::OPEN)
@@ -68,10 +68,14 @@ final class AssetPhone
         }
         // A label encodes the scan address: take the token from its last segment.
         if (preg_match('#/a/([A-Za-z0-9]{16,64})/?$#', $term, $m) === 1) {
-            return AssetQr::find($m[1]);
+            $found = AssetQr::find($m[1]);
+
+            return $found !== null && Assets::reaches($found->id) ? $found : null;
         }
 
-        return AssetQr::find($term) ?? LogResource::query()->where('code', $term)->orWhere('barcode', $term)->first();
+        $found = AssetQr::find($term) ?? Assets::visible()->where(fn ($q) => $q->where('code', $term)->orWhere('barcode', $term))->first();
+
+        return $found !== null && Assets::reaches($found->id) ? $found : null;
     }
 
     /** @return array<string, mixed> */
@@ -105,7 +109,7 @@ final class AssetPhone
             'rental' => Rentals::views() ? Rentals::stateOf($r->id) : null,
             'transfer' => $incoming === null ? null : [
                 'id' => $incoming->id, 'reference' => $incoming->reference, 'status' => $incoming->status, 'to' => Transfers::destination($incoming),
-                'canReceive' => $incoming->status === 'approved' && Transfers::receives($incoming, $member),
+                'canReceive' => Transfers::receivable($incoming) && Transfers::receives($incoming, $member),
             ],
             'sheets' => $writable->map(fn (LogSheet $s) => ['id' => $s->id, 'code' => $s->code, 'name' => $s->name])->values()->all(),
             // ADR-0036 phase 5: the booking to release, the check-out to confirm or check in.

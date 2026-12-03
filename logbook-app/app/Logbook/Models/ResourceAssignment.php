@@ -25,6 +25,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable $starts_on
  * @property CarbonImmutable|null $ends_on inclusive; null: open
  * @property string|null $note
+ * @property string|null $allocation_type individual, shared, temporary, replacement (custodian rows)
+ * @property string|null $policy_exception_id the exception it was allocated under (ADR-0039)
+ * @property CarbonImmutable|null $flagged_at set when that exception expired or was revoked
+ * @property string|null $flag_reason
+ * @property CarbonImmutable|null $expected_return_on when custody is due back (ADR-0039 A2)
+ * @property string|null $assignment_type staff, office, store (unallocated), location (a site or other place) or department (ADR-0040 O3)
+ * @property string|null $accountable_person_id who answers for office or store custody (not personal allocation)
  * @property string $created_by
  * @property CarbonImmutable|null $ended_at
  * @property string|null $ended_by
@@ -34,6 +41,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property-read User|null $user
  * @property-read Person|null $person
  * @property-read Location|null $location
+ * @property-read Person|null $accountable
  * @property-read User $creator
  */
 class ResourceAssignment extends Model
@@ -50,6 +58,8 @@ class ResourceAssignment extends Model
             'starts_on' => 'immutable_date',
             'ends_on' => 'immutable_date',
             'ended_at' => 'immutable_datetime',
+            'flagged_at' => 'immutable_datetime',
+            'expected_return_on' => 'immutable_date',
         ];
     }
 
@@ -93,6 +103,14 @@ class ResourceAssignment extends Model
             default => $this->location?->path() ?? 'A removed location',
         };
     }
+
+    /** @return BelongsTo<Person, $this> */
+    public function accountable(): BelongsTo
+    {
+        return $this->belongsTo(Person::class, 'accountable_person_id');
+    }
+
+    public const ASSIGNMENT_TYPES = ['staff' => 'Staff', 'office' => 'Office', 'store' => 'In store (unallocated)', 'location' => 'At a place', 'department' => 'Department'];
 
     /** @return BelongsTo<User, $this> */
     public function creator(): BelongsTo

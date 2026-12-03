@@ -38,6 +38,7 @@ final class Lifecycle
         $from = $resource->lifecycle_stage;
         $resource->lifecycle_stage = 'disposed';
         $resource->save();
+        Movements::record($resource, 'disposal', ['from' => Assignments::custodianRow($resource->id), 'reason' => $note, 'executed_by' => $by->id, 'source_type' => 'disposal']);
         AuditTrail::record('resource.lifecycle', $resource, $by, [
             'from' => LogResource::LIFECYCLE[$from] ?? $from, 'to' => LogResource::LIFECYCLE['disposed'], 'note' => mb_substr($note, 0, 500),
         ]);
@@ -54,6 +55,7 @@ final class Lifecycle
         }
         $resource->lifecycle_stage = 'retired';
         $resource->save();
+        Movements::record($resource, 'retirement', ['from' => Assignments::custodianRow($resource->id), 'to' => ['provider', null, 'Returned to provider'], 'reason' => $note, 'executed_by' => $by->id, 'source_type' => 'rental']);
         AuditTrail::record('resource.lifecycle', $resource, $by, [
             'from' => LogResource::LIFECYCLE[$from] ?? $from, 'to' => LogResource::LIFECYCLE['retired'], 'note' => mb_substr($note, 0, 500),
         ]);
@@ -83,6 +85,9 @@ final class Lifecycle
             AuditTrail::record('resource.lifecycle', $resource, $by, [
                 'from' => LogResource::LIFECYCLE[$from] ?? $from, 'to' => LogResource::LIFECYCLE[$stage], 'note' => $note,
             ]);
+            if ($stage === 'retired') {
+                Movements::record($resource, 'retirement', ['from' => Assignments::custodianRow($resource->id), 'reason' => $note, 'executed_by' => $by->id, 'source_type' => 'register']);
+            }
 
             return $resource;
         });

@@ -218,7 +218,7 @@ final class SheetAssignments
     /** @return list<string> user ids of people records in a department or position */
     private static function members(string $column, string $id): array
     {
-        return array_values(Person::query()->where($column, $id)->whereNotNull('user_id')->where('employment_status', '!=', 'left')
+        return array_values(Person::query()->where($column, $id)->whereNotNull('user_id')->whereNotIn('employment_status', Person::INACTIVE)
             ->pluck('user_id')->map(fn ($u) => (string) $u)->all());
     }
 

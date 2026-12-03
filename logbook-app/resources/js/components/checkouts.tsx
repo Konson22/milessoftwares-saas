@@ -59,7 +59,8 @@ const CONDITIONS = [
     { value: 'good', label: 'Good' },
     { value: 'fair', label: 'Fair' },
     { value: 'poor', label: 'Poor' },
-    { value: 'unusable', label: 'Unusable' },
+    { value: 'damaged', label: 'Damaged' },
+    { value: 'unusable', label: 'Unserviceable' },
 ];
 
 const OUTCOMES = [

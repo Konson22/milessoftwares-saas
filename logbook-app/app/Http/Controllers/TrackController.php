@@ -120,7 +120,7 @@ class TrackController extends Controller
         return response()->streamDownload(function () use ($track) {
             $esc = fn (string $v) => htmlspecialchars($v, ENT_XML1 | ENT_QUOTES, 'UTF-8');
             echo '<?xml version="1.0" encoding="UTF-8"?>'."\n";
-            echo '<gpx version="1.1" creator="Miles Logbook" xmlns="http://www.topografix.com/GPX/1/1">'."\n";
+            echo '<gpx version="1.1" creator="Miles Assets Management System" xmlns="http://www.topografix.com/GPX/1/1">'."\n";
             echo '<metadata><name>'.$esc($track->sheet->code.' · '.$track->user->name.' · '.$track->started_at->toIso8601String()).'</name></metadata>'."\n";
             echo "<trk><trkseg>\n";
             TrackPoint::query()->where('log_track_id', $track->id)->orderBy('seq')->chunk(1000, function ($points) {

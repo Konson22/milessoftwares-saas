@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\PresentsWork;
 use App\Logbook\Access;
+use App\Logbook\Assets;
 use App\Logbook\Attachments;
 use App\Logbook\Exceptions;
 use App\Logbook\MaintenanceWork;
@@ -267,7 +268,7 @@ class TaskController extends Controller
         if ($file->task_id !== null) {
             Tasks::find($file->task_id);
         } elseif ($file->resource_id !== null) {
-            LogResource::query()->findOrFail($file->resource_id);
+            Assets::find($file->resource_id);
         } elseif ($file->maintenance_id !== null) {
             MaintenanceWork::find($file->maintenance_id);
         } elseif ($file->rental_agreement_id !== null) {

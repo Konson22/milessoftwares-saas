@@ -22,6 +22,17 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $checked_by
  * @property CarbonImmutable|null $checked_at
  * @property string|null $exception_id
+ * @property string|null $expected_location_id ADR-0039 C3: what was expected at the start
+ * @property string|null $expected_location
+ * @property string|null $expected_holder
+ * @property string|null $expected_condition
+ * @property string|null $seen_holder who was found holding it
+ * @property int $scan_count
+ * @property CarbonImmutable|null $last_scanned_at
+ * @property string|null $resolution pending, approved, rejected
+ * @property string|null $resolution_note
+ * @property string|null $resolved_by
+ * @property CarbonImmutable|null $resolved_at
  * @property-read LogResource $resource
  */
 class VerificationItem extends Model
@@ -36,7 +47,7 @@ class VerificationItem extends Model
 
     protected function casts(): array
     {
-        return ['expected' => 'boolean', 'checked_at' => 'immutable_datetime'];
+        return ['expected' => 'boolean', 'checked_at' => 'immutable_datetime', 'last_scanned_at' => 'immutable_datetime', 'resolved_at' => 'immutable_datetime', 'scan_count' => 'integer'];
     }
 
     /** @return BelongsTo<LogResource, $this> */

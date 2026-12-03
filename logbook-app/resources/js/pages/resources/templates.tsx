@@ -208,6 +208,8 @@ function TemplateForm({
             label: f.label,
             type: f.type,
             unit: f.unit ?? '',
+            required: f.required ?? false,
+            choices: (f.choices ?? []).join(', '),
         })),
     );
     const set = (patch: Partial<typeof data>) => setData({ ...data, ...patch });
@@ -352,10 +354,50 @@ function TemplateForm({
                             }
                             options={[
                                 { value: 'text', label: 'Text' },
-                                { value: 'number', label: 'Number' },
+                                { value: 'integer', label: 'Whole number' },
+                                { value: 'decimal', label: 'Decimal number' },
+                                { value: 'number', label: 'Number (any)' },
                                 { value: 'date', label: 'Date' },
+                                { value: 'dropdown', label: 'Dropdown' },
+                                { value: 'boolean', label: 'Yes / No' },
+                                { value: 'url', label: 'Web address' },
                             ]}
                         />
+                        {f.type === 'dropdown' && (
+                            <TextField
+                                label="Choices"
+                                value={f.choices}
+                                onChange={(choices) =>
+                                    setFields(
+                                        fields.map((x, j) =>
+                                            j === i ? { ...x, choices } : x,
+                                        ),
+                                    )
+                                }
+                                hint="Separate with commas"
+                                error={errors[`fields.${i}.choices`]}
+                            />
+                        )}
+                        <label className="flex items-center gap-2 self-center text-sm">
+                            <input
+                                type="checkbox"
+                                checked={f.required}
+                                onChange={(e) =>
+                                    setFields(
+                                        fields.map((x, j) =>
+                                            j === i
+                                                ? {
+                                                      ...x,
+                                                      required:
+                                                          e.target.checked,
+                                                  }
+                                                : x,
+                                        ),
+                                    )
+                                }
+                            />
+                            Required
+                        </label>
                         <TextField
                             label="Unit"
                             value={f.unit}
@@ -391,7 +433,13 @@ function TemplateForm({
                         onClick={() =>
                             setFields([
                                 ...fields,
-                                { label: '', type: 'text', unit: '' },
+                                {
+                                    label: '',
+                                    type: 'text',
+                                    unit: '',
+                                    required: false,
+                                    choices: '',
+                                },
                             ])
                         }
                     >

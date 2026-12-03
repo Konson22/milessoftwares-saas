@@ -3,6 +3,11 @@ import {
     BookOpen,
     Boxes,
     Building2,
+    Network,
+    DoorOpen,
+    Warehouse,
+    Contact,
+    KeyRound,
     CalendarCheck,
     CalendarClock,
     CalendarRange,
@@ -14,9 +19,15 @@ import {
     ClipboardCheck,
     ArrowLeftRight,
     Gauge,
+    Scale,
+    Inbox,
+    ListChecks,
+    ScrollText,
+    ShieldAlert,
     Handshake,
     Coins,
     QrCode,
+    ScanLine,
     ScanSearch,
     History,
     LayoutDashboard,
@@ -32,12 +43,21 @@ import {
     TriangleAlert,
     UserCog,
     Wrench,
+    FileUp,
+    DatabaseBackup,
 } from 'lucide-react';
 import type { ShellNavItem } from '@miles/ui/shell/navigation';
 import { home } from '@/routes';
 import { index as assignments } from '@/routes/assignments';
 import { index as audit } from '@/routes/audit';
 import { index as departments } from '@/routes/departments';
+import { index as backupsIndex } from '@/routes/backups';
+import { index as importsIndex } from '@/routes/imports';
+import { dashboard as orgDashboard } from '@/routes/organization';
+import { index as orgBranches } from '@/routes/organization/branches';
+import { index as orgPlaces } from '@/routes/organization/places';
+import { index as orgStaff } from '@/routes/organization/staff';
+import { index as orgAccess } from '@/routes/organization/access';
 import { index as entries } from '@/routes/entries';
 import { index as exceptions } from '@/routes/exceptions';
 import { index as investigations } from '@/routes/investigations';
@@ -55,7 +75,7 @@ import {
     calendar as availability,
     labels,
     overview as assetOverview,
-    templates as assetTypes,
+    classification as assetClassification,
 } from '@/routes/resources';
 import { index as bookingRules } from '@/routes/resources/booking';
 import { index as assetRequests } from '@/routes/requests';
@@ -68,6 +88,15 @@ import { index as tasks } from '@/routes/tasks';
 import { index as tracks } from '@/routes/tracks';
 import { index as rentals } from '@/routes/rentals';
 import { index as transfers } from '@/routes/transfers';
+import { index as handovers } from '@/routes/handovers';
+import { scan as scanPage } from '@/routes/resources';
+import { index as movements } from '@/routes/movements';
+import { index as allocationRules } from '@/routes/allocation-rules';
+import { index as policyExceptions } from '@/routes/policy-exceptions';
+import { index as approvalsInbox } from '@/routes/approvals';
+import { index as approvalRules } from '@/routes/approval-rules';
+import { center as reportCenter } from '@/routes/reports';
+import { index as assetPolicies } from '@/routes/asset-policies';
 import { index as verifications } from '@/routes/verifications';
 import { index as trips } from '@/routes/trips';
 
@@ -113,6 +142,93 @@ export const navigation: NavGroup[] = [
                 href: schedules({ query: { state: 'due' } }),
                 icon: CalendarCheck,
                 permission: null,
+            },
+        ],
+    },
+    {
+        // ADR-0040 O1 (brief §24): the organization, kept by the Asset app.
+        title: 'Organization',
+        items: [
+            {
+                // ADR-0040 O5: the main account (or branch) dashboard.
+                title: 'Dashboard',
+                href: orgDashboard(),
+                icon: LayoutDashboard,
+                permission: [
+                    'logbook.organization.manage',
+                    'logbook.manage',
+                    'logbook.people.manage',
+                    'logbook.reports.view',
+                    'logbook.audit.view',
+                ],
+            },
+            {
+                title: 'Branches',
+                href: orgBranches(),
+                icon: Building2,
+                permission: [
+                    'logbook.organization.manage',
+                    'logbook.manage',
+                    'logbook.people.manage',
+                    'logbook.reports.view',
+                    'logbook.audit.view',
+                ],
+            },
+            {
+                title: 'Departments',
+                href: departments(),
+                icon: Network,
+                permission: [
+                    'logbook.people.manage',
+                    'logbook.organization.manage',
+                    'logbook.manage',
+                ],
+            },
+            {
+                title: 'Offices',
+                href: orgPlaces({ kind: 'office' }),
+                icon: DoorOpen,
+                permission: [
+                    'logbook.organization.manage',
+                    'logbook.manage',
+                    'logbook.people.manage',
+                    'logbook.reports.view',
+                ],
+            },
+            {
+                title: 'Stores',
+                href: orgPlaces({ kind: 'store' }),
+                icon: Warehouse,
+                permission: [
+                    'logbook.organization.manage',
+                    'logbook.manage',
+                    'logbook.people.manage',
+                    'logbook.reports.view',
+                ],
+            },
+            {
+                title: 'Staff',
+                href: orgStaff(),
+                icon: Contact,
+                permission: [
+                    'logbook.organization.manage',
+                    'logbook.manage',
+                    'logbook.people.manage',
+                    'logbook.reports.view',
+                ],
+            },
+            {
+                // Users with a login: invitations and roles (identity stays on Central).
+                title: 'Users',
+                href: people(),
+                icon: UserCog,
+                permission: 'logbook.people.manage',
+            },
+            {
+                title: 'Member access',
+                href: orgAccess(),
+                icon: KeyRound,
+                permission: ['logbook.organization.manage', 'logbook.manage'],
             },
         ],
     },
@@ -204,7 +320,8 @@ export const navigation: NavGroup[] = [
         ],
     },
     {
-        title: 'Asset management',
+        // ADR-0040 O6 (brief §24): the register, classification and labels.
+        title: 'Assets',
         items: [
             {
                 title: 'Asset dashboard',
@@ -225,11 +342,31 @@ export const navigation: NavGroup[] = [
                 permission: null,
             },
             {
-                title: 'Categories & types',
-                href: assetTypes(),
+                // ADR-0040 O2: category → subcategory with specification fields; presets from there.
+                title: 'Categories and subcategories',
+                href: assetClassification(),
                 icon: Shapes,
                 permission: ['logbook.manage', 'logbook.assets.manage'],
             },
+            {
+                title: 'Asset labels',
+                href: labels(),
+                icon: QrCode,
+                permission: ['logbook.manage', 'logbook.assets.manage'],
+            },
+            {
+                // ADR-0039 C2: scanner, camera or typed code; results within reach.
+                title: 'Scan',
+                href: scanPage(),
+                icon: ScanLine,
+                permission: null,
+            },
+        ],
+    },
+    {
+        // ADR-0040 O6 (brief §24): requests, approvals, issue and return, transfers and movements.
+        title: 'Operations',
+        items: [
             {
                 // ADR-0036 phase 2: ask for assets; approvers and allocators work the queue.
                 title: 'Asset requests',
@@ -242,6 +379,39 @@ export const navigation: NavGroup[] = [
                     'logbook.requests.allocate',
                     'logbook.assets.manage',
                     'logbook.manage',
+                ],
+            },
+            {
+                // ADR-0039 D2: everything waiting for a decision, from every workflow.
+                title: 'Approvals',
+                href: approvalsInbox(),
+                icon: Inbox,
+                permission: null,
+            },
+            {
+                // ADR-0039 A2: every member sees their own handovers and returns.
+                title: 'Issue & return',
+                href: handovers(),
+                icon: PackageOpen,
+                permission: null,
+            },
+            {
+                // ADR-0034 phase 3: requesters and approvers; receivers see their own.
+                title: 'Transfers',
+                href: transfers(),
+                icon: ArrowLeftRight,
+                permission: null,
+            },
+            {
+                // ADR-0039 B1: the permanent movement history.
+                title: 'Movement history',
+                href: movements(),
+                icon: History,
+                permission: [
+                    'logbook.manage',
+                    'logbook.assets.manage',
+                    'logbook.reports.view',
+                    'logbook.audit.view',
                 ],
             },
             {
@@ -292,31 +462,6 @@ export const navigation: NavGroup[] = [
                 ],
             },
             {
-                // ADR-0034 phase 3: requesters and approvers; receivers see their own.
-                title: 'Transfers',
-                href: transfers(),
-                icon: ArrowLeftRight,
-                permission: null,
-            },
-            {
-                title: 'Verification counts',
-                href: verifications(),
-                icon: ScanSearch,
-                permission: [
-                    'logbook.manage',
-                    'logbook.assets.manage',
-                    'logbook.assets.verify',
-                    'logbook.audit.view',
-                    'logbook.reports.view',
-                ],
-            },
-            {
-                title: 'QR labels',
-                href: labels(),
-                icon: QrCode,
-                permission: ['logbook.manage', 'logbook.assets.manage'],
-            },
-            {
                 // ADR-0032: planned trips; managers plan, drivers start them.
                 title: 'Trips',
                 href: trips(),
@@ -332,6 +477,62 @@ export const navigation: NavGroup[] = [
                 title: 'GPS routes',
                 href: tracks(),
                 icon: MapPin,
+                permission: null,
+            },
+        ],
+    },
+    {
+        // ADR-0040 O6 (brief §24): counts, their discrepancies and findings.
+        title: 'Physical verification',
+        items: [
+            {
+                title: 'Verification counts',
+                href: verifications(),
+                icon: ScanSearch,
+                permission: [
+                    'logbook.manage',
+                    'logbook.assets.manage',
+                    'logbook.assets.verify',
+                    'logbook.audit.view',
+                    'logbook.reports.view',
+                ],
+            },
+        ],
+    },
+    {
+        // ADR-0039 (brief §32 Governance): allocation limits and their exceptions.
+        title: 'Governance',
+        items: [
+            {
+                title: 'Approval rules',
+                href: approvalRules(),
+                icon: ListChecks,
+                permission: ['logbook.manage'],
+            },
+            {
+                title: 'Allocation rules',
+                href: allocationRules(),
+                icon: Scale,
+                permission: [
+                    'logbook.allocation_rules.manage',
+                    'logbook.manage',
+                    'logbook.policy_exceptions.request',
+                    'logbook.policy_exceptions.approve',
+                    'logbook.reports.view',
+                    'logbook.audit.view',
+                ],
+            },
+            {
+                // Every member reads and acknowledges the policies addressed to them.
+                title: 'Asset policies',
+                href: assetPolicies(),
+                icon: ScrollText,
+                permission: null,
+            },
+            {
+                title: 'Policy exceptions',
+                href: policyExceptions(),
+                icon: ShieldAlert,
                 permission: null,
             },
         ],
@@ -359,25 +560,39 @@ export const navigation: NavGroup[] = [
         ],
     },
     {
-        title: 'People & organization',
+        // ADR-0039 E (brief §24 Administration): import and, later, backups. Users and roles are on Central.
+        title: 'Administration',
         items: [
             {
-                title: 'People',
-                href: people(),
-                icon: UserCog,
-                permission: 'logbook.people.manage',
+                title: 'Import',
+                href: importsIndex(),
+                icon: FileUp,
+                permission: [
+                    'logbook.assets.manage',
+                    'logbook.manage',
+                    'logbook.people.manage',
+                    'logbook.organization.manage',
+                ],
             },
             {
-                title: 'Departments',
-                href: departments(),
-                icon: Building2,
-                permission: 'logbook.people.manage',
+                // ADR-0039 E2: backups and their restoration tests.
+                title: 'Backups',
+                href: backupsIndex(),
+                icon: DatabaseBackup,
+                permission: ['logbook.manage', 'logbook.audit.view'],
             },
         ],
     },
     {
         title: 'Asset reports',
         items: [
+            {
+                // ADR-0039 D3: every report in one place (brief §25).
+                title: 'Reporting centre',
+                href: reportCenter(),
+                icon: BarChart3,
+                permission: ['logbook.reports.view'],
+            },
             {
                 title: 'Asset costs',
                 href: costs(),

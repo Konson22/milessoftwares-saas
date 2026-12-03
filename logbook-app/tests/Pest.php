@@ -135,7 +135,11 @@ function logbook(string $name = 'Facility Management', array $extra = [], string
 /** Makes someone a member of a logbook directly (a person who joined after it was made). */
 function addMember(Logbook $logbook, User $user, string $role = 'contributor', string $slug = 'acme'): void
 {
-    inTenant(fn () => AccessGrant::query()->create(['logbook_id' => $logbook->id, 'user_id' => $user->id, 'role' => $role, 'granted_by' => $logbook->created_by]), $slug);
+    // logbook() already made earlier users members: set the role rather than add a second grant.
+    inTenant(fn () => AccessGrant::query()->updateOrCreate(
+        ['logbook_id' => $logbook->id, 'user_id' => $user->id, 'log_sheet_id' => null],
+        ['role' => $role, 'granted_by' => $logbook->created_by],
+    ), $slug);
 }
 
 /** Takes someone off a logbook: they no longer reach it. */

@@ -39,7 +39,8 @@ final class AssetReports
      */
     public static function assetQuery(array $filters): Builder
     {
-        return LogResource::query()
+        // ADR-0039 B3: reports and exports reach what the member's branch reaches.
+        return Assets::visible()
             ->when($filters['resource'] ?? null, fn (Builder $q, $id) => $q->whereKey($id))
             ->when($filters['category'] ?? null, fn (Builder $q, $category) => ResourceCategories::filter($q, (string) $category))
             ->when($filters['kind'] ?? null, fn (Builder $q, $kind) => $q->where('kind', $kind))

@@ -111,6 +111,7 @@ class MaintenanceController extends Controller
                 'decidedAt' => self::moment($record->decided_at),
                 'decisionNote' => $record->decision_note,
                 'provider' => $record->provider,
+                'warrantyClaimReference' => $record->warranty_claim_reference,
                 'startedAt' => self::moment($record->started_at),
                 'completedAt' => self::moment($record->completed_at),
                 'completedBy' => $record->completed_by !== null ? Tasks::name($record->completed_by) : null,
@@ -194,8 +195,9 @@ class MaintenanceController extends Controller
     {
         $data = $request->validate([
             'assignee_id' => ['nullable', 'uuid'], 'provider' => ['nullable', 'string', 'max:160'], 'due_on' => ['nullable', 'date'],
+            'warranty_claim_reference' => ['nullable', 'string', 'max:80'],
         ]);
-        $record = MaintenanceWork::assign(MaintenanceWork::find($maintenance), $this->user(), $data['assignee_id'] ?? null, $data['provider'] ?? null, $data['due_on'] ?? null, $this->revision($request));
+        $record = MaintenanceWork::assign(MaintenanceWork::find($maintenance), $this->user(), $data['assignee_id'] ?? null, $data['provider'] ?? null, $data['due_on'] ?? null, $this->revision($request), $data['warranty_claim_reference'] ?? null);
 
         return back()->with('success', "Work order {$record->reference} issued.");
     }

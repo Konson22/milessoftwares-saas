@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\RentalController as ApiRentalController;
 use App\Http\Controllers\Api\ReviewController;
 use App\Http\Controllers\Api\TrackController;
 use App\Http\Controllers\Api\WorkController;
+use App\Http\Middleware\EnsureAssetReach;
 use App\Http\Middleware\RememberMember;
 use Illuminate\Support\Facades\Route;
 use Miles\PlatformClient\PlatformConfig;
@@ -34,7 +35,7 @@ if (! app(PlatformConfig::class)->configured()) {
 }
 
 Route::prefix(app(PlatformConfig::class)->path().'/api/v1')
-    ->middleware(['platform.api', RememberMember::class, 'throttle:logbook-api'])
+    ->middleware(['platform.api', RememberMember::class, EnsureAssetReach::class, 'throttle:logbook-api'])
     ->name('api.')
     ->group(function () {
         Route::get('me', [KitController::class, 'me'])->name('me');

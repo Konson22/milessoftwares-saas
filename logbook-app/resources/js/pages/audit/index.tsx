@@ -123,7 +123,7 @@ export default function Audit({
                                                 {formatDateTime(e.at)}
                                             </TableCell>
                                             <TableCell>
-                                                {e.user ?? 'Miles Logbook'}
+                                                {e.user ?? 'Miles Assets Management System'}
                                             </TableCell>
                                             <TableCell>
                                                 {action(e.action)}

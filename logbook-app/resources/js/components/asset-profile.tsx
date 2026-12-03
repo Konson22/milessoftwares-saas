@@ -40,13 +40,31 @@ export type Custodian = {
     type: 'user' | 'person' | 'department' | 'location';
     from: string;
     condition: string | null;
+    assignmentType?: string | null;
+    accountable?: string | null;
 } | null;
+
+type PlaceOption = Option & {
+    kind?: string;
+    responsibleId?: string | null;
+    otherBranch?: boolean;
+};
 
 export type CustodianOptions = {
     people: Option[];
     departments: Option[];
-    locations: Option[];
+    locations: PlaceOption[];
+    staff?: Option[];
 } | null;
+
+/** ADR-0040 O3: assignment types as people read them. */
+export const ASSIGNMENT_LABELS: Record<string, string> = {
+    staff: 'Staff assignment',
+    office: 'Office assignment',
+    store: 'In store (unallocated)',
+    location: 'At a place',
+    department: 'Department',
+};
 
 /** The asset at a glance (ADR-0034 §7). */
 export function AssetSummary({
@@ -138,8 +156,16 @@ export function LifecycleCustodyPanel({
                     <p className="font-medium">
                         {current
                             ? `${current.holder} · since ${current.from}`
-                            : 'Nobody is accountable for it yet'}
+                            : 'Unallocated: nobody holds it'}
                     </p>
+                    {current?.assignmentType && (
+                        <p className="text-muted-foreground">
+                            {ASSIGNMENT_LABELS[current.assignmentType] ??
+                                current.assignmentType}
+                            {current.accountable &&
+                                ` · accountable custodian ${current.accountable}`}
+                        </p>
+                    )}
                     {current?.condition && (
                         <p className="text-muted-foreground">
                             Handed over in{' '}
@@ -239,16 +265,50 @@ function CustodianForm({
     onDone: () => void;
 }) {
     const errors = usePage().props.errors as Record<string, string>;
-    const [type, setType] = useState('user');
+    // ADR-0040 O3: what it is assigned to; offices, stores and other places are all locations.
+    const [kind, setKind] = useState('user');
     const [target, setTarget] = useState('');
+    const [accountable, setAccountable] = useState('');
     const [from, setFrom] = useState('');
     const [condition, setCondition] = useState('');
     const [note, setNote] = useState('');
+    const [allocation, setAllocation] = useState('');
+    const [accessories, setAccessories] = useState('');
+    const [returnOn, setReturnOn] = useState('');
+    const type = ['office', 'store', 'place'].includes(kind)
+        ? 'location'
+        : kind;
+    const personal = type === 'user' || type === 'person';
+    const placeKind = (l: PlaceOption) =>
+        l.kind === 'store'
+            ? 'store'
+            : l.kind === 'office' || l.kind === 'room'
+              ? 'office'
+              : 'place';
+    const places = (want: string) =>
+        options.locations
+            .filter((l) => placeKind(l) === want)
+            .map((l) => ({
+                value: l.value,
+                label: l.otherBranch
+                    ? `${l.label} (another branch: transfer)`
+                    : l.label,
+            }));
     const choices: Record<string, Option[]> = {
         user: members,
         person: options.people,
         department: options.departments,
-        location: options.locations,
+        office: places('office'),
+        store: places('store'),
+        place: places('place'),
+    };
+    const pickTarget = (id: string) => {
+        setTarget(id);
+        // An office's responsible person answers for it unless someone else is named.
+        const place = options.locations.find((l) => l.value === id);
+        if (place?.responsibleId && accountable === '') {
+            setAccountable(place.responsibleId);
+        }
     };
 
     return (
@@ -261,8 +321,13 @@ function CustodianForm({
                     {
                         target_type: type,
                         target_id: target,
+                        accountable_person_id:
+                            type === 'location' ? accountable || null : null,
                         starts_on: from || null,
                         condition: condition || null,
+                        allocation_type: personal ? allocation || null : null,
+                        accessories: accessories || null,
+                        expected_return_on: returnOn || null,
                         note: note || null,
                     },
                     { preserveScroll: true, onSuccess: onDone },
@@ -270,27 +335,78 @@ function CustodianForm({
             }}
         >
             <SelectField
-                label="Custodian is"
-                value={type}
+                label="Assign to"
+                value={kind}
                 onChange={(v) => {
-                    setType(v);
+                    setKind(v);
                     setTarget('');
+                    setAccountable('');
                 }}
                 options={[
-                    { value: 'user', label: 'A member (signs in)' },
-                    { value: 'person', label: 'A person without a login' },
+                    { value: 'user', label: 'A staff member (signs in)' },
+                    {
+                        value: 'person',
+                        label: 'A staff member without a login',
+                    },
+                    { value: 'office', label: 'An office (shared use)' },
+                    { value: 'store', label: 'A store (unallocated)' },
                     { value: 'department', label: 'A department' },
-                    { value: 'location', label: 'A location' },
+                    { value: 'place', label: 'Another place (site, building)' },
                 ]}
             />
             <SelectField
                 label="Who or where"
                 value={target}
-                onChange={setTarget}
-                options={choices[type] ?? []}
+                onChange={pickTarget}
+                options={choices[kind] ?? []}
                 empty="Choose"
                 error={errors.target_id}
             />
+            {(kind === 'office' || kind === 'store') && (
+                <SelectField
+                    label={
+                        kind === 'office'
+                            ? 'Accountable custodian'
+                            : 'Storekeeper (optional)'
+                    }
+                    value={accountable}
+                    onChange={setAccountable}
+                    options={options.staff ?? []}
+                    empty={
+                        kind === 'office'
+                            ? 'Choose who answers for it'
+                            : "The store's responsible person"
+                    }
+                    error={errors.accountable_person_id}
+                    hint={
+                        kind === 'office'
+                            ? 'They acknowledge receipt. It is not counted as allocated to them personally.'
+                            : undefined
+                    }
+                />
+            )}
+            {personal && (
+                <SelectField
+                    label="Allocation type"
+                    value={allocation}
+                    onChange={setAllocation}
+                    options={[
+                        { value: 'individual', label: 'Individual assignment' },
+                        {
+                            value: 'shared',
+                            label: 'Shared use (they are the accountable custodian)',
+                        },
+                        { value: 'temporary', label: 'Temporary assignment' },
+                        {
+                            value: 'replacement',
+                            label: 'Replacement assignment',
+                        },
+                    ]}
+                    empty="Individual assignment"
+                    hint="Allocation rules count individual, temporary and replacement custody, in every branch."
+                    error={errors.allocation_type}
+                />
+            )}
             <TextField
                 label="From"
                 type="date"
@@ -298,6 +414,20 @@ function CustodianForm({
                 onChange={setFrom}
                 error={errors.starts_on}
                 hint="Empty: today. The current custodian's custody ends the day before."
+            />
+            <TextField
+                label="Expected back"
+                type="date"
+                value={returnOn}
+                onChange={setReturnOn}
+                error={errors.expected_return_on}
+                hint="Needed for temporary and replacement assignments."
+            />
+            <TextField
+                label="Accessories issued"
+                value={accessories}
+                onChange={setAccessories}
+                hint="Separate with commas: charger, bag. Recorded on the handover form."
             />
             <SelectField
                 label="Condition at handover"

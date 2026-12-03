@@ -1,26 +1,36 @@
 <?php
 
 use App\Http\Controllers\AccountabilityController;
+use App\Http\Controllers\AllocationPolicyController;
+use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\AssetOverviewController;
+use App\Http\Controllers\AssetPolicyController;
 use App\Http\Controllers\AssetRequestController;
 use App\Http\Controllers\AssignmentController;
 use App\Http\Controllers\AuditController;
+use App\Http\Controllers\BackupController;
 use App\Http\Controllers\BookingPolicyController;
 use App\Http\Controllers\BookingReportController;
 use App\Http\Controllers\CheckoutController;
+use App\Http\Controllers\ClassificationController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\DispatchController;
 use App\Http\Controllers\EntryController;
 use App\Http\Controllers\ExceptionController;
+use App\Http\Controllers\HandoverController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\ImportController;
 use App\Http\Controllers\InvestigationController;
 use App\Http\Controllers\LogbookController;
 use App\Http\Controllers\MaintenanceController;
+use App\Http\Controllers\MovementController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\OrganizationController;
 use App\Http\Controllers\PackageController;
 use App\Http\Controllers\PeopleController;
 use App\Http\Controllers\PersonController;
 use App\Http\Controllers\RentalController;
+use App\Http\Controllers\ReportCenterController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ResourceController;
 use App\Http\Controllers\ReviewController;
@@ -31,6 +41,7 @@ use App\Http\Controllers\ShiftController;
 use App\Http\Controllers\TaskController;
 use App\Http\Controllers\ThresholdController;
 use App\Http\Controllers\TrackController;
+use App\Http\Middleware\EnsureAssetReach;
 use App\Http\Middleware\RememberMember;
 use Illuminate\Support\Facades\Route;
 use Miles\PlatformClient\PlatformConfig;
@@ -55,7 +66,7 @@ if (! app(PlatformConfig::class)->configured()) {
 }
 
 Route::prefix(app(PlatformConfig::class)->path())
-    ->middleware(['web', 'platform', RememberMember::class])
+    ->middleware(['web', 'platform', RememberMember::class, EnsureAssetReach::class])
     ->whereUuid(['entry', 'attachment', 'logbook', 'sheet', 'grant', 'task', 'series', 'file', 'exception', 'schedule', 'occurrence', 'notification', 'resource', 'location'])
     ->group(function () {
         Route::get('/', HomeController::class)->name('home');
@@ -148,6 +159,9 @@ Route::prefix(app(PlatformConfig::class)->path())
         // Reports and exports, within the logbooks the member reaches.
         Route::middleware('can:logbook.reports.view')->group(function () {
             Route::get('reports', [ReportController::class, 'index'])->name('reports.index');
+            // ADR-0039 D3: the reporting centre.
+            Route::get('reports/center', [ReportCenterController::class, 'index'])->name('reports.center');
+            Route::get('reports/center/{report}', [ReportCenterController::class, 'show'])->where('report', '[a-z_]+')->name('reports.center.show');
             // ADR-0037 A13: saved report definitions.
             Route::post('reports/saved', [SavedReportController::class, 'store'])->name('reports.saved.store');
             Route::get('reports/saved/{report}', [SavedReportController::class, 'open'])->whereUuid('report')->name('reports.saved.open');
@@ -155,6 +169,8 @@ Route::prefix(app(PlatformConfig::class)->path())
             Route::delete('reports/saved/{report}', [SavedReportController::class, 'destroy'])->whereUuid('report')->name('reports.saved.destroy');
             // ADR-0033: downloads need Export reports as well as Read reports.
             Route::middleware('can:logbook.reports.export')->group(function () {
+                Route::get('reports/center/{report}.{format}', [ReportCenterController::class, 'export'])->where(['report' => '[a-z_]+', 'format' => 'csv|xlsx|pdf'])
+                    ->middleware('throttle:20,1')->name('reports.center.export');
                 Route::get('reports/entries.csv', [ReportController::class, 'csv'])->middleware('throttle:10,1')->name('reports.csv');
                 Route::get('reports/entries.pdf', [ReportController::class, 'pdf'])->middleware('throttle:10,1')->name('reports.pdf');
                 Route::get('reports/sheet.pdf', [ReportController::class, 'paper'])->middleware('throttle:10,1')->name('reports.paper');
@@ -241,9 +257,86 @@ Route::prefix(app(PlatformConfig::class)->path())
 
         // Accountability (ADR-0034 phase 3): who may do what is checked by Transfers, Disposals,
         // Verifications, AssetDocuments and AssetCosts.
+        // Allocation limits and policy exceptions (ADR-0039 phase A): AllocationPolicy and PolicyExceptions decide who may.
+        Route::get('allocation-rules', [AllocationPolicyController::class, 'rules'])->name('allocation-rules.index');
+        Route::post('allocation-rules', [AllocationPolicyController::class, 'storeRule'])->name('allocation-rules.store');
+        Route::put('allocation-rules/{rule}', [AllocationPolicyController::class, 'reviseRule'])->whereUuid('rule')->name('allocation-rules.revise');
+        Route::post('allocation-rules/{rule}/end', [AllocationPolicyController::class, 'endRule'])->whereUuid('rule')->name('allocation-rules.end');
+        Route::get('policy-exceptions', [AllocationPolicyController::class, 'exceptions'])->name('policy-exceptions.index');
+        Route::post('policy-exceptions', [AllocationPolicyController::class, 'storeException'])->middleware('throttle:60,1')->name('policy-exceptions.store');
+        Route::post('policy-exceptions/{exception}/{decision}', [AllocationPolicyController::class, 'decide'])->whereUuid('exception')->whereIn('decision', ['approve', 'reject'])->name('policy-exceptions.decide');
+        Route::post('policy-exceptions/{exception}/revoke', [AllocationPolicyController::class, 'revoke'])->whereUuid('exception')->name('policy-exceptions.revoke');
+        Route::post('policy-exceptions/{exception}/cancel', [AllocationPolicyController::class, 'cancel'])->whereUuid('exception')->name('policy-exceptions.cancel');
+        Route::post('policy-exceptions/{exception}/close', [AllocationPolicyController::class, 'close'])->whereUuid('exception')->name('policy-exceptions.close');
+        // ADR-0039 E2 (RFP brief §30): backups, their restoration test and download.
+        Route::get('backups', [BackupController::class, 'index'])->name('backups.index');
+        Route::post('backups', [BackupController::class, 'store'])->middleware('throttle:6,1')->name('backups.store');
+        Route::post('backups/{backup}/verify', [BackupController::class, 'verify'])->whereUuid('backup')->middleware('throttle:6,1')->name('backups.verify');
+        Route::get('backups/{backup}/download', [BackupController::class, 'download'])->whereUuid('backup')->name('backups.download');
+        // ADR-0039 E1 (RFP brief §26): staged imports; Imports decides who may, per kind.
+        Route::get('imports', [ImportController::class, 'index'])->name('imports.index');
+        Route::post('imports', [ImportController::class, 'store'])->middleware('throttle:20,1')->name('imports.store');
+        Route::get('imports/templates/{kind}', [ImportController::class, 'template'])->whereIn('kind', ['assets', 'staff', 'places', 'custody'])->name('imports.template');
+        Route::get('imports/{batch}', [ImportController::class, 'show'])->whereUuid('batch')->name('imports.show');
+        Route::post('imports/{batch}/check', [ImportController::class, 'check'])->whereUuid('batch')->middleware('throttle:20,1')->name('imports.check');
+        Route::post('imports/{batch}/execute', [ImportController::class, 'execute'])->whereUuid('batch')->name('imports.execute');
+        Route::post('imports/{batch}/cancel', [ImportController::class, 'cancel'])->whereUuid('batch')->name('imports.cancel');
+        Route::get('imports/{batch}/errors', [ImportController::class, 'errors'])->whereUuid('batch')->name('imports.errors');
+        // The organization, kept by the Asset app (ADR-0040 O1): Organization and MemberScopes decide who may.
+        Route::prefix('organization')->name('organization.')->group(function () {
+            // ADR-0040 O5: the main account dashboard, or one branch's (?branch=).
+            Route::get('dashboard', [OrganizationController::class, 'dashboard'])->name('dashboard');
+            Route::get('branches', [OrganizationController::class, 'branches'])->name('branches.index');
+            Route::post('branches', [OrganizationController::class, 'storeBranch'])->name('branches.store');
+            Route::get('branches/{branch}', [OrganizationController::class, 'showBranch'])->whereUuid('branch')->name('branches.show');
+            Route::put('branches/{branch}', [OrganizationController::class, 'updateBranch'])->whereUuid('branch')->name('branches.update');
+            Route::post('branches/{branch}/main', [OrganizationController::class, 'makeMain'])->whereUuid('branch')->name('branches.main');
+            Route::get('{kind}', [OrganizationController::class, 'places'])->whereIn('kind', ['office', 'store'])->name('places.index');
+            Route::post('{kind}', [OrganizationController::class, 'storePlace'])->whereIn('kind', ['office', 'store'])->name('places.store');
+            Route::put('{kind}/{place}', [OrganizationController::class, 'updatePlace'])->whereIn('kind', ['office', 'store'])->whereUuid('place')->name('places.update');
+            Route::get('staff', [OrganizationController::class, 'staff'])->name('staff.index');
+            Route::post('staff', [OrganizationController::class, 'storeStaff'])->middleware('throttle:120,60')->name('staff.store');
+            Route::put('staff/{person}', [OrganizationController::class, 'updateStaff'])->whereUuid('person')->name('staff.update');
+            Route::get('access', [OrganizationController::class, 'access'])->name('access.index');
+            Route::put('access/{user}', [OrganizationController::class, 'updateAccess'])->whereUuid('user')->name('access.update');
+        });
+        // Approvals inbox and approval rules (ADR-0039 D1, D2).
+        Route::get('approvals', [ApprovalController::class, 'index'])->name('approvals.index');
+        Route::get('approval-rules', [ApprovalController::class, 'rules'])->name('approval-rules.index');
+        Route::post('approval-rules', [ApprovalController::class, 'storeRule'])->name('approval-rules.store');
+        Route::put('approval-rules/{rule}', [ApprovalController::class, 'updateRule'])->whereUuid('rule')->name('approval-rules.update');
+        // Movement history (ADR-0039 phase B1): read by officers, reports and audit; corrections by officers.
+        Route::get('movements', [MovementController::class, 'index'])->name('movements.index');
+        Route::get('movements/export', [MovementController::class, 'export'])->middleware('throttle:10,1')->name('movements.export');
+        Route::post('movements/{movement}/correct', [MovementController::class, 'correct'])->whereUuid('movement')->name('movements.correct');
+        // Issue and return, temporary replacements (ADR-0039 phase A2): Handovers and Replacements decide who may.
+        Route::get('handovers', [HandoverController::class, 'index'])->name('handovers.index');
+        Route::post('custody/{assignment}/return', [HandoverController::class, 'startReturn'])->whereUuid('assignment')->middleware('throttle:60,1')->name('handovers.return');
+        Route::post('handovers/{handover}/receive', [HandoverController::class, 'receive'])->whereUuid('handover')->name('handovers.receive');
+        Route::post('handovers/{handover}/cancel', [HandoverController::class, 'cancel'])->whereUuid('handover')->name('handovers.cancel');
+        Route::post('handovers/{handover}/acknowledge', [HandoverController::class, 'acknowledge'])->whereUuid('handover')->middleware('throttle:60,1')->name('handovers.acknowledge');
+        Route::post('handovers/{handover}/paper', [HandoverController::class, 'paper'])->whereUuid('handover')->name('handovers.paper');
+        Route::get('handovers/{handover}/pdf', [HandoverController::class, 'pdf'])->whereUuid('handover')->middleware('throttle:30,1')->name('handovers.pdf');
+        Route::post('replacements', [HandoverController::class, 'storeReplacement'])->middleware('throttle:60,1')->name('replacements.store');
+        Route::post('replacements/{replacement}/permanent', [HandoverController::class, 'permanent'])->whereUuid('replacement')->name('replacements.permanent');
+        Route::post('replacements/{replacement}/resolve', [HandoverController::class, 'resolve'])->whereUuid('replacement')->name('replacements.resolve');
+        // Acceptable-use and asset policies (ADR-0039 phase A3): AssetPolicies decides who may.
+        Route::get('asset-policies', [AssetPolicyController::class, 'index'])->name('asset-policies.index');
+        Route::post('asset-policies', [AssetPolicyController::class, 'store'])->name('asset-policies.store');
+        Route::get('asset-policies/{policy}', [AssetPolicyController::class, 'show'])->whereUuid('policy')->name('asset-policies.show');
+        Route::put('asset-policies/{policy}', [AssetPolicyController::class, 'update'])->whereUuid('policy')->name('asset-policies.update');
+        Route::put('asset-policies/{policy}/draft', [AssetPolicyController::class, 'draft'])->whereUuid('policy')->name('asset-policies.draft');
+        Route::post('asset-policies/{policy}/publish', [AssetPolicyController::class, 'publish'])->whereUuid('policy')->name('asset-policies.publish');
+        Route::post('asset-policies/{policy}/archive', [AssetPolicyController::class, 'archive'])->whereUuid('policy')->name('asset-policies.archive');
+        Route::post('asset-policies/{policy}/acknowledge', [AssetPolicyController::class, 'acknowledge'])->whereUuid('policy')->middleware('throttle:30,1')->name('asset-policies.acknowledge');
+        Route::post('asset-policies/{policy}/paper', [AssetPolicyController::class, 'recordPaper'])->whereUuid('policy')->name('asset-policies.paper');
+
         Route::get('transfers', [AccountabilityController::class, 'transfers'])->name('transfers.index');
         Route::post('resources/{resource}/transfers', [AccountabilityController::class, 'requestTransfer'])->middleware('throttle:60,1')->name('resources.transfers.store');
         Route::post('transfers/{transfer}/{decision}', [AccountabilityController::class, 'decideTransfer'])->whereUuid('transfer')->whereIn('decision', ['approve', 'reject'])->name('transfers.decide');
+        Route::post('transfers/dispatch', [AccountabilityController::class, 'dispatchTransfers'])->middleware('throttle:30,1')->name('transfers.dispatch');
+        Route::post('transfers/batch', [AccountabilityController::class, 'requestTransfers'])->middleware('throttle:30,1')->name('transfers.batch');
+        Route::post('transfers/{transfer}/resolve', [AccountabilityController::class, 'resolveTransfer'])->whereUuid('transfer')->name('transfers.resolve');
         Route::post('transfers/{transfer}/receive', [AccountabilityController::class, 'receiveTransfer'])->whereUuid('transfer')->name('transfers.receive');
         Route::post('transfers/{transfer}/cancel', [AccountabilityController::class, 'cancelTransfer'])->whereUuid('transfer')->name('transfers.cancel');
         Route::post('resources/{resource}/disposals', [AccountabilityController::class, 'requestDisposal'])->name('resources.disposals.store');
@@ -254,12 +347,19 @@ Route::prefix(app(PlatformConfig::class)->path())
         Route::post('verifications', [AccountabilityController::class, 'startVerification'])->name('verifications.store');
         Route::get('verifications/{verification}', [AccountabilityController::class, 'verification'])->whereUuid('verification')->name('verifications.show');
         Route::post('verifications/{verification}/items/{item}', [AccountabilityController::class, 'checkItem'])->whereUuid(['verification', 'item'])->name('verifications.items.check');
+        Route::get('verifications/{verification}/items/{item}/photo', [AccountabilityController::class, 'itemPhoto'])->whereUuid(['verification', 'item'])->name('verifications.items.photo');
         Route::post('verifications/{verification}/found', [AccountabilityController::class, 'addFound'])->whereUuid('verification')->name('verifications.found');
         Route::post('verifications/{verification}/close', [AccountabilityController::class, 'closeVerification'])->whereUuid('verification')->name('verifications.close');
+        // ADR-0039 C3: scans with duplicate detection; discrepancies approved by someone else.
+        Route::post('verifications/{verification}/scan', [AccountabilityController::class, 'scanVerification'])->whereUuid('verification')->middleware('throttle:240,1')->name('verifications.scan');
+        Route::post('verifications/{verification}/items/{item}/{decision}', [AccountabilityController::class, 'resolveDiscrepancy'])
+            ->whereUuid(['verification', 'item'])->whereIn('decision', ['approve', 'reject'])->name('verifications.items.resolve');
         Route::put('resource-files/{file}/document', [AccountabilityController::class, 'describeDocument'])->name('resources.files.document');
         Route::post('resources/{resource}/expenses', [AccountabilityController::class, 'storeExpense'])->name('resources.expenses.store');
         Route::delete('asset-expenses/{expense}', [AccountabilityController::class, 'destroyExpense'])->whereUuid('expense')->name('resources.expenses.destroy');
         Route::get('labels', [AccountabilityController::class, 'labels'])->name('resources.labels');
+        Route::get('scan', [AccountabilityController::class, 'scanner'])->name('resources.scan');
+        Route::get('scan/lookup', [AccountabilityController::class, 'lookup'])->middleware('throttle:120,1')->name('resources.scan.lookup');
         Route::post('resources/{resource}/label', [AccountabilityController::class, 'replaceLabel'])->name('resources.label.replace');
         // A scanned QR label: signed in, inside this workspace, then the asset page's own checks.
         Route::get('a/{token}', [AccountabilityController::class, 'scan'])->where('token', '[A-Za-z0-9]{24,40}')->middleware('throttle:60,1')->name('scan');
@@ -383,6 +483,13 @@ Route::prefix(app(PlatformConfig::class)->path())
             Route::delete('sheets/{sheet}/resources/{resource}', [ResourceController::class, 'unlinkFromSheet'])->whereUuid(['sheet', 'resource'])->name('sheets.resources.destroy');
             Route::post('resources/templates', [ResourceController::class, 'storeTemplate'])->name('resources.templates.store');
             Route::post('resources/categories', [ResourceController::class, 'storeCategory'])->name('resources.categories.store');
+            // ADR-0040 O2: categories and subcategories with their specification fields.
+            Route::get('resources/classification', [ClassificationController::class, 'index'])->name('resources.classification');
+            Route::put('resources/categories/{category}/fields', [ClassificationController::class, 'updateCategoryFields'])->whereUuid('category')->name('resources.categories.fields');
+            Route::post('resources/subcategories', [ClassificationController::class, 'storeSubcategory'])->name('resources.subcategories.store');
+            Route::put('resources/subcategories/{subcategory}', [ClassificationController::class, 'updateSubcategory'])->whereUuid('subcategory')->name('resources.subcategories.update');
+            Route::delete('resources/subcategories/{subcategory}', [ClassificationController::class, 'destroySubcategory'])->whereUuid('subcategory')->name('resources.subcategories.destroy');
+            Route::post('resources/classification/preset', [ClassificationController::class, 'preset'])->name('resources.classification.preset');
             Route::put('resources/categories/{category}', [ResourceController::class, 'updateCategory'])->whereUuid('category')->name('resources.categories.update');
             Route::put('resources/templates/{template}', [ResourceController::class, 'updateTemplate'])->whereUuid('template')->name('resources.templates.update');
             Route::post('resources', [ResourceController::class, 'store'])->name('resources.store');
@@ -392,6 +499,10 @@ Route::prefix(app(PlatformConfig::class)->path())
             // ADR-0033: operational status, photos and documents.
             Route::put('resources/{resource}/lifecycle', [ResourceController::class, 'lifecycle'])->whereUuid('resource')->name('resources.lifecycle');
             Route::post('resources/{resource}/custodian', [ResourceController::class, 'custodian'])->whereUuid('resource')->name('resources.custodian');
+            // ADR-0039 C1: serial review and loss.
+            Route::post('resources/{resource}/serial-review', [ResourceController::class, 'reviewSerial'])->whereUuid('resource')->name('resources.serial-review');
+            Route::post('resources/{resource}/lost', [ResourceController::class, 'reportLost'])->whereUuid('resource')->name('resources.lost');
+            Route::post('resources/{resource}/found', [ResourceController::class, 'found'])->whereUuid('resource')->name('resources.found');
             Route::put('resources/{resource}/operational-status', [ResourceController::class, 'changeStatus'])->whereUuid('resource')->name('resources.operational-status');
             Route::post('resources/{resource}/files', [ResourceController::class, 'upload'])->whereUuid('resource')->middleware('throttle:30,1')->name('resources.files.store');
             Route::delete('resource-files/{file}', [ResourceController::class, 'removeFile'])->whereUuid('file')->name('resources.files.destroy');

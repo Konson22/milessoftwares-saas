@@ -1,4 +1,6 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
+import type { AssetRegisterInfo } from '@/components/asset-register';
+import { AssetRegisterPanel } from '@/components/asset-register';
 import { Fuel, Gauge, Route, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { EmptyState } from '@miles/ui/components/empty-state';
@@ -106,6 +108,7 @@ type RouteRow = {
 };
 
 type Props = AssetOperations & {
+    register: AssetRegisterInfo;
     /** GPS routes recorded with this asset, latest first (50 at most). */
     routes: RouteRow[];
     routesTotal: number;
@@ -184,6 +187,7 @@ export default function ResourceShow({
     rentals,
     availability,
     qr,
+    register,
     ...ops
 }: Props) {
     const [tab, setTab] = useState<
@@ -254,6 +258,8 @@ export default function ResourceShow({
                     </>
                 }
             />
+
+            <AssetRegisterPanel resourceId={resource.id} register={register} />
 
             <div className="mb-4 flex flex-wrap gap-2" role="tablist">
                 {(

@@ -10,6 +10,9 @@
 | HR staff documents       | `ops/backup/backup-files.sh` nightly 02:30 UTC (`miles-backup-files@hr.timer`) | Off-site bucket, GPG-encrypted              | 35 days in bucket, 14 local |
 | Passport keys, `.env`    | Secret store                                                    | —                                                          | —                           |
 
+The Asset Management app (logbook-app) also makes its own encrypted backup of each organization,
+with a restoration test in the app: see [asset-backups.md](asset-backups.md).
+
 Redis holds sessions, cache and queued jobs only. Losing it signs everyone out and drops queued jobs;
 webhooks and provisioning steps are kept in the database and retried by the scheduler, so nothing is
 lost permanently.

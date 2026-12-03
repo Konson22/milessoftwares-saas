@@ -789,6 +789,16 @@ final class AssetRequests
             if (! self::reaches(Member::current(), $request, self::APPROVE)) {
                 abort(403, 'This request is outside the departments you approve for.');
             }
+            // ADR-0039 D1: configured approval steps; only the last approval approves.
+            if (in_array($to, ['approved', 'rejected'], true)) {
+                $line = $request->lines()->with('resource:id,category_id')->first();
+                $context = ['department_id' => $request->department_id, 'category_id' => $line->category_id ?? $line->resource->category_id ?? null];
+                if (! ApprovalFlow::decide('asset_request', $request, $by, $to === 'approved', $note, $context)['final']) {
+                    $request->forceFill(['status' => 'under_review', 'revision' => $request->revision + 1])->save();
+
+                    return $request;
+                }
+            }
             $request->forceFill([
                 'status' => $to, 'revision' => $request->revision + 1, 'approver_id' => $by->id,
                 ...($to === 'needs_info' ? ['info_requested' => $note] : []),

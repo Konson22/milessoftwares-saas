@@ -27,6 +27,11 @@ export type SessionRow = {
     checked: number;
     summary: Record<string, number> | null;
     notes: string | null;
+    dueOn: string | null;
+    overdue: boolean;
+    officers: string[];
+    holder: string | null;
+    discrepancies: number;
 };
 
 type Props = {
@@ -36,6 +41,10 @@ type Props = {
         locations: Option[];
         departments: Option[];
         categories: Option[];
+        members: Option[];
+        people: Option[];
+        branches?: Option[];
+        subcategories?: (Option & { categoryId: string })[];
     };
 };
 
@@ -46,7 +55,14 @@ function StartForm({ options }: { options: Props['options'] }) {
         location_id: '',
         department_id: '',
         category_id: '',
+        branch_id: '',
+        subcategory_id: '',
         notes: '',
+        due_on: '',
+        officer_ids: [] as string[],
+        holder_type: '',
+        holder_id: '',
+        all_assets: false,
     });
     const set = (patch: Partial<typeof data>) =>
         setData((d) => ({ ...d, ...patch }));
@@ -61,6 +77,11 @@ function StartForm({ options }: { options: Props['options'] }) {
                     location_id: data.location_id || null,
                     department_id: data.department_id || null,
                     category_id: data.category_id || null,
+                    branch_id: data.branch_id || null,
+                    subcategory_id: data.subcategory_id || null,
+                    due_on: data.due_on || null,
+                    holder_type: data.holder_type || null,
+                    holder_id: data.holder_id || null,
                 });
             }}
         >
@@ -92,10 +113,98 @@ function StartForm({ options }: { options: Props['options'] }) {
             <SelectField
                 label="Category"
                 value={data.category_id}
-                onChange={(category_id) => set({ category_id })}
+                onChange={(category_id) =>
+                    set({ category_id, subcategory_id: '' })
+                }
                 options={options.categories}
                 empty="Any category"
             />
+            <SelectField
+                label="Subcategory"
+                value={data.subcategory_id}
+                onChange={(subcategory_id) => set({ subcategory_id })}
+                options={(options.subcategories ?? []).filter(
+                    (s) =>
+                        data.category_id === '' ||
+                        s.categoryId === data.category_id,
+                )}
+                empty="Any subcategory"
+                error={errors.subcategory_id}
+            />
+            {(options.branches?.length ?? 0) > 1 && (
+                <SelectField
+                    label="Branch"
+                    value={data.branch_id}
+                    onChange={(branch_id) => set({ branch_id })}
+                    options={options.branches ?? []}
+                    empty="Any branch"
+                    error={errors.branch_id}
+                />
+            )}
+            <SelectField
+                label="One custodian's assets"
+                value={data.holder_type}
+                onChange={(holder_type) => set({ holder_type, holder_id: '' })}
+                options={[
+                    { value: 'user', label: 'A member' },
+                    { value: 'person', label: 'A person without a login' },
+                ]}
+                empty="Any custodian"
+            />
+            {data.holder_type !== '' && (
+                <SelectField
+                    label="Custodian"
+                    value={data.holder_id}
+                    onChange={(holder_id) => set({ holder_id })}
+                    options={
+                        data.holder_type === 'user'
+                            ? options.members
+                            : options.people
+                    }
+                    empty="Choose…"
+                    error={errors.holder_id}
+                />
+            )}
+            <TextField
+                label="Due"
+                type="date"
+                value={data.due_on}
+                onChange={(due_on) => set({ due_on })}
+            />
+            <label className="grid gap-1 text-sm">
+                <span className="font-medium">Verification officers</span>
+                <select
+                    multiple
+                    className="min-h-24 rounded-md border px-2 py-1"
+                    value={data.officer_ids}
+                    onChange={(e) =>
+                        set({
+                            officer_ids: Array.from(
+                                e.target.selectedOptions,
+                            ).map((o) => o.value),
+                        })
+                    }
+                >
+                    {options.members.map((m) => (
+                        <option key={m.value} value={m.value}>
+                            {m.label}
+                        </option>
+                    ))}
+                </select>
+                {errors.officer_ids && (
+                    <span className="text-destructive">
+                        {errors.officer_ids}
+                    </span>
+                )}
+            </label>
+            <label className="flex items-center gap-2 text-sm sm:col-span-2">
+                <input
+                    type="checkbox"
+                    checked={data.all_assets}
+                    onChange={(e) => set({ all_assets: e.target.checked })}
+                />
+                Every asset (within your reach), whatever its place
+            </label>
             <TextArea
                 label="Notes (optional)"
                 value={data.notes}

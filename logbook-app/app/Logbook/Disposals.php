@@ -46,8 +46,9 @@ final class Disposals
         $member = Member::current();
         $query = AssetDisposal::query();
 
+        // ADR-0039 B3/D4: within the member's branch reach, and always what they asked for.
         return self::requests($member) || $member->can('logbook.assets.manage') || $member->can('logbook.audit.view') || $member->can('logbook.reports.view')
-            ? $query
+            ? $query->where(fn (Builder $q) => $q->whereIn('resource_id', Assets::visible($member)->select('id'))->orWhere('requested_by', $member->id))
             : $query->where('requested_by', $member->id);
     }
 
@@ -79,10 +80,15 @@ final class Disposals
             throw ValidationException::withMessages($errors);
         }
 
-        return DB::transaction(function () use ($resource, $data, $by, $method, $reason) {
+        // ADR-0039 C4: IT equipment holds data unless the requester says otherwise.
+        $storesData = array_key_exists('stores_data', $data) && $data['stores_data'] !== null
+            ? filter_var($data['stores_data'], FILTER_VALIDATE_BOOL)
+            : $resource->category()->value('key') === 'it';
+
+        return DB::transaction(function () use ($resource, $data, $by, $method, $reason, $storesData) {
             $disposal = AssetDisposal::query()->create([
                 'reference' => References::next(References::DISPOSALS['sequence'], References::DISPOSALS['prefix']),
-                'resource_id' => $resource->id, 'method' => $method, 'reason' => $reason,
+                'resource_id' => $resource->id, 'method' => $method, 'reason' => $reason, 'stores_data' => $storesData,
                 'proposed_on' => is_string($data['proposed_on'] ?? null) && $data['proposed_on'] !== '' ? $data['proposed_on'] : null,
                 'requested_by' => $by->id,
             ]);
@@ -123,6 +129,11 @@ final class Disposals
                 throw ValidationException::withMessages(['disposal' => 'Only an approved disposal is completed.']);
             }
             $resource = LogResource::query()->whereKey($disposal->resource_id)->lockForUpdate()->firstOrFail();
+            // ADR-0039 C4: a person's custody ends by a received return, not by disposal.
+            $held = Assignments::custodianRow($resource->id);
+            if ($held !== null && ($held->user_id !== null || $held->person_id !== null) && $disposal->method !== 'lost') {
+                throw ValidationException::withMessages(['disposal' => "{$held->holder()} still holds it: record its return first."]);
+            }
             $hired = RentalItem::query()->where('log_resource_id', $resource->id)
                 ->whereHas('agreement', fn ($q) => $q->whereIn('status', ['reserved', 'active', 'returned']))->with('agreement:id,reference')->first();
             if ($hired !== null) {
@@ -132,10 +143,12 @@ final class Disposals
             if ($open > 0) {
                 throw ValidationException::withMessages(['disposal' => "Cancel or finish its {$open} open maintenance ".($open === 1 ? 'record' : 'records').' first.']);
             }
+            $sanitization = self::sanitization($disposal, $data, $on);
             $disposal->forceFill([
                 'status' => 'completed', 'completed_by' => $by->id, 'completed_at' => now(), 'disposed_on' => $on->toDateString(),
                 'recipient' => self::text($data['recipient'] ?? null, 200), 'value' => $value, 'value_currency' => $value !== null ? $currency : null,
                 'completion_note' => self::text($data['completion_note'] ?? null), 'revision' => $disposal->revision + 1,
+                ...$sanitization,
             ])->save();
 
             // Nobody holds or operates it any more; nothing is deleted.
@@ -149,10 +162,50 @@ final class Disposals
             AuditTrail::record('resource.disposal_completed', $resource, $by, [
                 'disposal' => $disposal->reference, 'method' => AssetDisposal::METHODS[$disposal->method], 'on' => $on->toDateString(),
                 'recipient' => $disposal->recipient, 'value' => $value !== null ? number_format($value, 2, '.', '')." {$currency}" : null,
+                'sanitization' => $sanitization['sanitization_method'] !== null ? AssetDisposal::SANITIZATION[$sanitization['sanitization_method']] : null,
+                'sanitization_reference' => $sanitization['sanitization_reference'],
             ]);
 
             return $disposal;
         });
+    }
+
+    /**
+     * Evidence that the data is gone, required when the asset stores data.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{sanitization_method: string|null, sanitization_reference: string|null, sanitized_on: string|null, sanitized_by: string|null}
+     */
+    private static function sanitization(AssetDisposal $disposal, array $data, CarbonImmutable $disposedOn): array
+    {
+        $method = is_string($data['sanitization_method'] ?? null) && $data['sanitization_method'] !== '' ? $data['sanitization_method'] : null;
+        $reference = self::text($data['sanitization_reference'] ?? null, 120);
+        $by = self::text($data['sanitized_by'] ?? null, 160);
+        $on = is_string($data['sanitized_on'] ?? null) && $data['sanitized_on'] !== '' ? $data['sanitized_on'] : null;
+        if (! $disposal->stores_data) {
+            return ['sanitization_method' => $method, 'sanitization_reference' => $reference, 'sanitized_on' => $on, 'sanitized_by' => $by];
+        }
+        $errors = [];
+        if ($method === null || ! array_key_exists($method, AssetDisposal::SANITIZATION)) {
+            $errors['sanitization_method'] = 'This asset stores data: say how the data was removed.';
+        } elseif ($method !== 'not_possible') {
+            if ($reference === null) {
+                $errors['sanitization_reference'] = 'Give the certificate or report reference.';
+            }
+            if ($by === null) {
+                $errors['sanitized_by'] = 'Say who did it.';
+            }
+            if ($on === null || $on > $disposedOn->toDateString()) {
+                $errors['sanitized_on'] = 'Give the day it was done (on or before the disposal).';
+            }
+        } elseif ($disposal->method !== 'lost') {
+            $errors['sanitization_method'] = 'Only a lost or stolen asset is disposed of without removing its data.';
+        }
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        return ['sanitization_method' => $method, 'sanitization_reference' => $reference, 'sanitized_on' => $on, 'sanitized_by' => $by];
     }
 
     public static function cancel(AssetDisposal $disposal, User $by, ?string $reason): AssetDisposal
@@ -205,8 +258,13 @@ final class Disposals
             if ($disposal->requested_by === $by->id) {
                 throw ValidationException::withMessages(['decision_note' => 'Someone other than whoever asked for it decides.']);
             }
+            // ADR-0039 D1: configured approval steps; only the last approval approves.
+            $resource = $disposal->resource()->firstOrFail();
+            if (! ApprovalFlow::decide('disposal', $disposal, $by, $to === 'approved', $note, ['category_id' => $resource->category_id, 'department_id' => $resource->department_id], $resource)['final']) {
+                return $disposal;
+            }
             $disposal->forceFill(['status' => $to, 'decided_by' => $by->id, 'decided_at' => now(), 'decision_note' => $note, 'revision' => $disposal->revision + 1])->save();
-            AuditTrail::record("resource.disposal_{$to}", $disposal->resource()->firstOrFail(), $by, ['disposal' => $disposal->reference, 'note' => $note]);
+            AuditTrail::record("resource.disposal_{$to}", $resource, $by, ['disposal' => $disposal->reference, 'note' => $note]);
             Notifications::later(self::class, 'notify', [$disposal->id, $by->id, "disposal.{$to}"]);
 
             return $disposal;

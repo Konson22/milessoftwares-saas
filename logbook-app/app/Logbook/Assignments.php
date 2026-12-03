@@ -2,6 +2,7 @@
 
 namespace App\Logbook;
 
+use App\Logbook\Models\AssetTransfer;
 use App\Logbook\Models\Location;
 use App\Logbook\Models\LogResource;
 use App\Logbook\Models\LogSheetVersion;
@@ -79,7 +80,14 @@ final class Assignments
      * one's custody ends the day before. Nothing is overwritten; the
      * custody history is the list of these rows.
      *
-     * @param  array{target_type?: mixed, target_id?: mixed, starts_on?: mixed, condition?: mixed, note?: mixed}  $data
+     * ADR-0040 O3: the assignment type follows the target — staff (a member
+     * or a person), office (a place other than a store, shared use, with an
+     * accountable staff member who acknowledges it), store (unallocated) or
+     * department. Whoever holds it personally returns it before it goes
+     * anywhere else; another branch's office, store or staff is reached by a
+     * transfer.
+     *
+     * @param  array{target_type?: mixed, target_id?: mixed, accountable_person_id?: mixed, starts_on?: mixed, condition?: mixed, allocation_type?: mixed, expected_return_on?: mixed, accessories?: mixed, source?: mixed, source_reference?: mixed, skip_movement?: bool, note?: mixed}  $data
      */
     public static function makeCustodian(LogResource $resource, array $data, User $by): ResourceAssignment
     {
@@ -87,42 +95,117 @@ final class Assignments
         $id = is_string($data['target_id'] ?? null) ? $data['target_id'] : '';
         $starts = self::day($data['starts_on'] ?? null) ?? self::today();
         $condition = is_string($data['condition'] ?? null) && $data['condition'] !== '' ? $data['condition'] : null;
+        // ADR-0039: how it is held. Departments and locations hold for shared use.
+        $allocation = is_string($data['allocation_type'] ?? null) && $data['allocation_type'] !== '' ? $data['allocation_type']
+            : (in_array($type, ['department', 'location'], true) ? 'shared' : 'individual');
         if ($resource->status === 'retired') {
             throw ValidationException::withMessages(['target_id' => 'A retired asset has no custodian.']);
         }
         if ($condition !== null && ! array_key_exists($condition, LogResource::CONDITIONS)) {
             throw ValidationException::withMessages(['condition' => 'Choose one of the conditions offered.']);
         }
+        if (! array_key_exists($allocation, AllocationPolicy::TYPES)) {
+            throw ValidationException::withMessages(['allocation_type' => 'Choose one of the allocation types offered.']);
+        }
+        // ADR-0039 A2: when it is due back; temporary and replacement custody must say.
+        $returnOn = self::day($data['expected_return_on'] ?? null);
+        if ($returnOn === null && in_array($allocation, ['temporary', 'replacement'], true)) {
+            throw ValidationException::withMessages(['expected_return_on' => 'Give the day it is expected back.']);
+        }
+        if ($returnOn !== null && $returnOn < $starts) {
+            throw ValidationException::withMessages(['expected_return_on' => 'It cannot be due back before it is issued.']);
+        }
         $valid = match ($type) {
             'user' => WorkspaceMember::query()->ofUser($id)->exists(),
-            'person' => Person::query()->whereKey($id)->whereNull('user_id')->where('employment_status', '!=', 'left')->exists(),
+            'person' => Person::query()->whereKey($id)->whereNull('user_id')->exists(),
             'department' => array_key_exists($id, Departments::names()),
             'location' => Location::query()->whereKey($id)->where('active', true)->exists(),
             default => false,
         };
         if (! $valid) {
             throw ValidationException::withMessages(['target_id' => match ($type) {
-                'person' => 'Choose a person without a login who still works here (people with an account are chosen as members).',
+                'person' => 'Choose a person without a login (people with an account are chosen as members).',
                 'department' => 'Choose one of the workspace departments.',
                 'location' => 'Choose an active location.',
                 default => 'Choose a member of this workspace.',
             }]);
         }
-        // The latest custody (cancelled ones cover nothing): a new one starts after it.
-        $current = ResourceAssignment::query()->where('log_resource_id', $resource->id)->where('role', 'custodian')
-            ->orderByDesc('starts_on')->get()
-            ->first(fn (ResourceAssignment $a) => $a->ends_on === null || $a->ends_on->greaterThanOrEqualTo($a->starts_on));
-        if ($current !== null && $current->starts_on->toDateString() >= $starts) {
-            throw ValidationException::withMessages(['starts_on' => 'A custodian is already set from that day or later. Choose a later day.']);
+        // Brief §5: nothing new is allocated to someone who left or is suspended.
+        $profile = in_array($type, ['user', 'person'], true) ? AllocationPolicy::profile($type, $id) : null;
+        if (in_array($profile?->employment_status, Person::INACTIVE, true)) {
+            throw ValidationException::withMessages(['target_id' => 'They are no longer active here: nothing new is allocated to them.']);
         }
-        if ($current !== null && ($current->ends_on === null || $current->ends_on->toDateString() >= $starts) && self::sameHolder($current, $type, $id)) {
-            throw ValidationException::withMessages(['target_id' => 'This is already the custodian.']);
+        // ADR-0040 O3: the assignment type, and who answers for shared custody.
+        $place = $type === 'location' ? Location::query()->find($id) : null;
+        $assignmentType = match ($type) {
+            'user', 'person' => 'staff',
+            'department' => 'department',
+            // An office or room is used by an office; a store holds it unallocated; a site or other place
+            // is just where it is kept.
+            default => match ($place?->kind) {
+                'store' => 'store', 'office', 'room' => 'office', default => 'location',
+            },
+        };
+        $accountable = is_string($data['accountable_person_id'] ?? null) && $data['accountable_person_id'] !== ''
+            ? $data['accountable_person_id'] : $place?->responsible_person_id;
+        if ($accountable !== null && $type === 'location') {
+            $person = Person::query()->find($accountable);
+            if ($person === null || in_array($person->employment_status, Person::INACTIVE, true)) {
+                throw ValidationException::withMessages(['accountable_person_id' => 'Choose an active staff member as the accountable custodian.']);
+            }
+        } else {
+            $accountable = null;
         }
-        if ($current !== null && $current->ends_on !== null && $current->ends_on->toDateString() < $starts) {
-            $current = null;
+        if ($assignmentType === 'office' && $accountable === null) {
+            throw ValidationException::withMessages(['accountable_person_id' => 'Name the staff member accountable for it in this office (brief §12).']);
+        }
+        // Brief §16: another branch's office, store or staff is reached by a transfer.
+        $targetBranch = $place !== null ? $place->branch_id : $profile?->branch_id;
+        if (($data['source'] ?? null) !== 'transfer' && $resource->branch_id !== null && $targetBranch !== null && $targetBranch !== $resource->branch_id) {
+            throw ValidationException::withMessages(['target_id' => 'That is in another branch: transfer the asset to it.']);
         }
 
-        return DB::transaction(function () use ($resource, $type, $id, $starts, $condition, $data, $by, $current) {
+        return DB::transaction(function () use ($resource, $type, $id, $starts, $condition, $allocation, $returnOn, $data, $by, $assignmentType, $accountable) {
+            // Two officers issuing the same asset, or the last slot of the same holder, at once: one waits.
+            $locked = LogResource::query()->whereKey($resource->id)->lockForUpdate()->firstOrFail();
+            if (in_array($type, ['user', 'person'], true)) {
+                AllocationPolicy::lockHolder($type, $id);
+            }
+            // The latest custody (cancelled ones cover nothing): a new one starts after it.
+            $current = ResourceAssignment::query()->where('log_resource_id', $resource->id)->where('role', 'custodian')
+                ->orderByDesc('starts_on')->get()
+                ->first(fn (ResourceAssignment $a) => $a->ends_on === null || $a->ends_on->greaterThanOrEqualTo($a->starts_on));
+            // Brief §10/§12: not issued to staff or an office when lost, damaged, under repair, in transit,
+            // retired or disposed (a store takes it whatever its state); nor while someone holds it personally
+            // (they return it first: brief §13, no conflicting assignments). A transfer receipt is the
+            // transfer's own path.
+            if (($data['source'] ?? null) !== 'transfer') {
+                $status = AssetStatus::of($locked);
+                if ($assignmentType !== 'store' && in_array($status, AssetStatus::NOT_ISSUABLE, true)) {
+                    throw ValidationException::withMessages(['target_id' => 'It cannot be issued: it is '.mb_strtolower(AssetStatus::STATUSES[$status]).'.']);
+                }
+                if ($current !== null && ($current->user_id !== null || $current->person_id !== null)
+                    && ($current->ends_on === null || $current->ends_on->toDateString() >= $starts) && ! self::sameHolder($current, $type, $id)) {
+                    throw ValidationException::withMessages(['target_id' => "It is allocated to {$current->holder()}: record its return first."]);
+                }
+            }
+            if ($current !== null && $current->starts_on->toDateString() >= $starts) {
+                throw ValidationException::withMessages(['starts_on' => 'A custodian is already set from that day or later. Choose a later day.']);
+            }
+            if ($current !== null && ($current->ends_on === null || $current->ends_on->toDateString() >= $starts) && self::sameHolder($current, $type, $id)) {
+                throw ValidationException::withMessages(['target_id' => 'This is already the custodian.']);
+            }
+            if ($current !== null && $current->ends_on !== null && $current->ends_on->toDateString() < $starts) {
+                $current = null;
+            }
+            // Brief §18: an approved or dispatched transfer holds the asset; only its receipt moves custody.
+            if (($data['source'] ?? null) !== 'transfer' && AssetTransfer::query()->where('resource_id', $resource->id)
+                ->whereIn('status', ['approved', 'in_transit', 'disputed'])->exists()) {
+                throw ValidationException::withMessages(['target_id' => 'A transfer of this asset is under way: its custody changes when the transfer is received.']);
+            }
+            // Allocation limits, checked here at execution whatever screen asked (ADR-0039 D5).
+            $exception = AllocationPolicy::assertAllowed($resource, $type, $id, $starts, $allocation);
+
             $previous = $current?->holder();
             if ($current !== null) {
                 $current->forceFill([
@@ -135,12 +218,29 @@ final class Assignments
                 $type === 'user' ? 'user_id' : "{$type}_id" => $id,
                 'starts_on' => $starts,
                 'condition' => $condition,
+                'allocation_type' => $allocation,
+                'assignment_type' => $assignmentType,
+                'accountable_person_id' => $accountable,
+                'policy_exception_id' => $exception?->id,
+                'expected_return_on' => $returnOn,
                 'note' => is_string($data['note'] ?? null) && trim($data['note']) !== '' ? mb_substr(trim($data['note']), 0, 500) : null,
                 'created_by' => $by->id,
             ]);
             AuditTrail::record('resource.custodian_changed', $resource, $by, [
                 'from' => $previous, 'to' => $assignment->holder(), 'type' => $type, 'starts_on' => $starts, 'condition' => $condition,
+                'allocation_type' => $allocation, 'policy_exception' => $exception?->reference, 'expected_return_on' => $returnOn,
+                'assignment_type' => $assignmentType, 'accountable' => $assignment->accountable?->name,
             ]);
+            // Brief §16: every physical issue has a handover record.
+            $handover = Handovers::issue($assignment, $by, $data);
+            // Brief §17: and a movement, unless the caller records a fuller one (a transfer receipt).
+            if (($data['skip_movement'] ?? false) !== true) {
+                Movements::record($resource, $current !== null ? 'reassignment' : 'issue', [
+                    'from' => $current, 'to' => $assignment, 'reason' => $assignment->note, 'executed_by' => $by->id,
+                    'source_type' => is_string($data['source'] ?? null) ? $data['source'] : 'handover',
+                    'source_id' => $handover->id, 'source_reference' => is_string($data['source_reference'] ?? null) ? $data['source_reference'] : $handover->reference,
+                ]);
+            }
 
             return $assignment;
         });
@@ -184,6 +284,22 @@ final class Assignments
         if ($assignment->ends_on !== null && $assignment->ends_on->toDateString() < $today) {
             throw ValidationException::withMessages(['assignment' => 'This assignment is already over.']);
         }
+        // ADR-0039 A2 (brief §16): a person's custody ends only when a return is received.
+        if ($assignment->role === 'custodian' && ($assignment->user_id !== null || $assignment->person_id !== null) && $starts <= $today) {
+            throw ValidationException::withMessages(['assignment' => 'Record a return instead: custody ends when an officer confirms the asset is back.']);
+        }
+
+        return self::close($assignment, $by);
+    }
+
+    /**
+     * Ends an assignment today (one not started yet is cancelled). For a
+     * person's custody, only Handovers::receive calls this.
+     */
+    public static function close(ResourceAssignment $assignment, User $by): ResourceAssignment
+    {
+        $today = self::today();
+        $starts = $assignment->starts_on->toDateString();
 
         return DB::transaction(function () use ($assignment, $by, $today, $starts) {
             // Not started yet: it never covers a day (the day before its first).

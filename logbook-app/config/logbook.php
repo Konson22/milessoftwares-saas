@@ -84,4 +84,26 @@ return [
         'attribution' => env('LOGBOOK_MAP_ATTRIBUTION', '&copy; OpenStreetMap contributors'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Backups (ADR-0039 E2, RFP brief §30)
+    |--------------------------------------------------------------------------
+    |
+    | One encrypted archive per organization (AES-256 ZIP) on `disk`, made
+    | daily at `time` when `enabled`. `key` encrypts them: set it, and keep a
+    | copy away from the server; without it a key derived from APP_KEY is
+    | used, so losing APP_KEY would lose the backups too. Older than
+    | `retention_days` are removed, always keeping the newest `keep`.
+    |
+    */
+
+    'backups' => [
+        'enabled' => (bool) env('LOGBOOK_BACKUPS', true),
+        'disk' => env('LOGBOOK_BACKUP_DISK', 'local'),
+        'key' => env('LOGBOOK_BACKUP_KEY'),
+        'time' => env('LOGBOOK_BACKUP_TIME', '02:00'),
+        'retention_days' => (int) env('LOGBOOK_BACKUP_RETENTION_DAYS', 30),
+        'keep' => (int) env('LOGBOOK_BACKUP_KEEP', 7),
+    ],
+
 ];

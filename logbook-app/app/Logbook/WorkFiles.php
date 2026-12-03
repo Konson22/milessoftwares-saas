@@ -91,7 +91,7 @@ final class WorkFiles
     {
         $owner = match (true) {
             $file->task_id !== null => Task::query()->findOrFail($file->task_id),
-            $file->resource_id !== null => LogResource::query()->findOrFail($file->resource_id),
+            $file->resource_id !== null => Assets::find($file->resource_id),
             $file->maintenance_id !== null => Maintenance::query()->findOrFail($file->maintenance_id),
             $file->rental_agreement_id !== null => RentalAgreement::query()->findOrFail($file->rental_agreement_id),
             default => LogException::query()->findOrFail($file->exception_id),

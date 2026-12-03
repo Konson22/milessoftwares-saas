@@ -57,7 +57,9 @@ final class ResourceCategories
         ],
         'it' => [
             'name' => 'IT equipment', 'description' => 'Computers, servers, printers and network equipment.',
-            'types' => ['Laptop', 'Desktop computer', 'Server', 'Printer', 'Router', 'Network switch', 'Wireless access point'],
+            // ADR-0039 C1: the RFP's ICT categories, as types of one category (no table per category).
+            'types' => ['Laptop', 'Desktop computer', 'Server', 'Monitor', 'Printer', 'Scanner', 'Network switch', 'Router', 'Wireless access point',
+                'Firewall', 'UPS', 'Mobile phone', 'Tablet', 'Storage device', 'ICT accessory', 'Other ICT equipment'],
             'words' => ['computer', 'laptop', 'server', 'printer', 'router', 'network', 'switch', 'access point', 'it'],
         ],
         'medical' => [

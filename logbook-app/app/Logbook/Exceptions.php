@@ -301,10 +301,38 @@ final class Exceptions
         $rank = ['none' => 0, 'restricted' => 1, 'out_of_service' => 2];
         $asked = in_array($field['exception_restriction'] ?? null, ['restricted', 'out_of_service'], true) ? $field['exception_restriction'] : 'none';
         $current = $exception->restricts() ? $exception->restriction : 'none';
-        if ($rank[$asked] > $rank[$current]) {
+        $escalated = $rank[$asked] > $rank[$current];
+        if ($escalated) {
             $exception->forceFill(['restriction' => $asked, 'cleared_at' => null, 'cleared_by' => null])->save();
             AuditTrail::record('exception.restricted', $exception, null, ['entry' => $entry->reference, 'restriction' => LogException::RESTRICTIONS[$asked]]);
             AssetCondition::settle($exception->resource()->firstOrFail(), $entry->creator);
+        }
+        Notifications::later(self::class, 'notifyReportedAgain', [$exception->id, $entry->id, $escalated]);
+    }
+
+    /**
+     * A later entry reported an open issue again: its assignee hears of it,
+     * or those who manage it when nobody is assigned. A restriction it
+     * added goes to the managers too, by email.
+     */
+    public static function notifyReportedAgain(string $exceptionId, string $entryId, bool $escalated): void
+    {
+        $exception = LogException::query()->find($exceptionId);
+        $entry = Entry::query()->find($entryId);
+        if ($exception === null || $entry === null || ! $exception->isOpen()) {
+            return;
+        }
+        $notice = [
+            'category' => 'exception', 'event' => 'exception.reported_again',
+            'title' => "{$exception->reference} reported again".($escalated ? ': '.LogException::RESTRICTIONS[$exception->restriction] : ''),
+            'body' => "{$exception->title} · in {$entry->reference}",
+            'subject_type' => 'exception', 'subject_id' => $exception->id, 'link' => "exceptions/{$exception->id}",
+            'dedupe' => "exception:{$exception->id}:again:{$entry->id}", 'email' => $escalated,
+        ];
+        $managers = Notifications::holders(Tasks::MANAGE, fn (Member $m) => self::manages($exception, $m));
+        $to = $exception->assignee_id !== null ? [(string) $exception->assignee_id, ...($escalated ? $managers : [])] : $managers;
+        foreach (array_unique($to) as $userId) {
+            Notifications::tell((string) $userId, $notice, fn (Member $m) => self::reaches($exception, $m) || $m->id === $exception->assignee_id, $entry->created_by);
         }
     }
 

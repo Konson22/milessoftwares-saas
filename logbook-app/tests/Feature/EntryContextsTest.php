@@ -48,7 +48,7 @@ beforeEach(function () {
         $checkout = AssetCheckout::query()->forceCreate(['reference' => 'CKO-2026-000001', 'log_resource_id' => $this->gen->id, 'reservation_id' => $hold->id, 'status' => 'out',
             'holder_id' => $writer->id, 'released_by' => $manager->id, 'released_at' => now()->subHour(), 'due_at' => now()->addDay(),
             'reading_measure' => 'hour_meter', 'opening_reading' => '1520.5', 'opening_condition' => 'good']);
-        $party = RentalParty::query()->forceCreate(['kind' => 'supplier', 'name' => 'Hire Co', 'created_by' => $manager->id]);
+        $party = RentalParty::query()->forceCreate(['kind' => 'provider', 'name' => 'Hire Co', 'created_by' => $manager->id]);
         $deal = RentalAgreement::query()->forceCreate(['reference' => 'RNT-2026-000001', 'direction' => 'inbound', 'party_id' => $party->id, 'status' => 'active',
             'starts_at' => now()->subDay(), 'ends_at' => now()->addWeek(), 'created_by' => $manager->id]);
         $item = RentalItem::query()->forceCreate(['agreement_id' => $deal->id, 'log_resource_id' => $this->spare->id, 'reading_measure' => 'hour_meter',

@@ -3,23 +3,32 @@
 namespace App\Http\Controllers;
 
 use App\Logbook\Access;
+use App\Logbook\AllocationPolicy;
 use App\Logbook\AssetCodes;
 use App\Logbook\AssetDocuments;
 use App\Logbook\AssetPackages;
 use App\Logbook\AssetQr;
+use App\Logbook\AssetRegister;
+use App\Logbook\Assets;
+use App\Logbook\AssetStatus;
 use App\Logbook\AssetTemplates;
 use App\Logbook\Assignments;
 use App\Logbook\Attachments;
 use App\Logbook\AuditTrail;
 use App\Logbook\Availability;
+use App\Logbook\Classification;
 use App\Logbook\Departments;
 use App\Logbook\Exceptions;
 use App\Logbook\Fields;
 use App\Logbook\Fuel;
+use App\Logbook\Handovers;
 use App\Logbook\Investigations;
 use App\Logbook\Lifecycle;
+use App\Logbook\MemberScopes;
 use App\Logbook\Models\AssetTemplate;
+use App\Logbook\Models\AssetTransfer;
 use App\Logbook\Models\AuditEvent;
+use App\Logbook\Models\Branch;
 use App\Logbook\Models\Entry;
 use App\Logbook\Models\FuelRate;
 use App\Logbook\Models\Investigation;
@@ -28,15 +37,18 @@ use App\Logbook\Models\LogException;
 use App\Logbook\Models\LogResource;
 use App\Logbook\Models\LogSheet;
 use App\Logbook\Models\MeterEvent;
+use App\Logbook\Models\OrgDepartment;
 use App\Logbook\Models\Person;
 use App\Logbook\Models\ResourceAssignment;
 use App\Logbook\Models\ResourceCategory;
+use App\Logbook\Models\ResourceSubcategory;
 use App\Logbook\Models\Schedule;
 use App\Logbook\Models\ScheduleOccurrence;
 use App\Logbook\Models\Task;
 use App\Logbook\Models\Track;
 use App\Logbook\Models\VehicleDetail;
 use App\Logbook\Models\WorkFile;
+use App\Logbook\Movements;
 use App\Logbook\Recording;
 use App\Logbook\Recurrence;
 use App\Logbook\ResourceCategories;
@@ -48,6 +60,7 @@ use App\Logbook\Tasks;
 use App\Logbook\Tracks;
 use App\Logbook\Vehicles;
 use App\Logbook\WorkFiles;
+use App\Models\User;
 use App\Models\Workspace;
 use App\Models\WorkspaceMember;
 use Carbon\CarbonImmutable;
@@ -82,16 +95,34 @@ class ResourceController extends Controller
         $sheets = DB::table('log_sheet_resources')->where('organization_id', app(CurrentTenant::class)->require()->id)
             ->selectRaw('log_resource_id, count(*) as n')->groupBy('log_resource_id')->pluck('n', 'log_resource_id');
 
+        $list = Assets::visible()->with(['location.parent', 'responsible:id,name', 'category:id,name'])
+            ->orderByRaw("CASE status WHEN 'active' THEN 0 WHEN 'inactive' THEN 1 ELSE 2 END")->orderBy('code')->get();
+        // ADR-0039 C1: the RFP status, derived from the records.
+        $statuses = AssetStatus::forMany($list->where('kind', 'asset')->values());
+        // ADR-0040 O3: the current assignment of each (none: unallocated).
+        $today = Assignments::today();
+        $custody = ResourceAssignment::query()->where('role', 'custodian')->whereIn('log_resource_id', $list->pluck('id'))
+            ->whereDate('starts_on', '<=', $today)->where(fn ($q) => $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', $today))
+            ->with(['user:id,name', 'person:id,name', 'location.parent', 'accountable:id,name'])->get()->keyBy('log_resource_id');
+
         return Inertia::render('resources/index', [
-            'resources' => LogResource::query()->with(['location.parent', 'responsible:id,name', 'category:id,name'])
-                ->orderByRaw("CASE status WHEN 'active' THEN 0 WHEN 'inactive' THEN 1 ELSE 2 END")->orderBy('code')->get()
+            'assetStatuses' => AssetStatus::STATUSES,
+            'resources' => $list
                 ->map(fn (LogResource $r) => [
                     'id' => $r->id, 'code' => $r->code, 'name' => $r->name, 'type' => $r->type, 'kind' => $r->kind, 'status' => $r->status,
+                    'assetStatus' => $statuses[$r->id] ?? null, 'serialNumber' => $r->serial_number,
+                    'serialFlagged' => $r->serial_flagged_at !== null && $r->serial_reviewed_at === null,
                     'categoryId' => $r->category_id, 'category' => $r->category?->name,
                     'description' => $r->description, 'locationId' => $r->location_id, 'location' => $r->location?->path(), 'active' => $r->active,
                     'responsible' => $r->responsible?->name, 'template' => $r->template['name'] ?? null, 'sheets' => (int) ($sheets[$r->id] ?? 0),
                     'fuelRate' => ($rate = $rates->get($r->id)) !== null ? (float) $rate->rate.' '.$rate->unit() : null,
+                    'assignment' => ($c = $custody->get($r->id)) === null ? ($r->kind === 'asset' ? 'unallocated' : null) : ($c->assignment_type ?? 'staff'),
+                    'holder' => $c?->holder(), 'accountable' => $c?->accountable?->name,
+                    // ADR-0040 O5: dashboard links filter by branch and by the office it is assigned to.
+                    'branchId' => $r->branch_id, 'officeId' => $c !== null && $c->assignment_type === 'office' ? $c->location_id : null,
                 ])->values(),
+            'branches' => Branch::query()->orderByDesc('is_main')->orderBy('name')->get(['id', 'name'])
+                ->filter(fn (Branch $b) => MemberScopes::reachesBranch($b->id))->map(fn (Branch $b) => ['value' => $b->id, 'label' => $b->name])->values(),
             'locations' => $locations->map(fn (Location $l) => ['id' => $l->id, 'name' => $l->name, 'path' => $l->path(), 'parentId' => $l->parent_id, 'active' => $l->active])->values(),
             'categories' => self::categoryRows(),
         ]);
@@ -138,8 +169,11 @@ class ResourceController extends Controller
                 'barcode' => $resource->barcode, 'ownershipType' => $resource->ownership_type,
                 'purchaseCost' => $resource->purchase_cost, 'purchaseCurrency' => $resource->purchase_currency,
                 'supplier' => $resource->supplier, 'purchaseReference' => $resource->purchase_reference,
+                'invoiceReference' => $resource->invoice_reference, 'leaseReference' => $resource->lease_reference,
                 'warrantyExpiresOn' => $resource->warranty_expires_on?->toDateString(), 'usefulLifeMonths' => $resource->useful_life_months,
                 'commissionedOn' => $resource->commissioned_on?->toDateString(), 'condition' => $resource->condition,
+                'specFields' => array_values((array) ($resource->spec_fields ?? $resource->template['fields'] ?? [])),
+                'subcategoryId' => $resource->subcategory_id, 'branchId' => $resource->branch_id, 'assetTag' => $resource->asset_tag,
                 'vehicle' => Vehicles::formRow($resource),
                 'metadata' => collect($resource->metadata ?? [])->map(fn ($m, $name) => ['name' => $name, ...$m])->values(),
                 'template' => $resource->template === null ? null : ['name' => $resource->template['name'] ?? '', 'version' => $resource->template['version'] ?? 1],
@@ -147,7 +181,15 @@ class ResourceController extends Controller
             'templates' => AssetTemplates::all(),
             'chosen' => $template,
             'locations' => Location::query()->with('parent.parent')->where('active', true)->orderBy('name')->get()
-                ->map(fn (Location $l) => ['value' => $l->id, 'label' => $l->path()])->values(),
+                ->map(fn (Location $l) => ['value' => $l->id, 'label' => $l->path(), 'branchId' => $l->branch_id, 'kind' => $l->kind])->values(),
+            // ADR-0040: branches and subcategories (with the fields they bring) for the dependent dropdowns.
+            'branches' => Branch::query()->orderByDesc('is_main')->orderBy('name')->get()->filter(fn (Branch $b) => MemberScopes::reachesBranch($b->id))
+                ->map(fn (Branch $b) => ['value' => $b->id, 'label' => $b->name.($b->is_main ? ' (main)' : '')])->values(),
+            'subcategories' => ResourceSubcategory::query()->orderBy('sort')->orderBy('name')->get()
+                ->map(fn (ResourceSubcategory $sub) => [
+                    'value' => $sub->id, 'label' => $sub->name, 'categoryId' => $sub->category_id, 'active' => $sub->active,
+                    'fields' => array_map(fn ($f) => array_diff_key($f, ['from' => true]), Classification::fields($sub->category_id, $sub->id)),
+                ])->values(),
             'members' => WorkspaceMember::options(),
             'departments' => collect(Departments::names())->map(fn (string $name, string $id) => ['value' => $id, 'label' => $name])->values(),
             'ownership' => collect(LogResource::OWNERSHIP)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
@@ -176,6 +218,24 @@ class ResourceController extends Controller
         $current = Fuel::rateAt($resource->id, CarbonImmutable::now());
 
         return Inertia::render('resources/show', [
+            // ADR-0039 C1: RFP status, serial review and loss.
+            'register' => $resource->kind === 'asset' ? [
+                'assetStatus' => AssetStatus::of($resource), 'assetStatusLabel' => AssetStatus::STATUSES[AssetStatus::of($resource)],
+                'serialFlagged' => $resource->serial_flagged_at !== null && $resource->serial_reviewed_at === null,
+                'serialDuplicates' => $resource->serial_flagged_at !== null && trim((string) $resource->serial_number) !== ''
+                    ? Assets::visible()->where('kind', 'asset')->whereKeyNot($resource->id)->whereRaw('lower(serial_number) = ?', [mb_strtolower(trim((string) $resource->serial_number))])
+                        ->get()->map(fn (LogResource $o) => ['id' => $o->id, 'label' => $o->label()])->values()->all() : [],
+                'serialReviewNote' => $resource->serial_review_note,
+                'lostAt' => $resource->lost_at?->toIso8601String(), 'lostNote' => $resource->lost_note,
+                'lastVerifiedAt' => $resource->last_verified_at?->toIso8601String(),
+                'invoiceReference' => $resource->invoice_reference, 'leaseReference' => $resource->lease_reference,
+                // ADR-0040: accountable branch and classification.
+                'branch' => $resource->branch_id !== null ? Branch::query()->whereKey($resource->branch_id)->value('name') : null,
+                'category' => $resource->category?->name,
+                'subcategory' => $resource->subcategory_id !== null ? ResourceSubcategory::query()->whereKey($resource->subcategory_id)->value('name') : null,
+                'assetTag' => $resource->asset_tag,
+                'canReview' => Handovers::officer(),
+            ] : null,
             'resource' => [
                 'id' => $resource->id, 'code' => $resource->code, 'name' => $resource->name, 'type' => $resource->type,
                 'category' => $resource->category?->name,
@@ -250,13 +310,21 @@ class ResourceController extends Controller
                 'holder' => $c->holder(), 'type' => match (true) {
                     $c->user_id !== null => 'user', $c->person_id !== null => 'person', $c->department_id !== null => 'department', default => 'location',
                 }, 'from' => $c->starts_on->toDateString(), 'condition' => $c->condition,
+                // ADR-0040 O3: how it is assigned, and who answers for an office's custody.
+                'assignmentType' => $c->assignment_type, 'accountable' => $c->accountable?->name,
             ],
             'custodianOptions' => Gate::allows('manage-assets') ? [
-                'people' => Person::query()->whereNull('user_id')->where('employment_status', '!=', 'left')->orderBy('name')->get(['id', 'name'])
+                'people' => Person::query()->whereNull('user_id')->whereNotIn('employment_status', Person::INACTIVE)->orderBy('name')->get(['id', 'name'])
                     ->map(fn (Person $p) => ['value' => $p->id, 'label' => $p->name])->values(),
                 'departments' => collect(Departments::names())->map(fn (string $name, string $id) => ['value' => $id, 'label' => $name])->values(),
                 'locations' => Location::query()->with('parent.parent')->where('active', true)->orderBy('name')->get()
-                    ->map(fn (Location $l) => ['value' => $l->id, 'label' => $l->path()])->values(),
+                    ->map(fn (Location $l) => [
+                        'value' => $l->id, 'label' => $l->path(), 'kind' => $l->kind, 'responsibleId' => $l->responsible_person_id,
+                        'otherBranch' => $resource->branch_id !== null && $l->branch_id !== null && $l->branch_id !== $resource->branch_id,
+                    ])->values(),
+                // Staff who may answer for an office's custody (with or without a login).
+                'staff' => Person::query()->whereNotIn('employment_status', Person::INACTIVE)->orderBy('name')->get(['id', 'name'])
+                    ->map(fn (Person $p) => ['value' => $p->id, 'label' => $p->name])->values(),
             ] : null,
             'conditionLabels' => LogResource::CONDITIONS,
             'files' => WorkFile::query()->where('resource_id', $resource->id)->latest()->get()
@@ -284,8 +352,12 @@ class ResourceController extends Controller
         $data = $request->validate([
             'target_type' => ['required', Rule::in(Assignments::CUSTODIAN_TARGETS)],
             'target_id' => ['required', 'uuid'],
+            'accountable_person_id' => ['nullable', 'uuid'],
             'starts_on' => ['nullable', 'date_format:Y-m-d'],
             'condition' => ['nullable', Rule::in(array_keys(LogResource::CONDITIONS))],
+            'allocation_type' => ['nullable', Rule::in(array_keys(AllocationPolicy::TYPES))],
+            'expected_return_on' => ['nullable', 'date_format:Y-m-d'],
+            'accessories' => ['nullable', 'string', 'max:1000'],
             'note' => ['nullable', 'string', 'max:500'],
         ]);
         $assignment = Assignments::makeCustodian($resource, $data, $this->user());
@@ -350,6 +422,59 @@ class ResourceController extends Controller
         return back()->with('success', "{$resource->code} assigned to {$assignment->user->name}.");
     }
 
+    /** ADR-0039 C1: an officer clears a duplicate-serial flag with what they found. */
+    public function reviewSerial(Request $request, string $resource): RedirectResponse
+    {
+        $this->reasonAs($request, 'serial_review_note');
+        AssetRegister::reviewSerial(LogResource::query()->findOrFail($resource), $request->string('serial_review_note')->toString(), $this->user());
+
+        return back()->with('success', 'Serial number reviewed.');
+    }
+
+    public function reportLost(Request $request, string $resource): RedirectResponse
+    {
+        abort_unless(Handovers::officer(), 403);
+        $this->reasonAs($request, 'lost_note');
+        $resource = AssetRegister::reportLost(LogResource::query()->findOrFail($resource), $request->string('lost_note')->toString(), $this->user());
+
+        return back()->with('success', "{$resource->label()} reported lost. It is issued to nobody until found.");
+    }
+
+    public function found(Request $request, string $resource): RedirectResponse
+    {
+        $this->reasonAs($request, 'found_note');
+        $resource = AssetRegister::found(LogResource::query()->findOrFail($resource), $request->string('found_note')->toString(), $this->user());
+
+        return back()->with('success', "{$resource->label()} is no longer lost.");
+    }
+
+    /**
+     * Classification fields first; a template's fields of another name are added.
+     *
+     * @param  array<mixed>  $classification
+     * @param  array<mixed>  $template
+     * @return list<array<string, mixed>>
+     */
+    private static function mergeFields(array $classification, array $template): array
+    {
+        $out = [];
+        foreach ([...$classification, ...$template] as $f) {
+            if (is_array($f) && is_string($f['name'] ?? null) && ! isset($out[$f['name']])) {
+                $out[$f['name']] = $f;
+            }
+        }
+
+        return array_values($out);
+    }
+
+    /** The shared action button sends "reason". */
+    private function reasonAs(Request $request, string $field): void
+    {
+        if (! $request->filled($field) && $request->filled('reason')) {
+            $request->merge([$field => $request->input('reason')]);
+        }
+    }
+
     public function endAssignment(string $resource, string $assignment): RedirectResponse
     {
         $resource = LogResource::query()->findOrFail($resource);
@@ -380,6 +505,7 @@ class ResourceController extends Controller
         $resource = DB::transaction(function () use ($data, $template, $fuel, $vehicle) {
             $resource = LogResource::query()->create([...$data, 'template' => $template !== null ? AssetTemplates::snapshot($template) : null]);
             AuditTrail::record('resource.created', $resource, $this->user(), ['template' => $template['name'] ?? null, 'kind' => $resource->kind]);
+            AssetRegister::checkSerial($resource, $this->user());
             Vehicles::save($resource, $vehicle, $this->user());
             if ($fuel !== null) {
                 Fuel::addRate($resource, $fuel, $this->user());
@@ -391,6 +517,22 @@ class ResourceController extends Controller
         return to_route('resources.show', $resource->id)->with('success', "{$resource->label()} registered. Link it to the log sheets that record it.");
     }
 
+    /**
+     * ADR-0039 E1 (RFP brief §26): one imported asset, through exactly the
+     * checks of the registration form. The caller holds the transaction.
+     *
+     * @param  array<string, mixed>  $input  the form's fields
+     */
+    public function registerImported(array $input, User $by, string $batch): LogResource
+    {
+        $data = $this->resourceInput(Request::create('/', 'POST', $input));
+        $resource = LogResource::query()->create([...$data, 'template' => null]);
+        AuditTrail::record('resource.created', $resource, $by, ['kind' => $resource->kind, 'import' => $batch]);
+        AssetRegister::checkSerial($resource, $by);
+
+        return $resource;
+    }
+
     public function update(Request $request, string $resource): RedirectResponse
     {
         $resource = LogResource::query()->findOrFail($resource);
@@ -399,11 +541,37 @@ class ResourceController extends Controller
         DB::transaction(function () use ($data, $resource, $vehicle) {
             $tracked = [
                 'code', 'name', 'category_id', 'type', 'kind', 'status', 'location_id', 'manufacturer', 'model', 'serial_number', 'responsible_id',
-                'department_id', 'acquired_on', 'barcode', 'ownership_type', 'purchase_cost', 'purchase_currency', 'supplier', 'purchase_reference',
-                'warranty_expires_on', 'useful_life_months', 'commissioned_on', 'condition',
+                'branch_id', 'asset_tag', 'department_id', 'acquired_on', 'barcode', 'ownership_type', 'purchase_cost', 'purchase_currency', 'supplier', 'purchase_reference',
+                'warranty_expires_on', 'useful_life_months', 'commissioned_on', 'condition', 'invoice_reference', 'lease_reference',
             ];
             $before = $resource->only($tracked);
-            $resource->update($data);
+            $resource->fill($data);
+            // ADR-0040 O4 (brief §16): the accountable branch is not edited away from whoever holds the asset;
+            // a held or moving asset goes to another branch by a transfer. An unallocated one may be corrected.
+            if ($resource->isDirty('branch_id') && $resource->kind === 'asset' && $resource->getOriginal('branch_id') !== null) {
+                $held = Assignments::custodianRow($resource->id);
+                if ($held !== null && in_array($held->assignment_type, ['staff', 'office', 'department'], true)) {
+                    throw ValidationException::withMessages(['branch_id' => "It is assigned to {$held->holder()}: transfer it to the other branch."]);
+                }
+                if (AssetTransfer::query()->where('resource_id', $resource->id)->whereIn('status', AssetTransfer::OPEN)->exists()) {
+                    throw ValidationException::withMessages(['branch_id' => 'A transfer of this asset is under way.']);
+                }
+                if (! $resource->isDirty('location_id')) {
+                    Movements::record($resource, 'relocation', [
+                        'from' => $held, 'reason' => 'Accountable branch corrected on the asset register',
+                        'executed_by' => $this->user()->id, 'source_type' => 'register',
+                    ]);
+                }
+            }
+            // Brief §17: a location changed on the register is a movement too.
+            if ($resource->isDirty('location_id') && $resource->kind === 'asset') {
+                Movements::record($resource, 'relocation', [
+                    'from' => Assignments::custodianRow($resource->id), 'from_location_id' => $resource->getOriginal('location_id'),
+                    'to_location_id' => $resource->location_id, 'reason' => 'Location changed on the asset register',
+                    'executed_by' => $this->user()->id, 'source_type' => 'register',
+                ]);
+            }
+            $resource->save();
             $after = $resource->only($tracked);
             foreach (['acquired_on', 'warranty_expires_on', 'commissioned_on'] as $date) {
                 $before[$date] = $before[$date] instanceof CarbonInterface ? $before[$date]->toDateString() : $before[$date];
@@ -415,6 +583,9 @@ class ResourceController extends Controller
                 'from' => array_intersect_key($before, array_flip($changed)), 'to' => array_intersect_key($after, array_flip($changed)),
             ]);
             Vehicles::save($resource, $vehicle, $this->user());
+            if ($resource->wasChanged('serial_number')) {
+                AssetRegister::checkSerial($resource, $this->user());
+            }
         });
 
         return back()->with('success', "{$resource->label()} saved.");
@@ -676,6 +847,11 @@ class ResourceController extends Controller
             'serial_number' => ['nullable', 'string', 'max:120'],
             'responsible_id' => ['nullable', 'uuid'],
             'department_id' => ['nullable', 'uuid', Rule::in(array_keys(Departments::names()))],
+            // ADR-0040 O1: the accountable branch.
+            'branch_id' => ['nullable', 'uuid', Rule::exists('log_branches', 'id')->where('organization_id', $organizationId)],
+            'asset_tag' => ['nullable', 'string', 'max:60'],
+            // ADR-0040 O2: the subcategory, within the chosen category.
+            'subcategory_id' => ['nullable', 'uuid', Rule::exists('log_resource_subcategories', 'id')->where('organization_id', $organizationId)],
             'acquired_on' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             // ADR-0034 §6: identification, ownership and acquisition, operation.
             'barcode' => ['nullable', 'string', 'max:64', Rule::unique('log_resources', 'barcode')->where('organization_id', $organizationId)->ignore($resource?->id)],
@@ -684,6 +860,8 @@ class ResourceController extends Controller
             'purchase_currency' => ['nullable', 'required_with:purchase_cost', 'string', 'size:3', 'alpha'],
             'supplier' => ['nullable', 'string', 'max:160'],
             'purchase_reference' => ['nullable', 'string', 'max:80'],
+            'invoice_reference' => ['nullable', 'string', 'max:80'],
+            'lease_reference' => ['nullable', 'string', 'max:80'],
             'warranty_expires_on' => ['nullable', 'date_format:Y-m-d'],
             'useful_life_months' => ['nullable', 'integer', 'min:1', 'max:1200'],
             'commissioned_on' => ['nullable', 'date_format:Y-m-d'],
@@ -695,7 +873,25 @@ class ResourceController extends Controller
         if (($data['responsible_id'] ?? null) !== null && ! WorkspaceMember::query()->ofUser($data['responsible_id'])->exists()) {
             throw ValidationException::withMessages(['responsible_id' => 'Choose a member of this workspace.']);
         }
-        [$metadata, $errors] = AssetTemplates::metadataInput($data['metadata'] ?? []);
+        // ADR-0040 O2: specifications come from the category and subcategory (plus the template's);
+        // an asset keeps the definitions it was registered with until it is reclassified.
+        $categoryId = $data['category_id'] ?? ($resource !== null ? $resource->category_id : null) ?? ResourceCategories::guess($data['type'])?->id;
+        $subcategoryId = $data['subcategory_id'] ?? null;
+        // A type typed or kept without a subcategory chosen: its subcategory (made the first time).
+        if ($subcategoryId === null && ($resource === null || $data['type'] !== $resource->type || ($data['category_id'] ?? null) !== $resource->category_id)
+            && ($data['kind'] ?? $resource->kind ?? 'asset') === 'asset') {
+            $subcategoryId = Classification::subcategoryFor($categoryId, (string) $data['type'])?->id;
+        }
+        if ($subcategoryId !== null && ResourceSubcategory::query()->whereKey($subcategoryId)->value('category_id') !== $categoryId) {
+            throw ValidationException::withMessages(['subcategory_id' => 'Choose a subcategory of the chosen category.']);
+        }
+        $reclassified = $resource === null || ($subcategoryId !== null && $subcategoryId !== $resource->subcategory_id)
+            || (($data['category_id'] ?? null) !== null && $data['category_id'] !== $resource->category_id);
+        $templateFields = (array) ($resource !== null ? ($resource->template['fields'] ?? []) : (AssetTemplates::find($request->input('template'))['fields'] ?? []));
+        $specFields = $reclassified
+            ? self::mergeFields(Classification::fields($categoryId, $subcategoryId ?? $resource?->subcategory_id), $templateFields)
+            : (array) ($resource->spec_fields ?? $templateFields);
+        [$metadata, $errors] = AssetTemplates::metadataInput($data['metadata'] ?? [], $request->has('metadata') ? $specFields : []);
         if ($errors !== []) {
             throw ValidationException::withMessages($errors);
         }
@@ -718,8 +914,9 @@ class ResourceController extends Controller
         }
         // ADR-0033/0034: older forms send none of these, and keep what is there.
         foreach ([
-            'department_id', 'acquired_on', 'barcode', 'ownership_type', 'purchase_cost', 'purchase_currency', 'supplier',
+            'branch_id', 'asset_tag', 'department_id', 'acquired_on', 'barcode', 'ownership_type', 'purchase_cost', 'purchase_currency', 'supplier',
             'purchase_reference', 'warranty_expires_on', 'useful_life_months', 'commissioned_on', 'condition',
+            'invoice_reference', 'lease_reference',
         ] as $key) {
             if ($request->has($key)) {
                 $value = $data[$key] ?? null;
@@ -728,6 +925,21 @@ class ResourceController extends Controller
         }
         if (array_key_exists('purchase_cost', $out) && $out['purchase_cost'] === null) {
             $out['purchase_currency'] = null;
+        }
+        if ($subcategoryId !== null) {
+            $out['subcategory_id'] = $subcategoryId;
+        }
+        if ($reclassified && $kind === 'asset') {
+            $out['spec_fields'] = $specFields === [] ? null : array_map(fn ($f) => array_diff_key((array) $f, ['from' => true]), $specFields);
+        }
+        // ADR-0040 O1: an asset belongs to a branch the member reaches; a new one without one takes
+        // its department's home branch, else the main branch (once the app keeps branches).
+        if (($out['branch_id'] ?? null) !== null && ! MemberScopes::reachesBranch((string) $out['branch_id'])) {
+            throw ValidationException::withMessages(['branch_id' => 'Choose a branch you look after.']);
+        }
+        if ($resource === null && ($out['branch_id'] ?? null) === null && $kind === 'asset' && Branch::query()->exists()) {
+            $home = isset($out['department_id']) ? OrgDepartment::query()->whereKey($out['department_id'])->value('branch_id') : null;
+            $out['branch_id'] = $home ?? Branch::query()->where('is_main', true)->value('id');
         }
         // A new asset may start before it is in use (registered, received, commissioned); later stages
         // move only through the audited lifecycle change.

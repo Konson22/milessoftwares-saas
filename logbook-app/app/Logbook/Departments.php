@@ -2,7 +2,10 @@
 
 namespace App\Logbook;
 
+use App\Logbook\Models\Branch;
+use App\Logbook\Models\OrgDepartment;
 use Miles\PlatformClient\Api\Department;
+use Miles\PlatformClient\Api\NotVisible;
 use Miles\PlatformClient\Api\PlatformApi;
 use Miles\PlatformClient\Api\PlatformUnavailable;
 use Miles\PlatformClient\Tenancy\CurrentTenant;
@@ -13,12 +16,49 @@ use Miles\PlatformClient\Tenancy\CurrentTenant;
  */
 final class Departments
 {
-    /** @return list<Department> */
+    /**
+     * ADR-0040: the app's own departments once it has them (copied from
+     * Central with the same ids, then kept here); Central's until then.
+     *
+     * @return list<Department>
+     */
     public static function all(): array
     {
+        $local = OrgDepartment::query()->orderBy('name')->get();
+        if ($local->isNotEmpty()) {
+            return array_values($local->map(fn (OrgDepartment $d) => new Department(
+                id: $d->id, branchId: $d->branch_id, parentDepartmentId: $d->parent_id, name: $d->name, code: $d->code,
+                status: $d->status === 'archived' ? 'archived' : 'active',
+            ))->all());
+        }
         try {
             return app(PlatformApi::class)->departments(app(CurrentTenant::class)->require()->id);
         } catch (PlatformUnavailable) {
+            return [];
+        }
+    }
+
+    /**
+     * id => name of the organization's branches (ADR-0039), empty when the
+     * platform cannot be reached or shows none.
+     *
+     * @return array<string, string>
+     */
+    public static function branchNames(): array
+    {
+        // ADR-0040: the app's own branches once it has them.
+        $local = Branch::query()->orderByDesc('is_main')->orderBy('name')->pluck('name', 'id');
+        if ($local->isNotEmpty()) {
+            return $local->mapWithKeys(fn ($name, $id) => [(string) $id => (string) $name])->all();
+        }
+        try {
+            $names = [];
+            foreach (app(PlatformApi::class)->branches(app(CurrentTenant::class)->require()->id) as $branch) {
+                $names[$branch->id] = $branch->name;
+            }
+
+            return $names;
+        } catch (PlatformUnavailable|NotVisible) {
             return [];
         }
     }

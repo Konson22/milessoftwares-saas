@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Logbook\Access;
 use App\Logbook\AssetReports;
+use App\Logbook\AuditTrail;
 use App\Logbook\DepartmentReports;
 use App\Logbook\Entries;
 use App\Logbook\Exceptions;
@@ -180,6 +181,7 @@ class ReportController extends Controller
     {
         abort_unless(in_array($report, ['assets', 'compliance', 'departments', 'sessions'], true) && in_array($format, ['csv', 'pdf'], true), 404);
         $filters = $request->validate(Reports::rules());
+        AuditTrail::export("{$report}.{$format}", $this->user(), ['filters' => array_filter($filters)]);
         $tz = Workspace::current()->timezone ?? 'UTC';
         [$title, $columns, $rows] = match ($report) {
             'assets' => self::assetTable($filters),
@@ -305,6 +307,7 @@ class ReportController extends Controller
     public function stopsCsv(Request $request): StreamedResponse
     {
         $filters = $request->validate(Reports::rules());
+        AuditTrail::export('stops.csv', $this->user(), ['filters' => array_filter($filters)]);
         $tz = Workspace::current()->timezone ?? 'UTC';
         $query = Reports::query($filters)->whereNotNull('stops')->with(['logbook:id,name', 'sheet:id,name,code', 'creator:id,name', 'resource:id,code,name', 'version:id,recording,fields']);
 
@@ -335,6 +338,7 @@ class ReportController extends Controller
     public function activitiesCsv(Request $request): StreamedResponse
     {
         $filters = $request->validate(Reports::rules());
+        AuditTrail::export('activities.csv', $this->user(), ['filters' => array_filter($filters)]);
         $tz = Workspace::current()->timezone ?? 'UTC';
         $query = FuelReports::query($filters)->with(['logbook:id,name', 'sheet:id,name,code', 'creator:id,name', 'shift:id,name']);
 
@@ -457,6 +461,7 @@ class ReportController extends Controller
     public function csv(Request $request): StreamedResponse
     {
         $filters = $request->validate(Reports::rules());
+        AuditTrail::export('entries.csv', $this->user(), ['filters' => array_filter($filters)]);
         $sheet = isset($filters['sheet']) ? Access::sheets()->whereKey((string) $filters['sheet'])->firstOrFail() : null;
         $columns = $sheet !== null ? Reports::columns($sheet) : [];
         $tz = Workspace::current()->timezone ?? 'UTC';
@@ -503,6 +508,7 @@ class ReportController extends Controller
     public function pdf(Request $request): HttpResponse
     {
         $filters = $request->validate(Reports::rules());
+        AuditTrail::export('entries.pdf', $this->user(), ['filters' => array_filter($filters)]);
         $sheet = isset($filters['sheet']) ? Access::sheets()->whereKey((string) $filters['sheet'])->firstOrFail() : null;
         $query = Reports::query($filters);
         $total = (clone $query)->count();

@@ -11,6 +11,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * A physical verification count (ADR-0034 §19): the assets expected in a
  * place, department or category, each checked, then reconciled.
  *
+ * @property CarbonImmutable|null $due_on ADR-0039 C3
+ * @property list<string>|null $officer_ids assigned verification officers
+ * @property string|null $holder_type custodian scope: user or person
+ * @property string|null $holder_id
  * @property string $id
  * @property string $organization_id
  * @property string $reference
@@ -30,7 +34,14 @@ class Verification extends Model
 {
     use TenantModel;
 
-    public const RESULTS = ['found' => 'Found', 'missing' => 'Missing', 'damaged' => 'Damaged', 'elsewhere' => 'Found elsewhere'];
+    /** ADR-0039 C3: the RFP's outcomes ("unexpected" is an item not expected but found). */
+    public const RESULTS = [
+        'found' => 'Verified', 'missing' => 'Missing', 'elsewhere' => 'Wrong location', 'wrong_custodian' => 'Wrong custodian',
+        'condition_mismatch' => 'Condition mismatch', 'damaged' => 'Damaged', 'unable' => 'Unable to verify',
+    ];
+
+    /** Results that are discrepancies: corrected only after someone else approves. */
+    public const DISCREPANCIES = ['missing', 'elsewhere', 'wrong_custodian', 'condition_mismatch', 'damaged'];
 
     protected $table = 'log_verifications';
 
@@ -40,7 +51,7 @@ class Verification extends Model
 
     protected function casts(): array
     {
-        return ['closed_at' => 'immutable_datetime', 'summary' => 'array'];
+        return ['closed_at' => 'immutable_datetime', 'summary' => 'array', 'due_on' => 'immutable_date', 'officer_ids' => 'array'];
     }
 
     /** @return HasMany<VerificationItem, $this> */

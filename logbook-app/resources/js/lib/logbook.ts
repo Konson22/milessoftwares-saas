@@ -302,6 +302,8 @@ const ACTIONS: Record<string, string> = {
     'exception.resolved': 'resolved the exception',
     'exception.closed': 'closed the exception',
     'exception.reopened': 'reopened the exception',
+    'exception.reported_again': 'was reported again in another entry',
+    'exception.restricted': 'restricted the asset from a repeat report',
     'exception.file_added': 'added evidence',
     'exception.file_removed': 'removed evidence',
     'schedule.created': 'scheduled the log sheet',

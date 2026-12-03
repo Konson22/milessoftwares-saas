@@ -34,9 +34,23 @@ final class Personnel
     public static function visible(?Member $member = null): Builder
     {
         $member ??= Member::current();
+        // ADR-0040: organization managers see the staff of the branches they reach.
+        if (Organization::manages($member)) {
+            $branches = MemberScopes::branches($member);
+
+            return $branches === null ? Person::query() : Person::query()->where(fn (Builder $q) => $q->whereIn('branch_id', $branches)->orWhereNull('branch_id'));
+        }
         $reach = $member->reach(self::PERMISSION);
 
         return $reach === null ? Person::query() : Person::query()->whereIn('department_id', $reach);
+    }
+
+    /** Who adds and changes staff records: people managers and organization managers. */
+    public static function manages(?Member $member = null): bool
+    {
+        $member ??= Member::current();
+
+        return $member->can(self::PERMISSION) || Organization::manages($member);
     }
 
     /** The member's profile, made on first use (in their department, when one is known). */
@@ -86,7 +100,7 @@ final class Personnel
         }
 
         return DB::transaction(function () use ($person, $data, $by) {
-            $before = $person->only(['name', 'employee_id', 'email', 'phone', 'department_id', 'position_id', 'supervisor_id', 'employment_status']);
+            $before = $person->only(['name', 'employee_id', 'email', 'phone', 'department_id', 'position_id', 'supervisor_id', 'employment_status', 'branch_id', 'office_id', 'job_title']);
             $person->fill([...self::fields($data), 'updated_by' => $by->id]);
             $changed = array_keys(array_diff_assoc(array_map('strval', $person->only(array_keys($before))), array_map('strval', $before)));
             $licence = $person->isDirty(['licence_classes', 'licence_expires_on']);
@@ -151,6 +165,12 @@ final class Personnel
             // ADR-0036 D3: driving licence classes, comma separated, and when the licence expires.
             'licence_classes' => ['nullable', 'string', 'max:120'],
             'licence_expires_on' => ['nullable', 'date'],
+            // ADR-0040 O1: where they work. Moving them never moves their assets (brief §8).
+            'branch_id' => ['nullable', 'uuid', Rule::exists('log_branches', 'id')->where('organization_id', app(CurrentTenant::class)->require()->id)],
+            'office_id' => ['nullable', 'uuid', Rule::exists('log_locations', 'id')->where('organization_id', app(CurrentTenant::class)->require()->id)],
+            'job_title' => ['nullable', 'string', 'max:120'],
+            'started_on' => ['nullable', 'date_format:Y-m-d'],
+            'ended_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:started_on'],
         ];
     }
 
@@ -178,6 +198,10 @@ final class Personnel
     /** A people manager for some departments keeps only the profiles in them. */
     private static function checkDepartment(?string $departmentId): void
     {
+        // ADR-0040: organization managers are limited by branch, checked by the caller.
+        if (Organization::manages()) {
+            return;
+        }
         $reach = Member::current()->reach(self::PERMISSION);
         if ($reach !== null && ! in_array($departmentId, $reach, true)) {
             throw ValidationException::withMessages(['department_id' => 'Choose one of the departments you look after.']);
@@ -221,6 +245,11 @@ final class Personnel
             // Only when sent, so other callers never wipe a licence.
             ...(array_key_exists('licence_classes', $data) ? ['licence_classes' => self::classes($data['licence_classes'])] : []),
             ...(array_key_exists('licence_expires_on', $data) ? ['licence_expires_on' => $text('licence_expires_on')] : []),
+            // ADR-0040 O1: only when sent, so older forms keep what is there.
+            ...array_intersect_key([
+                'branch_id' => $text('branch_id'), 'office_id' => $text('office_id'), 'job_title' => $text('job_title'),
+                'started_on' => $text('started_on'), 'ended_on' => $text('ended_on'),
+            ], array_flip(array_keys(array_intersect_key($data, array_flip(['branch_id', 'office_id', 'job_title', 'started_on', 'ended_on']))))),
         ];
     }
 

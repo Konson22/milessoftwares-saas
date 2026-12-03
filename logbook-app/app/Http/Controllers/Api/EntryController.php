@@ -85,6 +85,8 @@ class EntryController extends Controller
             'activityEntry' => ($parent = $entry->activity_entry_id !== null ? Access::entries()->with('sheet:id,name')->find($entry->activity_entry_id) : null) === null
                 ? null : ['id' => $parent->id, 'label' => ($parent->reference ?? 'Draft').' · '.$parent->sheet->name],
             'calculation' => self::calculationRow($entry->calculation),
+            // Brief §45 D: the asset's day kept on a daily report.
+            'day' => is_array($entry->calculation['day'] ?? null) ? $entry->calculation['day'] : null,
             'canReview' => $entry->status === 'submitted' && ! in_array($this->user()->id, Sessions::hands($entry), true)
                 && Access::reachesSheet($entry->sheet, 'review'),
         ]);

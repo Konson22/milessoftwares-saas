@@ -2,6 +2,7 @@
 
 namespace App\Logbook\Models;
 
+use App\Logbook\Classification;
 use App\Logbook\Models\Concerns\TenantModel;
 use App\Logbook\ResourceCategories;
 use App\Models\User;
@@ -16,6 +17,20 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * ADR-0031): a generator, a vehicle, a cooling unit, or a monitored place
  * such as a cold room. Its id never changes; it is retired, never deleted.
  *
+ * @property string|null $branch_id ADR-0040 O1: the accountable branch
+ * @property string|null $asset_tag
+ * @property string|null $subcategory_id ADR-0040 O2
+ * @property list<array<string, mixed>>|null $spec_fields the field definitions it was registered with
+ * @property string|null $invoice_reference ADR-0039 C1
+ * @property string|null $lease_reference
+ * @property CarbonImmutable|null $serial_flagged_at another asset has the same serial number
+ * @property string|null $serial_reviewed_by
+ * @property CarbonImmutable|null $serial_reviewed_at
+ * @property string|null $serial_review_note
+ * @property CarbonImmutable|null $lost_at
+ * @property string|null $lost_reported_by
+ * @property string|null $lost_note
+ * @property CarbonImmutable|null $last_verified_at
  * @property string $id
  * @property string $organization_id
  * @property string $code
@@ -78,7 +93,8 @@ class LogResource extends Model
 
     public const OWNERSHIP = ['owned' => 'Owned', 'leased' => 'Leased', 'rented' => 'Rented', 'donated' => 'Donated', 'borrowed' => 'Borrowed'];
 
-    public const CONDITIONS = ['new' => 'New', 'good' => 'Good', 'fair' => 'Fair', 'poor' => 'Poor', 'unusable' => 'Unusable'];
+    /** ADR-0039 C1: the RFP's six conditions ("unusable" is shown as Unserviceable). */
+    public const CONDITIONS = ['new' => 'New', 'good' => 'Good', 'fair' => 'Fair', 'poor' => 'Poor', 'damaged' => 'Damaged', 'unusable' => 'Unserviceable'];
 
     /** The older status each lifecycle stage means: only commissioned and active assets take new records. */
     public static function statusFor(string $stage): string
@@ -102,6 +118,8 @@ class LogResource extends Model
             'active' => 'boolean', 'metadata' => 'array', 'template' => 'array',
             'acquired_on' => 'immutable_date', 'operational_changed_at' => 'immutable_datetime',
             'warranty_expires_on' => 'immutable_date', 'commissioned_on' => 'immutable_date',
+            'serial_flagged_at' => 'immutable_datetime', 'serial_reviewed_at' => 'immutable_datetime',
+            'lost_at' => 'immutable_datetime', 'last_verified_at' => 'immutable_datetime', 'spec_fields' => 'array',
             'purchase_cost' => 'decimal:2', 'useful_life_months' => 'integer',
         ];
     }
@@ -112,6 +130,17 @@ class LogResource extends Model
         // Every asset sits in a category: the one its type falls in, unless one is chosen.
         static::creating(function (LogResource $resource) {
             $resource->category_id ??= ResourceCategories::guess($resource->type)?->id;
+        });
+        // ADR-0040 O2: every asset has a subcategory; the free-text type follows its name.
+        static::saving(function (LogResource $resource) {
+            if ($resource->kind !== 'asset' || $resource->category_id === null) {
+                return;
+            }
+            if ($resource->isDirty('subcategory_id') && $resource->subcategory_id !== null) {
+                $resource->type = (string) (ResourceSubcategory::query()->whereKey($resource->subcategory_id)->value('name') ?? $resource->type);
+            } elseif ($resource->subcategory_id === null || $resource->isDirty(['type', 'category_id'])) {
+                $resource->subcategory_id = Classification::subcategoryFor($resource->category_id, (string) $resource->type)?->id;
+            }
         });
         static::saving(function (LogResource $resource) {
             // ADR-0034: the lifecycle stage leads; older forms that send a status move the stage.

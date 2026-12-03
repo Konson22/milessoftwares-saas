@@ -33,12 +33,23 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $completion_note
  * @property string|null $cancelled_reason
  * @property int $revision
+ * @property bool $stores_data ADR-0039 C4
+ * @property string|null $sanitization_method see SANITIZATION
+ * @property string|null $sanitization_reference
+ * @property CarbonImmutable|null $sanitized_on
+ * @property string|null $sanitized_by
  * @property CarbonImmutable|null $created_at
  * @property-read LogResource $resource
  */
 class AssetDisposal extends Model
 {
     use TenantModel;
+
+    /** ADR-0039 C4: how the data on a storage-bearing asset was dealt with. */
+    public const SANITIZATION = [
+        'wiped' => 'Securely erased (overwritten)', 'degaussed' => 'Degaussed', 'destroyed' => 'Storage physically destroyed',
+        'removed' => 'Storage removed and kept', 'not_possible' => 'Not possible (lost or stolen; reported)',
+    ];
 
     public const METHODS = [
         'sold' => 'Sold', 'scrapped' => 'Scrapped', 'donated' => 'Donated', 'transferred_out' => 'Handed to another organisation',
@@ -62,6 +73,8 @@ class AssetDisposal extends Model
     {
         return [
             'proposed_on' => 'immutable_date',
+            'stores_data' => 'boolean',
+            'sanitized_on' => 'immutable_date',
             'decided_at' => 'immutable_datetime',
             'completed_at' => 'immutable_datetime',
             'disposed_on' => 'immutable_date',

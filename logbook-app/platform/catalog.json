@@ -1,12 +1,12 @@
 {
     "application": {
         "code": "logbook",
-        "name": "Miles Logbook",
+        "name": "Miles Assets Management System",
         "category": "products",
         "kind": "standalone",
         "status": "beta"
     },
-    "version": "1.9.0",
+    "version": "1.14.1",
     "permissions": [
         {
             "key": "logbook.manage",
@@ -354,6 +354,72 @@
                 "branch",
                 "department"
             ]
+        },
+        {
+            "key": "logbook.allocation_rules.manage",
+            "name": "Manage allocation rules",
+            "description": "Set how many assets of a category one employee may hold at once, per organization, branch, department or position. Changes are new versions; earlier versions stay.",
+            "sensitivity": 3,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ]
+        },
+        {
+            "key": "logbook.policy_exceptions.request",
+            "name": "Ask for policy exceptions",
+            "description": "Ask, with a justification and an expiry date, for an employee to hold more assets of a category than the allocation rule allows.",
+            "sensitivity": 1,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ]
+        },
+        {
+            "key": "logbook.policy_exceptions.approve",
+            "name": "Approve policy exceptions",
+            "description": "Approve, reject or revoke policy exceptions asked for by others. Nobody approves their own request.",
+            "sensitivity": 3,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ]
+        },
+        {
+            "key": "logbook.asset_policies.manage",
+            "name": "Manage asset policies",
+            "description": "Write, publish and archive acceptable-use and asset policies, record signed paper acknowledgements and see who has not acknowledged the version in force.",
+            "sensitivity": 2,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ]
+        },
+        {
+            "key": "logbook.verification.resolve",
+            "name": "Resolve verification discrepancies",
+            "description": "Approve or reject the correction of a physical verification finding (wrong location, condition, missing). Nobody approves a finding they recorded.",
+            "sensitivity": 3,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ]
+        },
+        {
+            "key": "logbook.organization.manage",
+            "name": "Manage the organization",
+            "description": "Manage branches, departments, offices, stores and staff in the Asset app, and decide which branches and offices members reach. Branches, departments and the main branch need organization-wide reach.",
+            "sensitivity": 3,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ]
         }
     ],
     "roles": [
@@ -472,7 +538,13 @@
                 "logbook.requests.create",
                 "logbook.requests.approve",
                 "logbook.requests.allocate",
-                "logbook.checkouts.manage"
+                "logbook.checkouts.manage",
+                "logbook.allocation_rules.manage",
+                "logbook.policy_exceptions.request",
+                "logbook.policy_exceptions.approve",
+                "logbook.asset_policies.manage",
+                "logbook.verification.resolve",
+                "logbook.organization.manage"
             ]
         },
         {
@@ -515,7 +587,13 @@
                 "logbook.requests.create",
                 "logbook.requests.approve",
                 "logbook.requests.allocate",
-                "logbook.checkouts.manage"
+                "logbook.checkouts.manage",
+                "logbook.allocation_rules.manage",
+                "logbook.policy_exceptions.request",
+                "logbook.policy_exceptions.approve",
+                "logbook.asset_policies.manage",
+                "logbook.verification.resolve",
+                "logbook.organization.manage"
             ]
         },
         {
@@ -615,6 +693,251 @@
                 "logbook.requests.view_department",
                 "logbook.requests.approve",
                 "logbook.checkouts.manage"
+            ]
+        },
+        {
+            "key": "logbook_ict_administrator",
+            "name": "ICT administrator",
+            "description": "Runs the ICT asset register: registers and configures assets, sets allocation rules and asset policies, issues, transfers, verifies and asks for disposal. Does not approve: approvals belong to another role (separation of duties).",
+            "sensitivity": 3,
+            "delegable": false,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ],
+            "permissions": [
+                "logbook.view",
+                "logbook.assets.manage",
+                "logbook.allocation_rules.manage",
+                "logbook.asset_policies.manage",
+                "logbook.policy_exceptions.request",
+                "logbook.assets.transfer",
+                "logbook.assets.verify",
+                "logbook.assets.dispose",
+                "logbook.maintenance.request",
+                "logbook.issues.resolve",
+                "logbook.checkouts.manage",
+                "logbook.requests.allocate",
+                "logbook.availability.view",
+                "logbook.reports.view",
+                "logbook.reports.export",
+                "logbook.verification.resolve",
+                "logbook.organization.manage"
+            ]
+        },
+        {
+            "key": "logbook_ict_officer",
+            "name": "ICT officer",
+            "description": "Issues, receives, transfers and verifies assets day to day. Given for the whole organization it is a central ICT officer; given for one branch, a branch ICT officer who reaches that branch only.",
+            "sensitivity": 2,
+            "delegable": false,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ],
+            "permissions": [
+                "logbook.view",
+                "logbook.assets.manage",
+                "logbook.assets.transfer",
+                "logbook.assets.verify",
+                "logbook.policy_exceptions.request",
+                "logbook.maintenance.request",
+                "logbook.issues.resolve",
+                "logbook.checkouts.manage",
+                "logbook.requests.allocate",
+                "logbook.availability.view",
+                "logbook.reports.view"
+            ]
+        },
+        {
+            "key": "logbook_storekeeper",
+            "name": "Storekeeper",
+            "description": "Keeps the ICT store: receives returns and deliveries, hands assets out and dispatches transfers.",
+            "sensitivity": 2,
+            "delegable": false,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ],
+            "permissions": [
+                "logbook.view",
+                "logbook.assets.manage",
+                "logbook.assets.transfer",
+                "logbook.checkouts.manage",
+                "logbook.availability.view",
+                "logbook.reports.view"
+            ]
+        },
+        {
+            "key": "logbook_approver",
+            "name": "Approver",
+            "description": "Approves or rejects asset requests, transfers, policy exceptions, maintenance and disposal asked for by others. Never approves their own requests.",
+            "sensitivity": 3,
+            "delegable": false,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ],
+            "permissions": [
+                "logbook.view",
+                "logbook.requests.approve",
+                "logbook.assets.transfer.approve",
+                "logbook.policy_exceptions.approve",
+                "logbook.maintenance.approve",
+                "logbook.assets.dispose.approve",
+                "logbook.reports.view",
+                "logbook.verification.resolve"
+            ]
+        },
+        {
+            "key": "logbook_department_manager",
+            "name": "Department manager",
+            "description": "Asks for assets and policy exceptions for their department, approves its requests and follows its assets.",
+            "sensitivity": 2,
+            "delegable": false,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ],
+            "permissions": [
+                "logbook.view",
+                "logbook.requests.create",
+                "logbook.requests.view_department",
+                "logbook.requests.approve",
+                "logbook.policy_exceptions.request",
+                "logbook.availability.view",
+                "logbook.reports.view"
+            ]
+        },
+        {
+            "key": "logbook_asset_custodian",
+            "name": "Asset custodian",
+            "description": "Holds assets: sees and acknowledges what is issued to them, returns it, reports faults and asks for assets.",
+            "sensitivity": 1,
+            "delegable": true,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ],
+            "permissions": [
+                "logbook.view",
+                "logbook.requests.create",
+                "logbook.maintenance.request",
+                "logbook.availability.view"
+            ]
+        },
+        {
+            "key": "logbook_maintenance_officer",
+            "name": "Maintenance officer",
+            "description": "Works on faults, repairs and preventive maintenance, and records the work done and its cost.",
+            "sensitivity": 1,
+            "delegable": true,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ],
+            "permissions": [
+                "logbook.view",
+                "logbook.maintenance.request",
+                "logbook.issues.resolve",
+                "logbook.availability.view"
+            ]
+        },
+        {
+            "key": "logbook_verification_officer",
+            "name": "Physical verification officer",
+            "description": "Runs physical verification counts: scans or finds each asset and records what is found where.",
+            "sensitivity": 1,
+            "delegable": true,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ],
+            "permissions": [
+                "logbook.view",
+                "logbook.assets.verify",
+                "logbook.reports.view"
+            ]
+        },
+        {
+            "key": "logbook_central_asset_manager",
+            "name": "Central asset manager",
+            "description": "Runs the asset register for the whole organization: registers, assigns, transfers and verifies assets in every branch, and manages offices, stores and staff. Approvals belong to another role.",
+            "sensitivity": 3,
+            "delegable": false,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ],
+            "permissions": [
+                "logbook.view",
+                "logbook.organization.manage",
+                "logbook.assets.manage",
+                "logbook.assets.transfer",
+                "logbook.assets.verify",
+                "logbook.assets.dispose",
+                "logbook.policy_exceptions.request",
+                "logbook.maintenance.request",
+                "logbook.issues.resolve",
+                "logbook.checkouts.manage",
+                "logbook.requests.allocate",
+                "logbook.availability.view",
+                "logbook.reports.view",
+                "logbook.reports.export"
+            ]
+        },
+        {
+            "key": "logbook_branch_administrator",
+            "name": "Branch administrator",
+            "description": "Manages one branch: its offices, stores and staff, and its assets, assignments and transfers. Reaches the branches set for them in the Asset app.",
+            "sensitivity": 3,
+            "delegable": false,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ],
+            "permissions": [
+                "logbook.view",
+                "logbook.organization.manage",
+                "logbook.assets.manage",
+                "logbook.assets.transfer",
+                "logbook.assets.verify",
+                "logbook.policy_exceptions.request",
+                "logbook.maintenance.request",
+                "logbook.checkouts.manage",
+                "logbook.requests.allocate",
+                "logbook.availability.view",
+                "logbook.reports.view",
+                "logbook.reports.export"
+            ]
+        },
+        {
+            "key": "logbook_office_manager",
+            "name": "Office manager",
+            "description": "Follows the assets of their offices, acknowledges office handovers as custodian, asks for assets and maintenance.",
+            "sensitivity": 2,
+            "delegable": true,
+            "scopes": [
+                "organization",
+                "branch",
+                "department"
+            ],
+            "permissions": [
+                "logbook.view",
+                "logbook.requests.create",
+                "logbook.maintenance.request",
+                "logbook.availability.view",
+                "logbook.reports.view"
             ]
         }
     ],

@@ -2,16 +2,20 @@
 
 namespace App\Console\Commands;
 
+use App\Logbook\AllocationPolicy;
+use App\Logbook\Approvals;
 use App\Logbook\AssetAvailability;
 use App\Logbook\AssetCheckouts;
 use App\Logbook\AssetRequests;
 use App\Logbook\Deliveries;
+use App\Logbook\Handovers;
 use App\Logbook\MaintenancePlans;
 use App\Logbook\Reminders;
 use App\Logbook\RentalReminders;
 use App\Logbook\Schedules;
 use App\Logbook\Tasks;
 use App\Logbook\Tracks;
+use App\Logbook\Transfers;
 use App\Models\Workspace;
 use App\Models\WorkspaceMember;
 use Carbon\CarbonImmutable;
@@ -79,6 +83,14 @@ class RunOperations extends Command
                     'checkouts_overdue' => AssetCheckouts::overdue($now),
                     // Flags on bookings clear once the restriction or maintenance is gone (phase 4).
                     'bookings_rechecked' => AssetAvailability::recheckFlagged(),
+                    // Policy exceptions past expiry: expired, their allocations flagged, never ended (ADR-0039).
+                    'exceptions_expired' => AllocationPolicy::sweep($now),
+                    // Custody due back soon or overdue, replacements included (ADR-0039 A2).
+                    'returns_reminded' => Handovers::remind($now),
+                    // Dispatched transfers past their expected arrival (ADR-0039 B2).
+                    'transfers_unconfirmed' => Transfers::remindUnconfirmed($now),
+                    // Requests past their approval due date, escalated once (ADR-0039 D2).
+                    'approvals_escalated' => Approvals::escalate($now),
                     // Email and push the queue has not sent yet, and those due a retry.
                     'deliveries' => Deliveries::sweep($now),
                     'receipts' => Deliveries::checkReceipts($now),

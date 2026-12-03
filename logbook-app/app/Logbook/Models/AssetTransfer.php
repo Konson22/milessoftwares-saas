@@ -34,6 +34,16 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $received_note
  * @property string|null $cancelled_reason
  * @property int $revision
+ * @property string|null $consignment_id ADR-0039 B2
+ * @property string|null $dispatched_by
+ * @property CarbonImmutable|null $dispatched_at
+ * @property string|null $dispatch_condition
+ * @property string|null $receipt_outcome see OUTCOMES
+ * @property string|null $resolution see RESOLUTIONS
+ * @property string|null $resolution_note
+ * @property string|null $resolved_by
+ * @property CarbonImmutable|null $resolved_at
+ * @property-read TransferConsignment|null $consignment
  * @property CarbonImmutable|null $created_at
  * @property-read LogResource $resource
  */
@@ -42,11 +52,19 @@ class AssetTransfer extends Model
     use TenantModel;
 
     public const STATUSES = [
-        'requested' => 'Waiting for approval', 'approved' => 'Waiting for the receiver', 'completed' => 'Received',
+        'requested' => 'Waiting for approval', 'approved' => 'Approved, to dispatch', 'in_transit' => 'In transit',
+        'disputed' => 'Disputed', 'completed' => 'Received', 'returned' => 'Returned to source', 'lost' => 'Lost in transit',
         'rejected' => 'Rejected', 'cancelled' => 'Cancelled',
     ];
 
-    public const OPEN = ['requested', 'approved'];
+    /** Unfinished: the asset is not free for conflicting operations (brief §18). */
+    public const OPEN = ['requested', 'approved', 'in_transit', 'disputed'];
+
+    public const OUTCOMES = ['received' => 'Received in order', 'damaged' => 'Received damaged', 'missing' => 'Missing', 'rejected' => 'Refused at delivery'];
+
+    public const RESOLUTIONS = [
+        'accepted_damaged' => 'Accepted damaged', 'received_late' => 'Found and received', 'returned_to_source' => 'Returned to source', 'lost' => 'Lost in transit',
+    ];
 
     protected $table = 'log_asset_transfers';
 
@@ -60,6 +78,8 @@ class AssetTransfer extends Model
             'planned_on' => 'immutable_date',
             'decided_at' => 'immutable_datetime',
             'received_at' => 'immutable_datetime',
+            'dispatched_at' => 'immutable_datetime',
+            'resolved_at' => 'immutable_datetime',
             'revision' => 'integer',
         ];
     }
@@ -73,5 +93,11 @@ class AssetTransfer extends Model
     public function resource(): BelongsTo
     {
         return $this->belongsTo(LogResource::class, 'resource_id');
+    }
+
+    /** @return BelongsTo<TransferConsignment, $this> */
+    public function consignment(): BelongsTo
+    {
+        return $this->belongsTo(TransferConsignment::class, 'consignment_id');
     }
 }

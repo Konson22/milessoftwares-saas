@@ -64,6 +64,13 @@ it('moves custody and location only when the receiver confirms an approved trans
     // Only the receiving member confirms a transfer to them.
     $this->post(p("transfers/{$transfer->id}/receive"))->assertForbidden();
 
+    // ADR-0039 B2: it changes place, so it is dispatched before anyone receives it.
+    as_($writer, 'logbook_contributor');
+    $this->post(p("transfers/{$transfer->id}/receive"), ['received_condition' => 'good'])->assertSessionHasErrors('transfer');
+    as_($this->team['manager'], 'logbook_manager');
+    $this->post(p('transfers/dispatch'), ['transfer_ids' => [$transfer->id], 'carrier' => 'Driver Deng'])->assertSessionHasNoErrors();
+    expect($transfer->fresh()->status)->toBe('in_transit');
+
     as_($writer, 'logbook_contributor');
     $this->get(p('transfers'))->assertOk()->assertInertia(fn ($page) => $page->where('transfers.data.0.can.receive', true));
     $this->post(p("transfers/{$transfer->id}/receive"), ['received_condition' => 'good'])->assertSessionHasNoErrors();
@@ -99,7 +106,8 @@ it('lets a requester cancel, and an approver reject with a reason', function () 
 
 it('disposes of an asset only after someone else approves, keeping every record', function () {
     $asset = accountAsset();
-    $this->post(p("resources/{$asset->id}/custodian"), ['target_type' => 'user', 'target_id' => $this->team['writer']->id])->assertSessionHasNoErrors();
+    // ADR-0039 C4: a person's custody ends by a return; a store's custody ends with the disposal.
+    $this->post(p("resources/{$asset->id}/custodian"), ['target_type' => 'location', 'target_id' => place('Store')->id])->assertSessionHasNoErrors();
 
     as_($this->team['writer'], 'logbook_contributor');
     $this->post(p("resources/{$asset->id}/disposals"), ['method' => 'scrapped', 'reason' => 'Broken screen'])->assertForbidden();
@@ -119,7 +127,10 @@ it('disposes of an asset only after someone else approves, keeping every record'
     // Recorded once it has happened, with what came back in its own currency.
     $this->post(p("disposals/{$disposal->id}/complete"), ['disposed_on' => now()->addDay()->toDateString()])->assertSessionHasErrors('disposed_on');
     $this->post(p("disposals/{$disposal->id}/complete"), ['value' => '150'])->assertSessionHasErrors('value_currency');
-    $this->post(p("disposals/{$disposal->id}/complete"), ['recipient' => 'Local buyer', 'value' => '150', 'value_currency' => 'usd'])->assertSessionHasNoErrors();
+    // A laptop stores data: the wipe is evidenced first (ADR-0039 C4).
+    $wiped = ['sanitization_method' => 'wiped', 'sanitization_reference' => 'WIPE-12', 'sanitized_by' => 'ICT unit', 'sanitized_on' => now()->toDateString()];
+    $this->post(p("disposals/{$disposal->id}/complete"), ['recipient' => 'Local buyer', 'value' => '150', 'value_currency' => 'usd'])->assertSessionHasErrors('sanitization_method');
+    $this->post(p("disposals/{$disposal->id}/complete"), ['recipient' => 'Local buyer', 'value' => '150', 'value_currency' => 'usd', ...$wiped])->assertSessionHasNoErrors();
 
     $asset = $asset->fresh();
     expect($asset->lifecycle_stage)->toBe('disposed')->and($asset->operational_status)->toBe('inactive')
@@ -143,7 +154,9 @@ it('refuses to complete a disposal while maintenance is open', function () {
     $this->post(p("disposals/{$disposal->id}/complete"))->assertSessionHasErrors('disposal');
     $record = inTenant(fn () => Maintenance::query()->sole());
     $this->post(p("maintenance/{$record->id}/cancel"), ['reason' => 'Being scrapped'])->assertSessionHasNoErrors();
-    $this->post(p("disposals/{$disposal->id}/complete"))->assertSessionHasNoErrors();
+    $this->post(p("disposals/{$disposal->id}/complete"), [
+        'sanitization_method' => 'destroyed', 'sanitization_reference' => 'SHRED-3', 'sanitized_by' => 'Recycler', 'sanitized_on' => now()->toDateString(),
+    ])->assertSessionHasNoErrors();
     expect($asset->fresh()->lifecycle_stage)->toBe('disposed');
 });
 
@@ -178,17 +191,30 @@ it('counts the assets of a place and reconciles into issues and moves', function
     $this->post("{$url}/found", ['code' => 'NOPE'])->assertSessionHasErrors('code');
     $this->post("{$url}/found", ['code' => 'LAP-04'])->assertSessionHasNoErrors();
 
-    $this->post("{$url}/close", ['move_found' => true])->assertSessionHasNoErrors();
+    $this->post("{$url}/close")->assertSessionHasNoErrors();
     $session = $session->fresh();
     expect($session->status)->toBe('closed')
         ->and($session->summary)->toMatchArray(['expected' => 3, 'unexpected' => 1, 'found' => 2, 'missing' => 1, 'elsewhere' => 1, 'damaged' => 0]);
     $issue = inTenant(fn () => LogException::query()->where('resource_id', $b->id)->sole());
     expect($issue->category)->toBe('missing')->and($issue->severity)->toBe('high')
-        ->and($a->fresh()->condition)->toBe('fair')->and($c->fresh()->location_id)->toBe($site->id)
-        // The unexpected one is noted, not moved: nobody said where it belongs.
-        ->and($outside->fresh()->location_id)->toBe($yard->id);
+        // ADR-0039 C3: closing changes no official record; discrepancies wait for approval.
+        ->and($c->fresh()->location_id)->toBe($room->id)->and($outside->fresh()->location_id)->toBe($yard->id)
+        ->and($a->fresh()->last_verified_at)->not->toBeNull();
+    $pending = inTenant(fn () => $session->items()->where('resolution', 'pending')->pluck('resource_id')->sort()->values()->all());
+    expect($pending)->toBe(collect([$b->id, $c->id, $outside->id])->sort()->values()->all());
     // Closed is closed.
     $this->post("{$url}/items/{$items[$a->id]->id}", ['result' => 'found'])->assertSessionHasErrors('verification');
+
+    // Someone else approves or rejects each correction.
+    actingAsRole('logbook_approver', name: 'Approver');
+    $this->post("{$url}/items/{$items[$c->id]->id}/approve")->assertSessionHasErrors('resolution_note');
+    $this->post("{$url}/items/{$items[$c->id]->id}/approve", ['reason' => 'Seen in the main office'])->assertSessionHasNoErrors();
+    $this->post("{$url}/items/{$items[$b->id]->id}/approve", ['reason' => 'Not found after a second search'])->assertSessionHasNoErrors();
+    $unexpected = inTenant(fn () => $session->items()->where('resource_id', $outside->id)->sole());
+    $this->post("{$url}/items/{$unexpected->id}/reject", ['reason' => 'Only passing through for a meeting'])->assertSessionHasNoErrors();
+    expect($c->fresh()->location_id)->toBe($site->id)->and($b->fresh()->lost_at)->not->toBeNull()
+        ->and($outside->fresh()->location_id)->toBe($yard->id);
+    $this->post("{$url}/items/{$items[$c->id]->id}/approve", ['reason' => 'Again'])->assertSessionHasErrors('resolution');
 });
 
 it('opens an asset from its QR label only after sign-in, and a replaced label stops working', function () {

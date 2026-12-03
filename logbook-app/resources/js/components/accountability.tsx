@@ -50,13 +50,33 @@ export type TransferRow = {
     receivedCondition: string | null;
     receivedNote: string | null;
     cancelledReason: string | null;
-    can: { decide: boolean; receive: boolean; cancel: boolean };
+    needsDispatch?: boolean;
+    consignment?: string | null;
+    carrier?: string | null;
+    dispatchedAt?: string | null;
+    expectedArrival?: string | null;
+    outcome?: string | null;
+    outcomeLabel?: string | null;
+    resolution?: string | null;
+    resolutionNote?: string | null;
+    resolutions?: Record<string, string>;
+    can: {
+        decide: boolean;
+        receive: boolean;
+        cancel: boolean;
+        dispatch?: boolean;
+        resolve?: boolean;
+    };
 };
 
 const TRANSFER_TONE: Record<string, Tone> = {
     requested: 'warning',
     approved: 'info',
+    in_transit: 'info',
+    disputed: 'danger',
     completed: 'success',
+    returned: 'neutral',
+    lost: 'danger',
     rejected: 'neutral',
     cancelled: 'neutral',
 };
@@ -116,6 +136,17 @@ export function TransferActions({
                     )}
                 </Toggle>
             )}
+            {row.can.resolve &&
+                Object.entries(row.resolutions ?? {}).map(([value, label]) => (
+                    <ActionButton
+                        key={value}
+                        url={transfers.resolve(row.id).url}
+                        label={label}
+                        reason="How was it resolved?"
+                        variant="outline"
+                        data={{ resolution: value }}
+                    />
+                ))}
             {row.can.cancel && (
                 <ActionButton
                     url={transfers.cancel(row.id).url}
@@ -139,6 +170,7 @@ function ReceiveForm({
 }) {
     const errors = usePage().props.errors as Record<string, string>;
     const [data, setData] = useState({
+        outcome: 'received',
         received_condition: '',
         received_note: '',
     });
@@ -158,6 +190,18 @@ function ReceiveForm({
                 {row.resource.label} → {row.to}
             </p>
             <SelectField
+                label="What arrived"
+                value={data.outcome}
+                onChange={(outcome) => setData((d) => ({ ...d, outcome }))}
+                options={[
+                    { value: 'received', label: 'Received in order' },
+                    { value: 'damaged', label: 'Received damaged' },
+                    { value: 'missing', label: 'Did not arrive' },
+                    { value: 'rejected', label: 'Refused at delivery' },
+                ]}
+                error={errors.outcome}
+            />
+            <SelectField
                 label="Condition it arrived in"
                 value={data.received_condition}
                 onChange={(received_condition) =>
@@ -168,17 +212,24 @@ function ReceiveForm({
                 error={errors.received_condition}
             />
             <TextArea
-                label="Note (optional)"
+                label={
+                    data.outcome === 'received'
+                        ? 'Note (optional)'
+                        : 'What is wrong with the delivery?'
+                }
                 value={data.received_note}
                 onChange={(received_note) =>
                     setData((d) => ({ ...d, received_note }))
                 }
+                error={errors.received_note}
             />
             {errors.transfer && (
                 <p className="text-sm text-destructive">{errors.transfer}</p>
             )}
             <p className="text-xs text-muted-foreground">
-                Custody and location change now, and the history keeps the move.
+                {data.outcome === 'received' || data.outcome === 'damaged'
+                    ? 'Custody and location change now, and the movement history keeps the move.'
+                    : 'Nothing moves: the transfer stays disputed until an approver resolves it.'}
             </p>
             <div>
                 <Button type="submit">Confirm received</Button>
@@ -237,6 +288,11 @@ export function TransferTable({
                             <td className="px-4 py-2">
                                 <TransferStatus row={t} />
                                 <div className="mt-1 text-xs text-muted-foreground">
+                                    {t.consignment &&
+                                        `${t.consignment} · carried by ${t.carrier}${t.expectedArrival ? ` · expected ${t.expectedArrival}` : ''} · `}
+                                    {t.outcomeLabel && `${t.outcomeLabel} · `}
+                                    {t.resolution &&
+                                        `${t.resolution}: ${t.resolutionNote} · `}
                                     {t.receivedBy &&
                                         `Received by ${t.receivedBy} · ${t.receivedAt}`}
                                     {!t.receivedBy &&
@@ -371,6 +427,11 @@ type Disposal = {
     recipient: string | null;
     value: string | null;
     valueCurrency: string | null;
+    storesData?: boolean;
+    sanitization?: string | null;
+    sanitizationReference?: string | null;
+    sanitizedOn?: string | null;
+    sanitizedBy?: string | null;
     canDecide: boolean;
     canComplete: boolean;
     canCancel: boolean;
@@ -476,11 +537,21 @@ function RequestDisposalForm({
     );
 }
 
+const SANITIZATION = [
+    { value: 'wiped', label: 'Securely erased (overwritten)' },
+    { value: 'degaussed', label: 'Degaussed' },
+    { value: 'destroyed', label: 'Storage physically destroyed' },
+    { value: 'removed', label: 'Storage removed and kept' },
+    { value: 'not_possible', label: 'Not possible (lost or stolen; reported)' },
+];
+
 function CompleteDisposalForm({
     id,
+    storesData,
     onDone,
 }: {
     id: string;
+    storesData: boolean;
     onDone: () => void;
 }) {
     const errors = usePage().props.errors as Record<string, string>;
@@ -490,6 +561,10 @@ function CompleteDisposalForm({
         value: '',
         value_currency: '',
         completion_note: '',
+        sanitization_method: '',
+        sanitization_reference: '',
+        sanitized_on: '',
+        sanitized_by: '',
     });
     const set = (patch: Partial<typeof data>) =>
         setData((d) => ({ ...d, ...patch }));
@@ -506,6 +581,8 @@ function CompleteDisposalForm({
                         disposed_on: data.disposed_on || null,
                         value: data.value || null,
                         value_currency: data.value_currency || null,
+                        sanitization_method: data.sanitization_method || null,
+                        sanitized_on: data.sanitized_on || null,
                     },
                     { preserveScroll: true, onSuccess: onDone },
                 );
@@ -544,6 +621,44 @@ function CompleteDisposalForm({
                 onChange={(completion_note) => set({ completion_note })}
                 className="sm:col-span-2"
             />
+            {storesData && (
+                <fieldset className="grid gap-4 rounded-md border p-3 sm:col-span-2 sm:grid-cols-2">
+                    <legend className="px-1 text-sm font-medium">
+                        Data sanitization (this asset stores data)
+                    </legend>
+                    <SelectField
+                        label="How the data was removed"
+                        value={data.sanitization_method}
+                        onChange={(sanitization_method) =>
+                            set({ sanitization_method })
+                        }
+                        options={SANITIZATION}
+                        empty="Choose…"
+                        error={errors.sanitization_method}
+                    />
+                    <TextField
+                        label="Certificate or report reference"
+                        value={data.sanitization_reference}
+                        onChange={(sanitization_reference) =>
+                            set({ sanitization_reference })
+                        }
+                        error={errors.sanitization_reference}
+                    />
+                    <TextField
+                        label="Done on"
+                        type="date"
+                        value={data.sanitized_on}
+                        onChange={(sanitized_on) => set({ sanitized_on })}
+                        error={errors.sanitized_on}
+                    />
+                    <TextField
+                        label="Done by (person or company)"
+                        value={data.sanitized_by}
+                        onChange={(sanitized_by) => set({ sanitized_by })}
+                        error={errors.sanitized_by}
+                    />
+                </fieldset>
+            )}
             {errors.disposal && (
                 <p className="text-sm text-destructive sm:col-span-2">
                     {errors.disposal}
@@ -701,6 +816,7 @@ function DisposalPanel({
                                     {(done) => (
                                         <CompleteDisposalForm
                                             id={d.id}
+                                            storesData={d.storesData ?? false}
                                             onDone={done}
                                         />
                                     )}

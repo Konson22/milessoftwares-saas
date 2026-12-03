@@ -35,13 +35,46 @@ export type AssetTemplate = {
     categoryId: string | null;
     kind: 'asset' | 'monitored_location';
     description: string;
-    fields: { name: string; label: string; type: string; unit?: string }[];
+    fields: SpecField[];
     measurements: string[];
     fuel: { method: 'distance' | 'hours'; fuel_type: string } | null;
     suggested_sheets: string[];
 };
 
-type Detail = { label: string; value: string; unit: string };
+/** ADR-0039 C1: a specification of the asset type, typed and maybe required. */
+type SpecField = {
+    name: string;
+    label: string;
+    type: string;
+    unit?: string;
+    required?: boolean;
+    choices?: string[];
+    default?: string;
+    min?: number;
+    max?: number;
+};
+
+type Detail = {
+    label: string;
+    value: string;
+    unit: string;
+    type?: string;
+    required?: boolean;
+    choices?: string[];
+};
+
+/** The same name Fields::nameFor gives a label on the server. */
+const specName = (label: string) => {
+    const name = label
+        .normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 48);
+
+    return /^[a-z]/.test(name) ? name : `f_${name.slice(0, 46)}`;
+};
 
 type Props = {
     resource: {
@@ -66,6 +99,12 @@ type Props = {
         purchaseCurrency: string | null;
         supplier: string | null;
         purchaseReference: string | null;
+        invoiceReference: string | null;
+        leaseReference: string | null;
+        specFields: SpecField[];
+        subcategoryId: string | null;
+        branchId: string | null;
+        assetTag: string | null;
         warrantyExpiresOn: string | null;
         usefulLifeMonths: number | null;
         commissionedOn: string | null;
@@ -91,7 +130,21 @@ type Props = {
     } | null;
     templates: AssetTemplate[];
     chosen: string;
-    locations: { value: string; label: string }[];
+    locations: {
+        value: string;
+        label: string;
+        branchId?: string | null;
+        kind?: string;
+    }[];
+    /** ADR-0040: branches the member reaches, and subcategories with the fields they bring. */
+    branches: { value: string; label: string }[];
+    subcategories: {
+        value: string;
+        label: string;
+        categoryId: string;
+        active: boolean;
+        fields: SpecField[];
+    }[];
     members: { value: string; label: string }[];
     /** Central's departments (ADR-0033). */
     departments: { value: string; label: string }[];
@@ -120,6 +173,9 @@ function detailsOf(template: AssetTemplate | null): Detail[] {
         label: f.label,
         value: '',
         unit: f.unit ?? '',
+        type: f.type,
+        required: f.required,
+        choices: f.choices,
     }));
 }
 
@@ -134,6 +190,8 @@ export default function ResourceForm({
     templates,
     chosen,
     locations,
+    branches,
+    subcategories,
     members,
     departments,
     ownership,
@@ -157,6 +215,9 @@ export default function ResourceForm({
         name: resource?.name ?? '',
         type: resource?.type ?? initialTemplate?.type ?? '',
         category_id: resource?.categoryId ?? initialTemplate?.categoryId ?? '',
+        subcategory_id: resource?.subcategoryId ?? '',
+        branch_id: resource?.branchId ?? '',
+        asset_tag: resource?.assetTag ?? '',
         kind: resource?.kind ?? initialTemplate?.kind ?? 'asset',
         status: resource?.status ?? 'active',
         description: resource?.description ?? '',
@@ -173,6 +234,8 @@ export default function ResourceForm({
         purchase_currency: resource?.purchaseCurrency ?? currency,
         supplier: resource?.supplier ?? '',
         purchase_reference: resource?.purchaseReference ?? '',
+        invoice_reference: resource?.invoiceReference ?? '',
+        lease_reference: resource?.leaseReference ?? '',
         warranty_expires_on: resource?.warrantyExpiresOn ?? '',
         useful_life_months:
             resource?.usefulLifeMonths != null
@@ -201,11 +264,38 @@ export default function ResourceForm({
         setVehicle({ ...vehicle, ...patch });
     const [details, setDetails] = useState<Detail[]>(
         resource
-            ? resource.metadata.map((m) => ({
-                  label: m.label,
-                  value: m.value,
-                  unit: m.unit ?? '',
-              }))
+            ? [
+                  ...resource.metadata.map((m) => {
+                      const f = resource.specFields.find(
+                          (x) => x.name === specName(m.label),
+                      );
+
+                      return {
+                          label: m.label,
+                          value: m.value,
+                          unit: m.unit ?? '',
+                          type: f?.type,
+                          required: f?.required,
+                          choices: f?.choices,
+                      };
+                  }),
+                  // Required specifications not filled in yet.
+                  ...resource.specFields
+                      .filter(
+                          (f) =>
+                              !resource.metadata.some(
+                                  (m) => specName(m.label) === f.name,
+                              ),
+                      )
+                      .map((f) => ({
+                          label: f.label,
+                          value: '',
+                          unit: f.unit ?? '',
+                          type: f.type,
+                          required: f.required,
+                          choices: f.choices,
+                      })),
+              ]
             : detailsOf(initialTemplate),
     );
     const [fuel, setFuel] = useState({
@@ -245,6 +335,9 @@ export default function ResourceForm({
         const payload = {
             ...data,
             category_id: data.category_id || null,
+            subcategory_id: data.subcategory_id || null,
+            branch_id: data.branch_id || null,
+            asset_tag: data.asset_tag || null,
             location_id: data.location_id || null,
             responsible_id: data.responsible_id || null,
             department_id: data.department_id || null,
@@ -256,7 +349,9 @@ export default function ResourceForm({
             useful_life_months: data.useful_life_months || null,
             ...(isVehicle ? { vehicle } : {}),
             ...(resource === null ? {} : { lifecycle_stage: undefined }),
-            metadata: details.filter((d) => d.label.trim() !== ''),
+            metadata: details
+                .filter((d) => d.label.trim() !== '')
+                .map((d) => ({ label: d.label, value: d.value, unit: d.unit })),
             ...(resource === null
                 ? {
                       template: templateKey || null,
@@ -278,6 +373,41 @@ export default function ResourceForm({
         ? `Change ${resource.code}`
         : 'Register an asset or monitored location';
     const category = categories.find((c) => c.value === data.category_id);
+    // ADR-0040 O2: the category's subcategories; choosing one loads its fields.
+    const subcategoryChoices = subcategories
+        .filter(
+            (sub) =>
+                sub.categoryId === data.category_id &&
+                (sub.active || sub.value === data.subcategory_id),
+        )
+        .map((sub) => ({ value: sub.value, label: sub.label }));
+    const pickSubcategory = (id: string) => {
+        const sub = subcategories.find((x) => x.value === id);
+        set({ subcategory_id: id, type: sub?.label ?? data.type });
+        if (!sub) {
+            return;
+        }
+        // Keep what was typed; add the subcategory's fields, with their defaults.
+        const typed = new Map(details.map((d) => [specName(d.label), d]));
+        const next = sub.fields.map((f) => {
+            const had = typed.get(f.name);
+
+            return {
+                label: f.label,
+                value: had?.value ?? f.default ?? '',
+                unit: had?.unit || f.unit || '',
+                type: f.type,
+                required: f.required,
+                choices: f.choices,
+            };
+        });
+        const extra = details.filter(
+            (d) =>
+                d.label.trim() !== '' &&
+                !sub.fields.some((f) => f.name === specName(d.label)),
+        );
+        setDetails([...next, ...extra]);
+    };
     // The category's suggested types and those already used in it.
     const typeChoices = [
         ...new Set([
@@ -421,36 +551,54 @@ export default function ResourceForm({
                             error={errors.category_id}
                             hint="The broad group: Vehicles, Generators, Cooling…"
                         />
-                        <div className="grid gap-1.5">
-                            <TextField
-                                label="Type"
-                                value={data.type}
-                                onChange={(type) => set({ type })}
-                                error={errors.type}
-                                placeholder={category?.types[0] ?? 'Car'}
-                                hint="What it is within its category. Log sheets that ask for this type, or for its category, offer it."
-                                required
+                        {subcategoryChoices.length > 0 ? (
+                            <SelectField
+                                label="Subcategory"
+                                value={data.subcategory_id}
+                                onChange={pickSubcategory}
+                                options={subcategoryChoices}
+                                empty="Choose…"
+                                error={errors.subcategory_id ?? errors.type}
+                                hint="Its specification fields load below."
                             />
-                            {typeChoices.length > 0 && (
-                                <div className="flex flex-wrap gap-1">
-                                    {typeChoices.map((t) => (
-                                        <button
-                                            key={t}
-                                            type="button"
-                                            onClick={() => set({ type: t })}
-                                            aria-pressed={data.type === t}
-                                            className={`rounded border px-1.5 py-0.5 text-xs hover:bg-muted ${
-                                                data.type === t
-                                                    ? 'border-[#0f766e] bg-[#e6f4f2]'
-                                                    : ''
-                                            }`}
-                                        >
-                                            {t}
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
+                        ) : (
+                            <div className="grid gap-1.5">
+                                <TextField
+                                    label="Type"
+                                    value={data.type}
+                                    onChange={(type) => set({ type })}
+                                    error={errors.type}
+                                    placeholder={category?.types[0] ?? 'Car'}
+                                    hint="What it is within its category. Log sheets that ask for this type, or for its category, offer it."
+                                    required
+                                />
+                                {typeChoices.length > 0 && (
+                                    <div className="flex flex-wrap gap-1">
+                                        {typeChoices.map((t) => (
+                                            <button
+                                                key={t}
+                                                type="button"
+                                                onClick={() => set({ type: t })}
+                                                aria-pressed={data.type === t}
+                                                className={`rounded border px-1.5 py-0.5 text-xs hover:bg-muted ${
+                                                    data.type === t
+                                                        ? 'border-[#0f766e] bg-[#e6f4f2]'
+                                                        : ''
+                                                }`}
+                                            >
+                                                {t}
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                        <TextField
+                            label="Asset tag (optional)"
+                            value={data.asset_tag}
+                            onChange={(asset_tag) => set({ asset_tag })}
+                            error={errors.asset_tag}
+                        />
                         <SelectField
                             label="Kind"
                             value={data.kind}
@@ -460,11 +608,29 @@ export default function ResourceForm({
                             options={KINDS}
                             error={errors.kind}
                         />
+                        {branches.length > 0 && (
+                            <SelectField
+                                label="Accountable branch"
+                                value={data.branch_id}
+                                onChange={(branch_id) =>
+                                    set({ branch_id, location_id: '' })
+                                }
+                                options={branches}
+                                empty="The department's or the main branch"
+                                error={errors.branch_id}
+                            />
+                        )}
                         <SelectField
                             label="Location"
                             value={data.location_id}
                             onChange={(location_id) => set({ location_id })}
-                            options={locations}
+                            options={locations.filter(
+                                (l) =>
+                                    data.branch_id === '' ||
+                                    !l.branchId ||
+                                    l.branchId === data.branch_id ||
+                                    l.value === data.location_id,
+                            )}
                             empty={
                                 data.kind === 'monitored_location'
                                     ? 'Choose where it is'
@@ -576,14 +742,34 @@ export default function ResourceForm({
                                 error={errors.supplier}
                             />
                             <TextField
-                                label="Purchase reference"
+                                label="Purchase order reference"
                                 value={data.purchase_reference}
                                 onChange={(purchase_reference) =>
                                     set({ purchase_reference })
                                 }
                                 error={errors.purchase_reference}
-                                placeholder="Invoice or order number"
+                                placeholder="PO number"
                             />
+                            <TextField
+                                label="Invoice reference"
+                                value={data.invoice_reference}
+                                onChange={(invoice_reference) =>
+                                    set({ invoice_reference })
+                                }
+                                error={errors.invoice_reference}
+                            />
+                            {['leased', 'rented'].includes(
+                                data.ownership_type,
+                            ) && (
+                                <TextField
+                                    label="Lease or rental reference"
+                                    value={data.lease_reference}
+                                    onChange={(lease_reference) =>
+                                        set({ lease_reference })
+                                    }
+                                    error={errors.lease_reference}
+                                />
+                            )}
                             <TextField
                                 label="Warranty until"
                                 type="date"
@@ -785,9 +971,8 @@ export default function ResourceForm({
                                     }
                                     error={errors[`metadata.${i}.label`]}
                                 />
-                                <TextField
-                                    label="Value"
-                                    value={d.value}
+                                <SpecInput
+                                    detail={d}
                                     onChange={(value) =>
                                         setDetails(
                                             details.map((x, j) =>
@@ -924,5 +1109,96 @@ export default function ResourceForm({
                 </div>
             </form>
         </>
+    );
+}
+
+/** A specification value in the input its type asks for (ADR-0039 C1). */
+function SpecInput({
+    detail,
+    onChange,
+    error,
+}: {
+    detail: Detail;
+    onChange: (value: string) => void;
+    error?: string;
+}) {
+    const label = detail.required ? 'Value (required)' : 'Value';
+    if (detail.type === 'textarea') {
+        return (
+            <TextArea
+                label={label}
+                value={detail.value}
+                onChange={onChange}
+                error={error}
+                rows={2}
+            />
+        );
+    }
+    if (detail.type === 'multiselect') {
+        const picked = detail.value
+            .split(',')
+            .map((v) => v.trim())
+            .filter((v) => v !== '');
+
+        return (
+            <fieldset className="grid gap-1 text-sm">
+                <legend className="mb-1 font-medium">{label}</legend>
+                {(detail.choices ?? []).map((c) => (
+                    <label key={c} className="flex items-center gap-2">
+                        <input
+                            type="checkbox"
+                            checked={picked.includes(c)}
+                            onChange={(e) =>
+                                onChange(
+                                    (e.target.checked
+                                        ? [...picked, c]
+                                        : picked.filter((x) => x !== c)
+                                    ).join(', '),
+                                )
+                            }
+                        />
+                        {c}
+                    </label>
+                ))}
+                {error && <span className="text-destructive">{error}</span>}
+            </fieldset>
+        );
+    }
+    if (detail.type === 'dropdown' || detail.type === 'boolean') {
+        return (
+            <SelectField
+                label={label}
+                value={detail.value}
+                onChange={onChange}
+                options={(detail.type === 'boolean'
+                    ? ['Yes', 'No']
+                    : (detail.choices ?? [])
+                ).map((c) => ({ value: c, label: c }))}
+                empty="Choose…"
+                error={error}
+            />
+        );
+    }
+
+    return (
+        <TextField
+            label={label}
+            value={detail.value}
+            onChange={onChange}
+            error={error}
+            type={
+                detail.type === 'date'
+                    ? 'date'
+                    : detail.type === 'url'
+                      ? 'url'
+                      : 'text'
+            }
+            inputMode={
+                ['integer', 'decimal', 'number'].includes(detail.type ?? '')
+                    ? 'decimal'
+                    : undefined
+            }
+            placeholder={detail.type === 'url' ? 'https://' : undefined}
+        />
     );
 }

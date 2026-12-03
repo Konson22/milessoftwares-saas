@@ -107,7 +107,7 @@ class PersonController extends Controller
             'options' => [
                 'departments' => collect($departments)->map(fn ($name, $id) => ['value' => $id, 'label' => $name])->values(),
                 'positions' => collect($positions)->map(fn ($title, $id) => ['value' => $id, 'label' => $title])->values(),
-                'supervisors' => Personnel::visible()->whereKeyNot($person->id)->where('employment_status', '!=', 'left')->orderBy('name')->get(['id', 'name'])
+                'supervisors' => Personnel::visible()->whereKeyNot($person->id)->whereNotIn('employment_status', Person::INACTIVE)->orderBy('name')->get(['id', 'name'])
                     ->map(fn (Person $p) => ['value' => $p->id, 'label' => $p->name])->values(),
                 'statuses' => collect(Person::LABELS)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
                 // Accounts without a profile yet, for linking a person added without one.

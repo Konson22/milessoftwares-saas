@@ -36,6 +36,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $decision_note
  * @property string|null $assignee_id
  * @property string|null $provider
+ * @property string|null $warranty_claim_reference ADR-0039 A2
  * @property CarbonImmutable|null $due_on
  * @property CarbonImmutable|null $started_at
  * @property CarbonImmutable|null $completed_at

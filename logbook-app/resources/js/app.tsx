@@ -15,7 +15,7 @@ putConfig({
     },
 });
 
-const appName = import.meta.env.VITE_APP_NAME || 'Miles Logbook';
+const appName = import.meta.env.VITE_APP_NAME || 'Miles Assets Management System';
 
 void createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),

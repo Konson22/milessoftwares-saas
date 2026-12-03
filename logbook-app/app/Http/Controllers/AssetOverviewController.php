@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Logbook\Assets;
 use App\Logbook\Assignments;
 use App\Logbook\Models\AssetDisposal;
 use App\Logbook\Models\AssetTransfer;
@@ -32,7 +33,7 @@ class AssetOverviewController extends Controller
     {
         $today = Assignments::today();
         $soon = CarbonImmutable::parse($today, Workspace::current()->timezone ?? 'UTC')->addDays(30)->toDateString();
-        $assets = fn (): Builder => LogResource::query()->where('kind', 'asset');
+        $assets = fn (): Builder => Assets::visible()->where('kind', 'asset');
         $inService = fn (): Builder => $assets()->whereNotIn('lifecycle_stage', ['disposed', 'retired']);
         $count = fn (Builder $q, string $column): array => $q->toBase()->select(["{$column} as k"])->selectRaw('count(*) as n')->groupBy($column)->pluck('n', 'k')
             ->map(fn ($n) => (int) $n)->all();

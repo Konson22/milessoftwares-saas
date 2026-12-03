@@ -5,15 +5,12 @@ namespace App\Http\Controllers;
 use App\Logbook\Departments;
 use App\Logbook\Member;
 use App\Logbook\Models\Logbook;
+use App\Logbook\Models\OrgDepartment;
+use App\Logbook\Organization;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
-use Miles\PlatformClient\Api\NotVisible;
-use Miles\PlatformClient\Api\PlatformApi;
-use Miles\PlatformClient\Api\PlatformRefused;
-use Miles\PlatformClient\Api\PlatformUnavailable;
-use Miles\PlatformClient\Tenancy\CurrentTenant;
 
 /**
  * The workspace's departments, from Logbook: listed with their logbooks,
@@ -23,8 +20,6 @@ use Miles\PlatformClient\Tenancy\CurrentTenant;
  */
 class DepartmentController extends Controller
 {
-    public function __construct(private readonly PlatformApi $platform) {}
-
     public function index(): Response
     {
         $counts = Logbook::query()->where('status', 'active')->whereNotNull('department_id')
@@ -46,45 +41,35 @@ class DepartmentController extends Controller
         ]);
     }
 
+    /** ADR-0040: departments are the app's own now; nothing is written to Central. */
     public function store(Request $request): RedirectResponse
     {
         abort_unless($this->canEdit(), 403);
-        $data = $request->validate(['name' => ['required', 'string', 'max:120']]);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'], 'code' => ['nullable', 'string', 'max:20'],
+            'branch_id' => ['nullable', 'uuid'], 'description' => ['nullable', 'string', 'max:5000'],
+        ]);
+        $department = Organization::saveDepartment(null, $data, $this->user());
 
-        return $this->call(fn () => $this->platform->createDepartment($this->organizationId(), $this->user()->id, trim($data['name'])), "Department {$data['name']} added.");
+        return back()->with('success', "Department {$department->name} added.");
     }
 
     public function update(Request $request, string $department): RedirectResponse
     {
         abort_unless($this->canEdit(), 403);
-        $data = $request->validate(['name' => ['required', 'string', 'max:120']]);
-        abort_unless(collect(Departments::all())->contains(fn ($d) => $d->id === $department), 404);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'], 'code' => ['nullable', 'string', 'max:20'],
+            'branch_id' => ['nullable', 'uuid'], 'description' => ['nullable', 'string', 'max:5000'], 'status' => ['nullable', 'in:active,archived'],
+        ]);
+        Organization::ensure($this->user());
+        $row = OrgDepartment::query()->findOrFail($department);
+        Organization::saveDepartment($row, [...$row->only(['code', 'branch_id', 'description', 'status']), ...array_filter($data, fn ($v) => $v !== null)], $this->user());
 
-        return $this->call(fn () => $this->platform->renameDepartment($this->organizationId(), $this->user()->id, $department, trim($data['name'])), 'Department renamed.');
+        return back()->with('success', 'Department saved.');
     }
 
     private function canEdit(): bool
     {
-        return Member::current()->everywhere(PeopleController::PERMISSION);
-    }
-
-    private function call(\Closure $change, string $success): RedirectResponse
-    {
-        try {
-            $change();
-        } catch (PlatformRefused $e) {
-            $errors = $e->errors === [] ? ['name' => [$e->getMessage()]] : $e->errors;
-
-            return back()->withErrors(['name' => collect($errors)->flatten()->first()])->withInput();
-        } catch (NotVisible|PlatformUnavailable) {
-            return back()->withErrors(['name' => 'The platform could not be reached. Try again in a moment.']);
-        }
-
-        return back()->with('success', $success);
-    }
-
-    private function organizationId(): string
-    {
-        return app(CurrentTenant::class)->require()->id;
+        return Member::current()->everywhere(PeopleController::PERMISSION) || Organization::managesAll();
     }
 }

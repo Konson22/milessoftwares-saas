@@ -78,7 +78,7 @@ class AssetController extends Controller
         if ($row->status === 'completed' && $row->received_by === $this->user()->id) {
             return response()->json(self::transfer($row));
         }
-        if ($row->status !== 'approved') {
+        if (! Transfers::receivable($row)) {
             return response()->json(['code' => 'not_open', 'message' => 'This transfer is '.mb_strtolower(AssetTransfer::STATUSES[$row->status] ?? $row->status).'.', 'transfer' => self::transfer($row)], 409);
         }
         try {

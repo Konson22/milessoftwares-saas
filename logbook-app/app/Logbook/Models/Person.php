@@ -12,6 +12,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * with a Miles Softwares account (`user_id`) or without one. Central keeps
  * identity, membership, departments and positions; this keeps the rest.
  *
+ * @property string|null $branch_id ADR-0040 O1
+ * @property string|null $office_id
+ * @property string|null $job_title
+ * @property string|null $photo_path
+ * @property CarbonImmutable|null $started_on
+ * @property CarbonImmutable|null $ended_on
  * @property string $id
  * @property string $organization_id
  * @property string|null $user_id
@@ -29,14 +35,25 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $created_by
  * @property string|null $updated_by
  * @property-read Person|null $supervisor
+ * @property-read Location|null $office
  */
 class Person extends Model
 {
     use TenantModel;
 
-    public const STATUSES = ['active', 'on_leave', 'suspended', 'left'];
+    /** ADR-0040 O1: the brief's employment statuses ("left" kept for older records). */
+    public const STATUSES = ['active', 'inactive', 'on_leave', 'suspended', 'resigned', 'terminated', 'retired', 'left'];
 
-    public const LABELS = ['active' => 'Active', 'on_leave' => 'On leave', 'suspended' => 'Suspended', 'left' => 'Left'];
+    public const LABELS = [
+        'active' => 'Active', 'inactive' => 'Inactive', 'on_leave' => 'On leave', 'suspended' => 'Suspended',
+        'resigned' => 'Resigned', 'terminated' => 'Terminated', 'retired' => 'Retired', 'left' => 'Left',
+    ];
+
+    /** Not issued anything new, not offered as a custodian (brief §5, §8). */
+    public const INACTIVE = ['inactive', 'suspended', 'resigned', 'terminated', 'retired', 'left'];
+
+    /** Gone from the organization: their assets are to be returned. */
+    public const GONE = ['resigned', 'terminated', 'retired', 'left'];
 
     protected $table = 'log_people';
 
@@ -44,7 +61,7 @@ class Person extends Model
 
     protected function casts(): array
     {
-        return ['licence_classes' => 'array', 'licence_expires_on' => 'immutable_date'];
+        return ['licence_classes' => 'array', 'licence_expires_on' => 'immutable_date', 'started_on' => 'immutable_date', 'ended_on' => 'immutable_date'];
     }
 
     /**
@@ -66,6 +83,12 @@ class Person extends Model
     }
 
     /** Whether the person signs in: only then can they submit, review or approve. */
+    /** @return BelongsTo<Location, $this> */
+    public function office(): BelongsTo
+    {
+        return $this->belongsTo(Location::class, 'office_id');
+    }
+
     public function hasAccount(): bool
     {
         return $this->user_id !== null;

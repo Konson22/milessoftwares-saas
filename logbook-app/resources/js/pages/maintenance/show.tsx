@@ -41,6 +41,7 @@ import { show as resourceShow } from '@/routes/resources';
 type Props = {
     record: MaintenanceRow & {
         description: string | null;
+        warrantyClaimReference: string | null;
         takeOutOfService: boolean;
         plannedFrom: string | null;
         plannedTo: string | null;
@@ -521,6 +522,7 @@ function AssignForm({
     const errors = usePage().props.errors as Record<string, string>;
     const [assignee, setAssignee] = useState(record.assigneeId ?? '');
     const [provider, setProvider] = useState(record.provider ?? '');
+    const [claim, setClaim] = useState(record.warrantyClaimReference ?? '');
     const [due, setDue] = useState(record.dueOn ?? '');
 
     return (
@@ -533,6 +535,7 @@ function AssignForm({
                     {
                         assignee_id: assignee || null,
                         provider: provider || null,
+                        warranty_claim_reference: claim || null,
                         due_on: due || null,
                         revision,
                     },
@@ -553,6 +556,12 @@ function AssignForm({
                 value={provider}
                 onChange={setProvider}
                 placeholder="Workshop or dealer"
+            />
+            <TextField
+                label="Warranty claim reference (optional)"
+                value={claim}
+                onChange={setClaim}
+                placeholder="When the supplier repairs it under warranty"
             />
             <TextField
                 label="Needed by"
