@@ -95,7 +95,9 @@ class Credit
                 'fx_quote' => $entry->fx_quote,
                 'fx_rate_minor' => $entry->fx_rate_minor,
                 'reporting_amount_minor' => $entry->reporting_amount_minor === null ? null : -$entry->reporting_amount_minor,
-                'idempotency_key' => 'void:'.$sale->id.':'.$entry->id,
+                // The charge's own id: one void per charge, and short enough
+                // for the 64-character key (sale id + entry id was not).
+                'idempotency_key' => 'void:'.$entry->id,
                 'note' => 'Void '.$sale->number,
                 'recorded_by' => $by->id,
                 'occurred_at' => now(),

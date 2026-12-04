@@ -25,6 +25,7 @@ import { cn } from "@miles/ui/lib/utils";
 import { formatMoney } from "@/lib/money";
 import { update } from "@/routes/branch";
 import { index, main } from "@/routes/overview";
+import { TanksSection } from "./tanks";
 import {
     BusyHours,
     Empty,
@@ -32,6 +33,7 @@ import {
     SalesTrend,
     SegmentedBar,
     Sparkline,
+    ViewToggle,
     type Day,
     type Hour,
 } from "./charts";
@@ -203,6 +205,9 @@ const ISSUE_TONES: Record<Station["issues"][number]["tone"], string> = {
     neutral: "text-muted-foreground",
 };
 
+/** Alerts shown before "Show all". */
+const ALERTS = 8;
+
 /** Live while the range ends today: the board reloads every minute. */
 const POLL_MS = 60_000;
 
@@ -234,6 +239,9 @@ export default function Overview({
     const money = (minor: number) => formatMoney(minor, currency);
     const { kpis, stations } = overview;
     const [shown, setShown] = useState<State | "all">("all");
+    const [allAlerts, setAllAlerts] = useState(false);
+    const [find, setFind] = useState("");
+    const [asTable, setAsTable] = useState(false);
     const today = presets[0]?.to;
     const live = to === today;
     usePoll(POLL_MS, {}, { autoStart: live, keepAlive: false });
@@ -244,10 +252,19 @@ export default function Overview({
             count: stations.filter((station) => station.state === state).length,
         }),
     );
-    const board =
-        shown === "all"
-            ? stations
-            : stations.filter((station) => station.state === shown);
+    const needle = find.trim().toLowerCase();
+    const board = stations
+        .filter((station) => shown === "all" || station.state === shown)
+        .filter(
+            (station) =>
+                needle === "" ||
+                station.name.toLowerCase().includes(needle) ||
+                (station.code ?? "").toLowerCase().includes(needle),
+        );
+    const shareOf = (station: Station) =>
+        kpis.salesMinor > 0
+            ? Math.round((station.salesMinor * 100) / kpis.salesMinor)
+            : 0;
     const activePreset = presets.find(
         (preset) => preset.from === from && preset.to === to,
     );
@@ -550,63 +567,37 @@ export default function Overview({
                 </div>
             </div>
 
-            {/* When the forecourt is busy, and the tanks it draws from */}
-            <div className="mt-4 grid gap-4 xl:grid-cols-3">
-                <Panel>
-                    <PanelHeader
-                        title="Busiest hours"
-                        description={`Sales by hour of day · ${range}`}
+            {/* The tanks: each grade in total, then every tank lowest first */}
+            <Panel className="mt-4">
+                <PanelHeader
+                    title="Tanks"
+                    description={
+                        kpis.varianceMilli !== 0 ||
+                        kpis.unverifiedVarianceMilli !== 0
+                            ? `Levels now · dip difference approved ${(kpis.varianceMilli / 1000).toFixed(3)} L, awaiting approval ${(kpis.unverifiedVarianceMilli / 1000).toFixed(3)} L`
+                            : "Levels now, by fuel grade"
+                    }
+                />
+                <PanelBody>
+                    <TanksSection
+                        tanks={overview.tanks}
+                        branches={branches}
+                        colors={colors}
+                        money={money}
                     />
-                    <PanelBody>
-                        <BusyHours hours={overview.hours ?? []} money={money} />
-                    </PanelBody>
-                </Panel>
-                <Panel className="xl:col-span-2">
-                    <PanelHeader
-                        title="Tanks"
-                        description={
-                            kpis.varianceMilli !== 0 ||
-                            kpis.unverifiedVarianceMilli !== 0
-                                ? `Dip difference: approved ${(kpis.varianceMilli / 1000).toFixed(3)} L · awaiting approval ${(kpis.unverifiedVarianceMilli / 1000).toFixed(3)} L`
-                                : "Levels now"
-                        }
-                    />
-                    <PanelBody>
-                        {overview.tanks.length === 0 ? (
-                            <Empty>No active tanks in this view.</Empty>
-                        ) : (
-                            <div className="grid gap-4">
-                                {groupTanks(overview.tanks, branches).map(
-                                    (group) => (
-                                        <div key={group.branchId}>
-                                            {branches.length > 1 && (
-                                                <p className="mb-2 text-xs font-semibold text-muted-foreground">
-                                                    {group.name}
-                                                </p>
-                                            )}
-                                            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                                                {group.tanks.map((tank) => (
-                                                    <TankGauge
-                                                        key={`${tank.branchId}-${tank.code}`}
-                                                        tank={tank}
-                                                        color={
-                                                            colors[
-                                                                tank.product
-                                                            ] ??
-                                                            "var(--viz-axis)"
-                                                        }
-                                                        money={money}
-                                                    />
-                                                ))}
-                                            </div>
-                                        </div>
-                                    ),
-                                )}
-                            </div>
-                        )}
-                    </PanelBody>
-                </Panel>
-            </div>
+                </PanelBody>
+            </Panel>
+
+            {/* When the forecourt is busy */}
+            <Panel className="mt-4">
+                <PanelHeader
+                    title="Busiest hours"
+                    description={`Sales by hour of day · ${range}`}
+                />
+                <PanelBody>
+                    <BusyHours hours={overview.hours ?? []} money={money} />
+                </PanelBody>
+            </Panel>
 
             {/* What needs someone, and who is on the pumps */}
             <div className="mt-4 grid gap-4 xl:grid-cols-3">
@@ -626,7 +617,10 @@ export default function Overview({
                             </p>
                         ) : (
                             <ul className="grid gap-2">
-                                {overview.alerts.map((alert) => (
+                                {(allAlerts
+                                    ? overview.alerts
+                                    : overview.alerts.slice(0, ALERTS)
+                                ).map((alert) => (
                                     <li
                                         key={`${alert.severity}-${alert.branch}-${alert.text}`}
                                         className="flex gap-2 text-sm"
@@ -652,6 +646,17 @@ export default function Overview({
                                     </li>
                                 ))}
                             </ul>
+                        )}
+                        {overview.alerts.length > ALERTS && (
+                            <button
+                                type="button"
+                                onClick={() => setAllAlerts(!allAlerts)}
+                                className="mt-2 text-xs font-medium text-primary hover:underline"
+                            >
+                                {allAlerts
+                                    ? "Show fewer"
+                                    : `Show all ${overview.alerts.length}`}
+                            </button>
                         )}
                         {overview.fuel && overview.accountability && (
                             <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-1 border-t pt-3 text-xs sm:grid-cols-4">
@@ -697,7 +702,7 @@ export default function Overview({
                 <Panel>
                     <PanelHeader
                         title="On duty"
-                        description="Attendants on a pump of an open shift"
+                        description={`${overview.onDuty.length} attendant${overview.onDuty.length === 1 ? "" : "s"} on a pump of an open shift`}
                     />
                     <PanelBody>
                         {overview.onDuty.length === 0 ? (
@@ -705,7 +710,7 @@ export default function Overview({
                                 No attendants are assigned on an open shift.
                             </p>
                         ) : (
-                            <ul className="grid gap-2 text-sm">
+                            <ul className="grid max-h-96 gap-2 overflow-y-auto pr-1 text-sm">
                                 {[...overview.onDuty]
                                     .sort(
                                         (a, b) =>
@@ -748,10 +753,23 @@ export default function Overview({
                     }
                     actions={
                         <div
-                            className="flex flex-wrap gap-1"
+                            className="flex flex-wrap items-center gap-1"
                             role="group"
                             aria-label="Show stations"
                         >
+                            {stations.length > 6 && (
+                                <input
+                                    type="search"
+                                    value={find}
+                                    onChange={(event) =>
+                                        setFind(event.target.value)
+                                    }
+                                    placeholder="Find a station"
+                                    aria-label="Find a station"
+                                    className="h-7 w-40 border bg-background px-2 text-xs"
+                                />
+                            )}
+                            <ViewToggle table={asTable} onChange={setAsTable} />
                             <FilterButton
                                 on={shown === "all"}
                                 onClick={() => setShown("all")}
@@ -782,8 +800,16 @@ export default function Overview({
                 <PanelBody>
                     {board.length === 0 ? (
                         <p className="text-sm text-muted-foreground">
-                            No stations are open to you.
+                            {stations.length === 0
+                                ? "No stations are open to you."
+                                : "No station matches."}
                         </p>
+                    ) : asTable ? (
+                        <StationTable
+                            stations={board}
+                            money={money}
+                            share={shareOf}
+                        />
                     ) : (
                         <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
                             {board.map((station) => (
@@ -791,14 +817,7 @@ export default function Overview({
                                     key={station.id}
                                     station={station}
                                     money={money}
-                                    share={
-                                        kpis.salesMinor > 0
-                                            ? Math.round(
-                                                  (station.salesMinor * 100) /
-                                                      kpis.salesMinor,
-                                              )
-                                            : 0
-                                    }
+                                    share={shareOf(station)}
                                 />
                             ))}
                         </div>
@@ -1098,6 +1117,122 @@ function StationCard({
     );
 }
 
+/** Every station as one row: for a network too big for cards. */
+function StationTable({
+    stations,
+    money,
+    share,
+}: {
+    stations: Station[];
+    money: (minor: number) => string;
+    share: (station: Station) => number;
+}) {
+    return (
+        <div className="overflow-x-auto">
+            <table className="w-full text-sm tabular-nums">
+                <thead className="text-xs text-muted-foreground">
+                    <tr className="text-right">
+                        <th className="py-2 text-left font-medium">Station</th>
+                        <th className="py-2 text-left font-medium">State</th>
+                        <th className="py-2 font-medium">Sales</th>
+                        <th className="py-2 font-medium">Litres</th>
+                        <th className="py-2 font-medium">Share</th>
+                        <th className="py-2 font-medium">Stock</th>
+                        <th className="py-2 font-medium">Pumps staffed</th>
+                        <th className="py-2 font-medium">Short</th>
+                        <th className="py-2 text-left font-medium">Waiting</th>
+                        <th className="py-2" />
+                    </tr>
+                </thead>
+                <tbody>
+                    {[...stations]
+                        .sort((a, b) => b.salesMinor - a.salesMinor)
+                        .map((station) => {
+                            const state = STATES[station.state];
+
+                            return (
+                                <tr
+                                    key={station.id}
+                                    className="border-t text-right"
+                                >
+                                    <td className="py-2 text-left">
+                                        <span className="font-medium">
+                                            {station.name}
+                                        </span>
+                                        {station.code && (
+                                            <span className="ml-1 text-xs text-muted-foreground">
+                                                {station.code}
+                                            </span>
+                                        )}
+                                    </td>
+                                    <td className="py-2 text-left">
+                                        <StatusBadge tone={state.tone}>
+                                            {state.label}
+                                        </StatusBadge>
+                                    </td>
+                                    <td className="py-2">
+                                        {money(station.salesMinor)}
+                                    </td>
+                                    <td className="py-2">{station.litres}</td>
+                                    <td className="py-2">{share(station)}%</td>
+                                    <td
+                                        className={cn(
+                                            "py-2",
+                                            station.lowTanks > 0 &&
+                                                "text-amber-700",
+                                        )}
+                                    >
+                                        {station.fill}%
+                                        {station.lowTanks > 0
+                                            ? ` · ${station.lowTanks} low`
+                                            : ""}
+                                    </td>
+                                    <td className="py-2">
+                                        {station.staffedPumps} of{" "}
+                                        {station.pumps}
+                                    </td>
+                                    <td
+                                        className={cn(
+                                            "py-2",
+                                            station.shortageMinor > 0 &&
+                                                "text-red-700",
+                                        )}
+                                    >
+                                        {station.shortageMinor > 0
+                                            ? money(station.shortageMinor)
+                                            : "-"}
+                                    </td>
+                                    <td className="max-w-64 truncate py-2 text-left text-xs text-muted-foreground">
+                                        {station.issues[0]?.text ?? "Nothing"}
+                                        {station.issues.length > 1
+                                            ? ` (+${station.issues.length - 1})`
+                                            : ""}
+                                    </td>
+                                    <td className="py-2 pl-2">
+                                        <Form {...update.form()}>
+                                            <input
+                                                type="hidden"
+                                                name="branch_id"
+                                                value={station.id}
+                                            />
+                                            <Button
+                                                type="submit"
+                                                variant="outline"
+                                                size="sm"
+                                            >
+                                                Work here
+                                            </Button>
+                                        </Form>
+                                    </td>
+                                </tr>
+                            );
+                        })}
+                </tbody>
+            </table>
+        </div>
+    );
+}
+
 function SalesChange({ kpis }: { kpis: Overview["kpis"] }) {
     if (kpis.salesChange === null) {
         return (
@@ -1226,30 +1361,6 @@ function CustodyRow({
     );
 }
 
-/** The tanks under their station's name, stations in name order. */
-function groupTanks(
-    tanks: Overview["tanks"],
-    branches: { id: string; name: string }[],
-) {
-    const groups = new Map<
-        string,
-        { branchId: string; name: string; tanks: Overview["tanks"] }
-    >();
-    for (const tank of tanks) {
-        const group = groups.get(tank.branchId) ?? {
-            branchId: tank.branchId,
-            name:
-                branches.find((branch) => branch.id === tank.branchId)?.name ??
-                "Station",
-            tanks: [],
-        };
-        group.tanks.push(tank);
-        groups.set(tank.branchId, group);
-    }
-
-    return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
-}
-
 /** "14:05" today, "3 Nov 14:05" another day. */
 function clock(iso: string): string {
     const at = new Date(iso);
@@ -1351,7 +1462,7 @@ function Pulse({
     );
 }
 
-/** Fill level per tank under "Fuel on hand": one thin meter each. */
+/** Fill level per fuel grade under "Fuel on hand": one thin meter each. */
 function TankStrip({
     tanks,
     colors,
@@ -1359,85 +1470,43 @@ function TankStrip({
     tanks: Overview["tanks"];
     colors: Record<string, string>;
 }) {
-    if (tanks.length === 0) {
+    const grades = [...new Set(tanks.map((tank) => tank.product))].sort();
+    if (grades.length === 0) {
         return null;
     }
 
     return (
         <ul className="mt-3 grid gap-1.5">
-            {tanks.slice(0, 4).map((tank) => (
-                <li
-                    key={`${tank.branchId}-${tank.code}`}
-                    className="grid grid-cols-[3.5rem_1fr_2.5rem] items-center gap-2 text-xs"
-                >
-                    <span className="truncate text-muted-foreground">
-                        {tank.code}
-                    </span>
-                    <Meter
-                        value={tank.fill}
-                        color={colors[tank.product] ?? "var(--viz-axis)"}
-                    />
-                    <span className="text-right tabular-nums">
-                        {tank.fill}%
-                    </span>
-                </li>
-            ))}
+            {grades.map((product) => {
+                const rows = tanks.filter((tank) => tank.product === product);
+                const capacity = rows.reduce(
+                    (s, t) => s + Number(t.capacity),
+                    0,
+                );
+                const quantity = rows.reduce(
+                    (s, t) => s + Number(t.quantity),
+                    0,
+                );
+                const fill =
+                    capacity > 0 ? Math.round((quantity * 100) / capacity) : 0;
+
+                return (
+                    <li
+                        key={product}
+                        className="grid grid-cols-[5.5rem_1fr_2.5rem] items-center gap-2 text-xs"
+                    >
+                        <span className="truncate text-muted-foreground">
+                            {product}
+                        </span>
+                        <Meter
+                            value={fill}
+                            color={colors[product] ?? "var(--viz-axis)"}
+                        />
+                        <span className="text-right tabular-nums">{fill}%</span>
+                    </li>
+                );
+            })}
         </ul>
-    );
-}
-
-/** A tank drawn as a vertical gauge, with its figures beside it. */
-function TankGauge({
-    tank,
-    color,
-    money,
-}: {
-    tank: Overview["tanks"][number];
-    color: string;
-    money: (minor: number) => string;
-}) {
-    const fill = Math.min(100, Math.max(0, tank.fill));
-
-    return (
-        <div className="flex gap-3 border p-3">
-            <div
-                className="relative h-24 w-10 shrink-0 overflow-hidden rounded-md border bg-muted"
-                role="img"
-                aria-label={`${tank.code} ${fill}% full`}
-            >
-                <div
-                    className="absolute inset-x-0 bottom-0"
-                    style={{ height: `${fill}%`, background: color }}
-                />
-                {[25, 50, 75].map((mark) => (
-                    <div
-                        key={mark}
-                        className="absolute inset-x-0 border-t border-background/70"
-                        style={{ bottom: `${mark}%` }}
-                        aria-hidden
-                    />
-                ))}
-            </div>
-            <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">{tank.product}</p>
-                <p className="text-xs text-muted-foreground">{tank.code}</p>
-                <p className="mt-2 text-xl font-semibold tabular-nums">
-                    {fill}%
-                </p>
-                <p className="text-xs text-muted-foreground tabular-nums">
-                    {tank.quantity} of {tank.capacity} L
-                </p>
-                <p className="text-xs text-muted-foreground tabular-nums">
-                    {money(tank.valueMinor)} at cost
-                </p>
-                {tank.low && (
-                    <p className="mt-1 flex items-center gap-1 text-xs font-medium text-amber-700">
-                        <AlertTriangle className="size-3.5" aria-hidden />
-                        Low, reorder
-                    </p>
-                )}
-            </div>
-        </div>
     );
 }
 

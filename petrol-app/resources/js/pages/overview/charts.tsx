@@ -5,6 +5,7 @@ import {
     Bar,
     BarChart,
     CartesianGrid,
+    Cell,
     ResponsiveContainer,
     Tooltip,
     XAxis,
@@ -344,6 +345,18 @@ export function SalesTrend({
 }
 
 /** Sales by hour of day across the range: one series, so no legend. */
+/** Parts of the forecourt day; hours outside them count as night. */
+const DAYPARTS = [
+    { name: "Early morning", from: 5, to: 9 },
+    { name: "Late morning", from: 9, to: 12 },
+    { name: "Afternoon", from: 12, to: 16 },
+    { name: "Evening", from: 16, to: 20 },
+] as const;
+
+/**
+ * When the forecourt is busy: the peak and the quiet hour as figures, the
+ * day split into parts, and every open hour as a bar with the peak marked.
+ */
 export function BusyHours({
     hours,
     money,
@@ -361,117 +374,298 @@ export function BusyHours({
     const shown = hours.filter(
         (hour) => hour.hour >= first && hour.hour <= last,
     );
-    const peak = shown.reduce((top, hour) =>
+    const peak = open.reduce((top, hour) =>
         hour.totalMinor > top.totalMinor ? hour : top,
     );
+    const quiet = open.reduce((low, hour) =>
+        hour.totalMinor < low.totalMinor ? hour : low,
+    );
+    const total = open.reduce((sum, hour) => sum + hour.totalMinor, 0);
+    const count = open.reduce((sum, hour) => sum + hour.count, 0);
     const label = (hour: number) => `${String(hour).padStart(2, "0")}:00`;
+    const span = (hour: number) => `${label(hour)} to ${label(hour + 1)}`;
+
+    const parts = [
+        ...DAYPARTS.map((part) => ({
+            name: part.name,
+            range: `${label(part.from)} to ${label(part.to)}`,
+            hours: open.filter(
+                (hour) => hour.hour >= part.from && hour.hour < part.to,
+            ),
+        })),
+        {
+            name: "Night",
+            range: `${label(20)} to ${label(5)}`,
+            hours: open.filter((hour) => hour.hour >= 20 || hour.hour < 5),
+        },
+    ]
+        .map((part) => {
+            const amount = part.hours.reduce((s, h) => s + h.totalMinor, 0);
+
+            return {
+                ...part,
+                amount,
+                sales: part.hours.reduce((s, h) => s + h.count, 0),
+                share: total > 0 ? Math.round((amount * 100) / total) : 0,
+            };
+        })
+        .filter((part) => part.sales > 0);
+    const top = parts.reduce((a, b) => (b.amount > a.amount ? b : a));
 
     return (
-        <div>
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs text-muted-foreground">
-                    Busiest{" "}
-                    <span className="font-medium text-foreground">
-                        {label(peak.hour)} to {label(peak.hour + 1)}
-                    </span>{" "}
-                    · {money(peak.totalMinor)} from {peak.count} sales
-                </p>
-                <ViewToggle table={table} onChange={setTable} />
-            </div>
-            {table ? (
-                <div className="max-h-56 overflow-auto">
-                    <table className="w-full text-right text-sm tabular-nums">
-                        <thead className="sticky top-0 bg-card text-xs text-muted-foreground">
-                            <tr>
-                                <th className="py-1.5 text-left font-medium">
-                                    Hour
-                                </th>
-                                <th className="py-1.5 font-medium">Sales</th>
-                                <th className="py-1.5 font-medium">Amount</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {shown.map((hour) => (
-                                <tr key={hour.hour} className="border-t">
-                                    <td className="py-1.5 text-left">
-                                        {label(hour.hour)}
-                                    </td>
-                                    <td className="py-1.5">{hour.count}</td>
-                                    <td className="py-1.5">
-                                        {money(hour.totalMinor)}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-            ) : (
-                <div
-                    className="h-56"
-                    role="img"
-                    aria-label={`Sales by hour; busiest ${label(peak.hour)}`}
-                >
-                    <ResponsiveContainer width="100%" height="100%">
-                        <BarChart
-                            data={shown}
-                            margin={{ top: 8, right: 4, bottom: 0, left: 0 }}
-                            barCategoryGap="18%"
-                        >
-                            <CartesianGrid
-                                vertical={false}
-                                stroke="var(--viz-grid)"
-                            />
-                            <XAxis
-                                dataKey="hour"
-                                tickFormatter={(hour: number) =>
-                                    String(hour).padStart(2, "0")
-                                }
-                                interval={0}
-                                {...axis}
-                            />
-                            <YAxis
-                                tickFormatter={compact}
-                                width={44}
-                                axisLine={false}
-                                {...axis}
-                            />
-                            <Tooltip
-                                cursor={{ fill: "var(--muted)", opacity: 0.6 }}
-                                content={({ active, payload }) => {
-                                    const hour = payload?.[0]?.payload as
-                                        Hour | undefined;
-                                    if (!active || !hour) {
-                                        return null;
-                                    }
+        <div className="grid gap-4">
+            <dl className="grid grid-cols-2 border lg:grid-cols-4 [&>div]:border-b [&>div]:border-r lg:[&>div]:border-b-0">
+                <HourFigure
+                    label="Busiest hour"
+                    value={span(peak.hour)}
+                    note={`${money(peak.totalMinor)} · ${peak.count} sales`}
+                    marker="var(--viz-2)"
+                />
+                <HourFigure
+                    label="Quietest open hour"
+                    value={span(quiet.hour)}
+                    note={`${money(quiet.totalMinor)} · ${quiet.count} sales`}
+                />
+                <HourFigure
+                    label="Average per open hour"
+                    value={money(Math.round(total / open.length))}
+                    note={`${open.length} hours with sales`}
+                />
+                <HourFigure
+                    label="Busiest part of the day"
+                    value={top.name}
+                    note={`${top.share}% of sales · ${top.range}`}
+                />
+            </dl>
 
-                                    return (
-                                        <TooltipBox
-                                            title={`${label(hour.hour)} to ${label(hour.hour + 1)}`}
-                                        >
-                                            <TooltipRow
-                                                label="Sales"
-                                                value={String(hour.count)}
-                                            />
-                                            <TooltipRow
-                                                label="Amount"
-                                                value={money(hour.totalMinor)}
-                                                strong
-                                            />
-                                        </TooltipBox>
-                                    );
-                                }}
-                            />
-                            <Bar
-                                dataKey="totalMinor"
-                                fill="var(--viz-1)"
-                                maxBarSize={24}
-                                radius={[4, 4, 0, 0]}
-                                isAnimationActive={false}
-                            />
-                        </BarChart>
-                    </ResponsiveContainer>
+            <div className="grid gap-4 lg:grid-cols-[17rem_1fr]">
+                <div>
+                    <p className="mb-2 text-xs font-semibold text-muted-foreground">
+                        Parts of the day
+                    </p>
+                    <ul className="grid gap-3 text-sm">
+                        {parts.map((part) => (
+                            <li key={part.name}>
+                                <div className="mb-1 flex items-baseline justify-between gap-2">
+                                    <span className="font-medium">
+                                        {part.name}
+                                    </span>
+                                    <span className="text-xs tabular-nums">
+                                        {part.share}%
+                                    </span>
+                                </div>
+                                <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                                    <div
+                                        className="h-full rounded-full"
+                                        style={{
+                                            width: `${part.share}%`,
+                                            background:
+                                                part === top
+                                                    ? "var(--viz-2)"
+                                                    : "var(--viz-1)",
+                                        }}
+                                    />
+                                </div>
+                                <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+                                    {part.range} · {money(part.amount)} ·{" "}
+                                    {part.sales} sales
+                                </p>
+                            </li>
+                        ))}
+                    </ul>
                 </div>
-            )}
+
+                <div className="min-w-0">
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <Legend
+                            items={[
+                                {
+                                    name: "Sales in the hour",
+                                    color: "var(--viz-1)",
+                                },
+                                { name: "Busiest hour", color: "var(--viz-2)" },
+                            ]}
+                        />
+                        <ViewToggle table={table} onChange={setTable} />
+                    </div>
+                    {table ? (
+                        <div className="max-h-64 overflow-auto">
+                            <table className="w-full text-right text-sm tabular-nums">
+                                <thead className="sticky top-0 bg-card text-xs text-muted-foreground">
+                                    <tr>
+                                        <th className="py-1.5 text-left font-medium">
+                                            Hour
+                                        </th>
+                                        <th className="py-1.5 font-medium">
+                                            Sales
+                                        </th>
+                                        <th className="py-1.5 font-medium">
+                                            Amount
+                                        </th>
+                                        <th className="py-1.5 font-medium">
+                                            Share
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {shown.map((hour) => (
+                                        <tr
+                                            key={hour.hour}
+                                            className={cn(
+                                                "border-t",
+                                                hour.hour === peak.hour &&
+                                                    "font-semibold",
+                                            )}
+                                        >
+                                            <td className="py-1.5 text-left">
+                                                {span(hour.hour)}
+                                            </td>
+                                            <td className="py-1.5">
+                                                {hour.count}
+                                            </td>
+                                            <td className="py-1.5">
+                                                {money(hour.totalMinor)}
+                                            </td>
+                                            <td className="py-1.5">
+                                                {total > 0
+                                                    ? Math.round(
+                                                          (hour.totalMinor *
+                                                              100) /
+                                                              total,
+                                                      )
+                                                    : 0}
+                                                %
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    ) : (
+                        <div
+                            className="h-64"
+                            role="img"
+                            aria-label={`Sales by hour; busiest ${span(peak.hour)}`}
+                        >
+                            <ResponsiveContainer width="100%" height="100%">
+                                <BarChart
+                                    data={shown}
+                                    margin={{
+                                        top: 8,
+                                        right: 4,
+                                        bottom: 0,
+                                        left: 0,
+                                    }}
+                                    barCategoryGap="16%"
+                                >
+                                    <CartesianGrid
+                                        vertical={false}
+                                        stroke="var(--viz-grid)"
+                                    />
+                                    <XAxis
+                                        dataKey="hour"
+                                        tickFormatter={(hour: number) =>
+                                            String(hour).padStart(2, "0")
+                                        }
+                                        interval={0}
+                                        {...axis}
+                                    />
+                                    <YAxis
+                                        tickFormatter={compact}
+                                        width={44}
+                                        axisLine={false}
+                                        {...axis}
+                                    />
+                                    <Tooltip
+                                        cursor={{ fill: "var(--muted)" }}
+                                        content={({ active, payload }) => {
+                                            const hour = payload?.[0]
+                                                ?.payload as Hour | undefined;
+                                            if (!active || !hour) {
+                                                return null;
+                                            }
+
+                                            return (
+                                                <TooltipBox
+                                                    title={span(hour.hour)}
+                                                >
+                                                    <TooltipRow
+                                                        label="Sales"
+                                                        value={String(
+                                                            hour.count,
+                                                        )}
+                                                    />
+                                                    <TooltipRow
+                                                        label="Amount"
+                                                        value={money(
+                                                            hour.totalMinor,
+                                                        )}
+                                                        strong
+                                                    />
+                                                </TooltipBox>
+                                            );
+                                        }}
+                                    />
+                                    <Bar
+                                        dataKey="totalMinor"
+                                        maxBarSize={32}
+                                        radius={[4, 4, 0, 0]}
+                                        isAnimationActive={false}
+                                    >
+                                        {shown.map((hour) => (
+                                            <Cell
+                                                key={hour.hour}
+                                                fill={
+                                                    hour.hour === peak.hour
+                                                        ? "var(--viz-2)"
+                                                        : "var(--viz-1)"
+                                                }
+                                            />
+                                        ))}
+                                    </Bar>
+                                </BarChart>
+                            </ResponsiveContainer>
+                        </div>
+                    )}
+                    <p className="mt-2 text-xs text-muted-foreground tabular-nums">
+                        {count.toLocaleString()} sales worth {money(total)}{" "}
+                        between {label(first)} and {label(last + 1)}.
+                    </p>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+function HourFigure({
+    label,
+    value,
+    note,
+    marker,
+}: {
+    label: string;
+    value: string;
+    note: string;
+    marker?: string;
+}) {
+    return (
+        <div className="min-w-0 px-3 py-2.5">
+            <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                {marker && (
+                    <span
+                        className="size-2 rounded-sm"
+                        style={{ background: marker }}
+                        aria-hidden
+                    />
+                )}
+                {label}
+            </dt>
+            <dd className="mt-0.5 truncate text-base font-semibold tabular-nums">
+                {value}
+            </dd>
+            <dd className="truncate text-xs text-muted-foreground tabular-nums">
+                {note}
+            </dd>
         </div>
     );
 }

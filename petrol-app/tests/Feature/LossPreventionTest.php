@@ -3,6 +3,8 @@
 use App\Models\Attendant;
 use App\Models\AuditLog;
 use App\Models\CashTransfer;
+use App\Models\CreditEntry;
+use App\Models\Customer;
 use App\Models\Device;
 use App\Models\Expense;
 use App\Models\FuelProduct;
@@ -345,6 +347,27 @@ it('restores stock for fuel returned to the tank and refuses a second cancellati
     $this->post(at("sales/{$sale->id}/void"), ['reason' => 'Again', 'type' => SaleReversal::DUPLICATE])->assertSessionHasErrors('reason');
     expect(bookLitres($yard['tank']))->toBe(5_000_000)
         ->and($this->asTenant('acme', fn () => SaleReversal::query()->count()))->toBe(1);
+});
+
+it('cancels a credit sale and gives the customer the credit back', function () {
+    $yard = forecourt();
+    $this->post(at('customers'), ['name' => 'Fleet Co', 'kind' => 'fleet', 'credit_limit' => '5000.00'])->assertSessionHasNoErrors();
+    $customer = $this->asTenant('acme', fn () => Customer::query()->sole());
+    $this->post(at('sales'), [
+        'nozzle_id' => $yard['nozzle'],
+        'litres' => '40',
+        'attendant_id' => $yard['attendant'],
+        'collected_by' => 'cashier',
+        'payments' => [['method_id' => $yard['credit'], 'amount' => '400.00', 'customer_id' => $customer->id]],
+    ])->assertSessionHasNoErrors();
+    $sale = $this->asTenant('acme', fn () => FuelSale::query()->sole());
+
+    cancelSale($sale->id, 'Keyed against the wrong customer', SaleReversal::NOT_DISPENSED);
+
+    $void = $this->asTenant('acme', fn () => CreditEntry::query()->where('kind', CreditEntry::VOID)->sole());
+    expect($void->amount_minor)->toBe(-40000)
+        ->and(strlen((string) $void->idempotency_key))->toBeLessThanOrEqual(64)
+        ->and($this->asTenant('acme', fn () => (int) CreditEntry::query()->where('customer_id', $customer->id)->sum('amount_minor')))->toBe(0);
 });
 
 it('does not let the seller decide on cancelling their own sale and holds the shift until decided', function () {
