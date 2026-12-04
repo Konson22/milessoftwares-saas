@@ -6,7 +6,7 @@ import { Input } from '@miles/ui/components/ui/input';
 import { CurrencySelect } from '@/components/currency-select';
 import { Field, Select } from '@/components/field';
 import { useMoney } from '@/lib/use-money';
-import { store } from '@/routes/expenses';
+import { approve, reject, store } from '@/routes/expenses';
 import { store as storeCategory } from '@/routes/expenses/categories';
 import {
     end,
@@ -22,6 +22,9 @@ type Expense = {
     amountMinor: number;
     paidFrom: string;
     incurredOn: string;
+    status: string | null;
+    mine: boolean;
+    decisionNote: string | null;
 };
 
 export default function Expenses({
@@ -56,16 +59,60 @@ export default function Expenses({
             <Head title="Expenses" />
             <PageHeader
                 title="Expenses"
-                description="An expense paid from the drawer tells Finance the cash left. Bank and petty stay local."
+                description="Cash paid from the drawer leaves it only when a second person approves; then Finance is told. Bank and petty stay local."
             />
             <Panel className="mb-4">
                 <PanelBody>
-                    <ul className="text-sm">
+                    <ul className="grid gap-2 text-sm">
                         {expenses.map((expense) => (
-                            <li key={expense.id}>
-                                {expense.incurredOn} {expense.description}{' '}
-                                {money(expense.amountMinor)} from{' '}
-                                {expense.paidFrom}
+                            <li key={expense.id} className="border-b pb-2">
+                                <p>
+                                    {expense.incurredOn} {expense.description}{' '}
+                                    {money(expense.amountMinor)} from{' '}
+                                    {expense.paidFrom}
+                                    {expense.status === 'pending' &&
+                                        ' · waiting for approval, still in the drawer'}
+                                    {expense.status === 'rejected' &&
+                                        ' · refused'}
+                                    {expense.decisionNote &&
+                                        ` · ${expense.decisionNote}`}
+                                </p>
+                                {canManage &&
+                                    expense.status === 'pending' &&
+                                    !expense.mine && (
+                                        <div className="mt-1 flex flex-wrap gap-2">
+                                            <Form
+                                                {...approve.form(expense.id)}
+                                                className="flex gap-2"
+                                            >
+                                                <Input
+                                                    name="decision_note"
+                                                    placeholder="Note (optional)"
+                                                    aria-label="Approval note"
+                                                />
+                                                <Button type="submit">
+                                                    Approve payout
+                                                </Button>
+                                            </Form>
+                                            <Form
+                                                {...reject.form(expense.id)}
+                                                className="flex gap-2"
+                                            >
+                                                <Input
+                                                    name="decision_note"
+                                                    placeholder="Why it is refused"
+                                                    aria-label="Refusal note"
+                                                    required
+                                                />
+                                                <Button
+                                                    type="submit"
+                                                    variant="outline"
+                                                >
+                                                    Refuse
+                                                </Button>
+                                            </Form>
+                                        </div>
+                                    )}
                             </li>
                         ))}
                     </ul>

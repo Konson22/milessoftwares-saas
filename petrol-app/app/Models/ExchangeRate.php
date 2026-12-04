@@ -52,4 +52,25 @@ class ExchangeRate extends Model
             })
             ->first();
     }
+
+    /**
+     * The rate in force at a moment (the open rate when the moment is now).
+     */
+    public static function at(string $branchId, string $from, string $to, \DateTimeInterface $moment): ?self
+    {
+        if ($from === $to) {
+            return null;
+        }
+
+        return static::query()
+            ->where('branch_id', $branchId)
+            ->where('effective_from', '<=', $moment)
+            ->where(fn ($query) => $query->whereNull('effective_to')->orWhere('effective_to', '>', $moment))
+            ->where(function ($query) use ($from, $to) {
+                $query->where(fn ($pair) => $pair->where('base_currency', $from)->where('quote_currency', $to))
+                    ->orWhere(fn ($pair) => $pair->where('base_currency', $to)->where('quote_currency', $from));
+            })
+            ->orderByDesc('effective_from')
+            ->first();
+    }
 }

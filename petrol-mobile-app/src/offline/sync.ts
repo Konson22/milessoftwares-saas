@@ -6,7 +6,7 @@ import { getPage } from '@/lib/pages';
 import { useAuth } from '@/store/auth';
 
 import { scope, storeKit, type Kit } from './cache';
-import { queuedFor, useOutbox } from './outbox';
+import { kitHeaders, queuedFor, useOutbox } from './outbox';
 
 const SEND_EVERY_MS = 20_000;
 const PROBE_EVERY_MS = 15_000;
@@ -56,7 +56,7 @@ export function syncNow(): Promise<void> {
 /** The kit and the pages a seller needs (getPage keeps every page it loads). */
 async function keepForOffline(): Promise<void> {
   try {
-    await storeKit(await request<Kit>('GET', 'v1/outbox/kit'));
+    await storeKit(await request<Kit>('GET', 'v1/outbox/kit', undefined, await kitHeaders()));
   } catch {
     // No permission for the kit, or unreachable: what was kept stays.
   }

@@ -81,110 +81,6 @@ beforeEach(function () {
     $this->platform()->moduleEvents = [];
 });
 
-/**
- * @return list<string>
- */
-function petrolPermissions(): array
-{
-    return array_values(array_filter(
-        (new ReflectionClass(Permissions::class))->getConstants(),
-        fn (mixed $value): bool => is_string($value) && substr_count($value, '.') === 2,
-    ));
-}
-
-function at(string $path = ''): string
-{
-    return test()->workspaceUrl('acme', $path);
-}
-
-/**
- * @return list<string>
- */
-function financeEvents(): array
-{
-    return array_map(
-        fn (array $event) => Envelope::fromArray($event)->eventType,
-        test()->platform()->moduleEvents['finance'] ?? [],
-    );
-}
-
-function manager(?User $user = null): User
-{
-    $member = test()->actingAsMember('acme', petrolPermissions(), branch: test()->juba, user: $user);
-    assert($member instanceof User);
-
-    return $member;
-}
-
-/**
- * A station ready to sell: PMS at 10.00, 5,000 L in tank T1, nozzle N1, one attendant, an open shift.
- *
- * @return array{tank: string, nozzle: string, attendant: string, shift: string, cash: string, credit: string}
- */
-function forecourt(): array
-{
-    manager();
-    test()->post(at('settings/station'), [
-        'code' => 'JUBA',
-        'collection_mode' => 'both',
-        'low_stock_percent' => 15,
-        'active' => 1,
-    ])->assertSessionHasNoErrors();
-
-    test()->post(at('products'), ['name' => 'Petrol', 'code' => 'PMS', 'active' => 1])->assertSessionHasNoErrors();
-    $product = test()->asTenant('acme', fn () => FuelProduct::query()->where('code', 'PMS')->sole());
-    test()->post(at('settings/prices'), ['fuel_product_id' => $product->id, 'selling_price' => '10.00'])->assertSessionHasNoErrors();
-
-    test()->post(at('tanks'), [
-        'fuel_product_id' => $product->id,
-        'name' => 'Tank 1',
-        'code' => 'T1',
-        'capacity' => '20000',
-        'status' => 'active',
-    ])->assertSessionHasNoErrors();
-    $tank = test()->asTenant('acme', fn () => Tank::query()->where('code', 'T1')->sole());
-    test()->post(at("tanks/{$tank->id}/opening"), ['litres' => '5000', 'cost' => '8.00'])->assertSessionHasNoErrors();
-
-    test()->post(at('pumps'), ['name' => 'Pump 1', 'code' => 'P1', 'status' => 'active'])->assertSessionHasNoErrors();
-    $pump = test()->asTenant('acme', fn () => Pump::query()->where('code', 'P1')->sole());
-    test()->post(at("pumps/{$pump->id}/nozzles"), [
-        'fuel_product_id' => $product->id,
-        'name' => 'Nozzle 1',
-        'code' => 'N1',
-    ])->assertSessionHasNoErrors();
-    $nozzle = test()->asTenant('acme', fn () => Nozzle::query()->where('code', 'N1')->sole());
-    test()->post(at("nozzles/{$nozzle->id}/connect"), ['tank_id' => $tank->id])->assertSessionHasNoErrors();
-
-    test()->post(at('attendants'), [
-        'name' => 'Amina',
-        'employee_code' => 'A1',
-        'active' => 1,
-        'at_station' => 1,
-    ])->assertSessionHasNoErrors();
-    $attendant = test()->asTenant('acme', fn () => Attendant::query()->where('employee_code', 'A1')->sole());
-
-    test()->post(at('shifts'), [
-        'opening_float' => '100.00',
-        'openings' => [['nozzle_id' => $nozzle->id, 'reading' => '1000']],
-    ])->assertRedirect();
-    $shift = test()->asTenant('acme', fn () => Shift::query()->where('status', Shift::OPEN)->sole());
-    test()->post(at("shifts/{$shift->id}/assignments"), [
-        'attendant_id' => $attendant->id,
-        'nozzle_id' => $nozzle->id,
-    ])->assertSessionHasNoErrors();
-
-    $methods = test()->asTenant('acme', fn () => PaymentMethod::query()->where('branch_id', test()->juba)->pluck('id', 'code'));
-
-    return [
-        'tank' => $tank->id,
-        'nozzle' => $nozzle->id,
-        'attendant' => $attendant->id,
-        'shift' => $shift->id,
-        'cash' => (string) $methods['CASH'],
-        'credit' => (string) $methods['CREDIT'],
-    ];
-}
-
 it('sells fuel once, reduces the tank, and does not post the same sale again', function () {
     $yard = forecourt();
     $payload = [
@@ -248,7 +144,7 @@ it('restores stock when a sale is voided', function () {
     ])->assertRedirect();
     $sale = $this->asTenant('acme', fn () => FuelSale::query()->sole());
 
-    $this->post(at("sales/{$sale->id}/void"), ['reason' => 'Wrong nozzle'])->assertSessionHasNoErrors();
+    cancelSale($sale->id, 'Wrong nozzle');
 
     expect($this->asTenant('acme', fn () => Tank::query()->findOrFail($yard['tank'])->quantity_milli))->toBe(5_000_000)
         ->and($sale->fresh()->status)->toBe(FuelSale::VOIDED)
@@ -267,7 +163,7 @@ it('lists the day\'s sales with filters and counts only posted ones in the total
         ])->assertRedirect();
     }
     $voided = $this->asTenant('acme', fn () => FuelSale::query()->where('quantity_milli', 50_000)->sole());
-    $this->post(at("sales/{$voided->id}/void"), ['reason' => 'Wrong nozzle'])->assertSessionHasNoErrors();
+    cancelSale($voided->id, 'Wrong nozzle');
 
     $this->get(at('sales'))
         ->assertOk()
@@ -403,11 +299,19 @@ it('receives a delivery into the tank and posts one bill', function () {
         'purchase_line_id' => $line->id,
         'tank_id' => $yard['tank'],
         'declared' => '1000',
-        'measured' => '990',
+        'before' => '5000',
         'unit_cost' => '7.50',
     ])->assertSessionHasNoErrors();
+    $receipt = $this->asTenant('acme', fn () => FuelReceipt::query()->sole());
+    $this->post(at("deliveries/{$receipt->id}/complete"), ['after' => '5990'])->assertSessionHasNoErrors();
+    expect($this->asTenant('acme', fn () => Tank::query()->findOrFail($yard['tank'])->quantity_milli))->toBe(5_000_000)
+        ->and(financeEvents())->not->toContain('finance.bill.received');
+    manager();
+    $this->post(at("deliveries/{$receipt->id}/approve"))->assertSessionHasNoErrors();
+    $this->post(at("deliveries/{$receipt->id}/approve"))->assertSessionHasNoErrors();
 
     expect($this->asTenant('acme', fn () => Tank::query()->findOrFail($yard['tank'])->quantity_milli))->toBe(5_990_000)
+        ->and($this->asTenant('acme', fn () => FuelReceipt::query()->sole()->received_milli))->toBe(990_000)
         ->and($this->asTenant('acme', fn () => FuelReceipt::query()->count()))->toBe(1)
         ->and(array_count_values(financeEvents())['finance.bill.received'] ?? 0)->toBe(1);
 });
@@ -816,10 +720,17 @@ it('keeps a fuel receipt on the rate it used and values the tank in the workspac
         'purchase_line_id' => $line->id,
         'tank_id' => $yard['tank'],
         'declared' => '10',
-        'measured' => '10',
+        'before' => '5000',
         'unit_cost' => '1.00',
         'currency' => 'USD',
     ])->assertSessionHasNoErrors();
+    $pending = $this->asTenant('acme', fn () => FuelReceipt::query()->sole());
+    $this->post(at("deliveries/{$pending->id}/complete"), ['after' => '5010'])->assertSessionHasNoErrors();
+    $receiver = auth()->user();
+    manager();
+    $this->post(at("deliveries/{$pending->id}/approve"))->assertSessionHasNoErrors();
+    $this->actingAsMember('acme', petrolPermissions(), owner: true, user: $receiver);
+    $this->put(at('branch'), ['branch_id' => $this->juba])->assertRedirect();
 
     $this->post(at('rates'), [
         'base_currency' => 'USD',
@@ -1055,9 +966,12 @@ it('keeps attendant cash until the cashier counts it, then moves only the counte
 
         return [$cash->drawer($yard['shift']), $cash->drawer($yard['shift'], 'USD')];
     });
+    $dispute = $this->asTenant('acme', fn () => ShiftException::query()->where('type', 'cash_dispute')->sole());
     expect($disputed->status)->toBe(CashTransfer::DISPUTED)
         ->and($disputed->declared_minor)->toBe(4000)
         ->and($disputed->counted_minor)->toBe(3000)
+        ->and($dispute->difference_value)->toBe(-1000)
+        ->and($dispute->unit)->toBe('SSP')
         ->and($drawers[0])->toBe(19000)
         ->and($drawers[1])->toBe(0)
         ->and($this->asTenant('acme', fn () => app(Custody::class)->attendantHeld($yard['shift'], $yard['attendant'], 'SSP')))->toBe(1000)
@@ -1119,7 +1033,10 @@ it('keeps attendant cash until the cashier counts it, then moves only the counte
     $this->post(at("cash/deposits/{$deposit->id}/confirm"))->assertSessionHasErrors('deposit');
     $this->actingAsMember('acme', petrolPermissions(), user: $seller, branch: $this->juba);
     $this->put(at('branch'), ['branch_id' => $this->juba])->assertRedirect();
-    $this->post(at("cash/deposits/{$deposit->id}/confirm"))->assertSessionHasNoErrors();
+    $this->post(at("cash/deposits/{$deposit->id}/confirm"), ['confirmed' => '19.00'])->assertSessionHasNoErrors();
+    $shortfall = $this->asTenant('acme', fn () => ShiftException::query()->where('type', 'bank_shortfall')->sole());
+    expect($shortfall->difference_value)->toBe(-100)
+        ->and($shortfall->severity)->toBe(ShiftException::CRITICAL);
     expect($this->asTenant('acme', fn () => BankDeposit::query()->whereKey($deposit->id)->value('status')))->toBe(BankDeposit::CONFIRMED)
         ->and($this->asTenant('acme', fn () => app(Custody::class)->safeBalance($safe->fresh(), 'SSP')))->toBe(3000)
         ->and($this->asTenant('acme', fn () => FuelSale::query()->count()))->toBe(1);
@@ -1162,7 +1079,7 @@ it('keeps attendant cash until the cashier counts it, then moves only the counte
             ->where('overview.operations.cashierHeldMinor', 14000)
             ->where('overview.operations.safeHeldMinor', 3000)
             ->where('overview.operations.depositsInTransitMinor', 0)
-            ->where('overview.operations.depositsConfirmedMinor', 2000)
+            ->where('overview.operations.depositsConfirmedMinor', 1900)
             ->where('overview.operations.remittedMinor', 9000)
             ->where('overview.operations.pendingTransfers', 1)
             ->where('overview.operations.shortageMinor', 1500)
@@ -1335,8 +1252,8 @@ it('puts a cashier cash sale in the drawer once and takes it back when the sale 
         ->and($this->asTenant('acme', fn () => FuelSale::query()->count()))->toBe(1);
 
     $sale = $this->asTenant('acme', fn () => FuelSale::query()->sole());
-    $this->post(at("sales/{$sale->id}/void"), ['reason' => 'Wrong nozzle'])->assertSessionHasNoErrors();
-    $this->post(at("sales/{$sale->id}/void"), ['reason' => 'Wrong nozzle'])->assertSessionHasErrors('reason');
+    cancelSale($sale->id, 'Wrong nozzle');
+    $this->post(at("sales/{$sale->id}/void"), ['reason' => 'Wrong nozzle', 'type' => 'not_dispensed'])->assertSessionHasErrors('reason');
 
     expect($this->asTenant('acme', fn () => app(Cashbook::class)->drawer($yard['shift'])))->toBe(10000)
         ->and($this->asTenant('acme', fn () => CashMovement::query()->where('kind', CashMovement::SALE_VOID)->count()))->toBe(1)
@@ -1357,7 +1274,7 @@ it('keeps a split payment and a US dollar sale in their own cash balances', func
         ],
     ])->assertSessionHasNoErrors();
     $split = $this->asTenant('acme', fn () => FuelSale::query()->sole());
-    $this->post(at("sales/{$split->id}/void"), ['reason' => 'Mixed tender'])->assertSessionHasErrors('reason');
+    $this->post(at("sales/{$split->id}/void"), ['reason' => 'Mixed tender', 'type' => 'not_dispensed'])->assertSessionHasErrors('reason');
 
     $product = $this->asTenant('acme', fn () => FuelProduct::query()->where('code', 'PMS')->sole());
     $this->actingAsMember('acme', petrolPermissions(), owner: true);
@@ -1380,7 +1297,7 @@ it('keeps a split payment and a US dollar sale in their own cash balances', func
         'payments' => [['method_id' => $yard['cash'], 'amount' => '1.00']],
     ])->assertSessionHasNoErrors();
     $dollar = $this->asTenant('acme', fn () => FuelSale::query()->where('currency', 'USD')->sole());
-    $this->post(at("sales/{$dollar->id}/void"), ['reason' => 'Wrong currency'])->assertSessionHasNoErrors();
+    cancelSale($dollar->id, 'Wrong currency');
 
     $drawers = $this->asTenant('acme', function () use ($yard) {
         $cash = app(Cashbook::class);
@@ -2351,7 +2268,7 @@ it('holds a delivery until approval and subtracts fuel sold while the tanker unl
     ])->assertSessionHasErrors('supplier_reference');
 });
 
-it('keeps a delivery provisional when the closing dip is missing', function () {
+it('keeps an unmeasured delivery out of stock until approved with a note', function () {
     $yard = forecourt();
     $this->post(at('suppliers'), ['name' => 'Nile Fuel'])->assertSessionHasNoErrors();
     $supplier = $this->asTenant('acme', fn () => Supplier::query()->sole());
@@ -2363,13 +2280,23 @@ it('keeps a delivery provisional when the closing dip is missing', function () {
         'unit_cost' => '8.00',
     ])->assertSessionHasNoErrors();
     $receipt = $this->asTenant('acme', fn () => FuelReceipt::query()->sole());
-    $this->post(at("deliveries/{$receipt->id}/complete"), ['accepted' => '100'])->assertSessionHasNoErrors();
+    $this->post(at("deliveries/{$receipt->id}/complete"), ['accepted' => '100'])->assertSessionHasErrors('after');
+    $this->post(at("deliveries/{$receipt->id}/complete"), [
+        'accepted' => '100',
+        'unmeasured_reason' => 'Dipstick broken, gauge offline',
+    ])->assertSessionHasNoErrors();
+    $flag = $this->asTenant('acme', fn () => ShiftException::query()->where('type', 'delivery_unmeasured')->sole());
+    expect($flag->severity)->toBe(ShiftException::CRITICAL)
+        ->and($flag->source_id)->toBe($receipt->id);
     $approver = $this->platformUser(['name' => 'Receiver']);
     $this->actingAsMember('acme', petrolPermissions(), user: $approver, branch: $this->juba);
     $this->put(at('branch'), ['branch_id' => $this->juba])->assertRedirect();
-    $this->post(at("deliveries/{$receipt->id}/approve"))->assertSessionHasErrors('receipt');
-    expect($this->asTenant('acme', fn () => FuelReceipt::query()->whereKey($receipt->id)->value('reconciliation')))->toBe('provisional')
+    $this->post(at("deliveries/{$receipt->id}/approve"))->assertSessionHasErrors('approval_note');
+    expect($this->asTenant('acme', fn () => FuelReceipt::query()->whereKey($receipt->id)->value('reconciliation')))->toBe('unmeasured')
         ->and($this->asTenant('acme', fn () => Tank::query()->findOrFail($yard['tank'])->quantity_milli))->toBe(5_000_000);
+    $this->post(at("deliveries/{$receipt->id}/approve"), ['approval_note' => 'Waybill and seals checked'])->assertSessionHasNoErrors();
+    expect($this->asTenant('acme', fn () => Tank::query()->findOrFail($yard['tank'])->quantity_milli))->toBe(5_100_000)
+        ->and($this->asTenant('acme', fn () => ShiftException::query()->whereKey($flag->id)->value('status')))->toBe(ShiftException::OPEN);
 });
 
 it('flags water from a dip and keeps test fuel out of customer sales', function () {
@@ -2401,7 +2328,12 @@ it('flags water from a dip and keeps test fuel out of customer sales', function 
         'collected_by' => 'cashier',
         'payments' => [['method_id' => $yard['cash'], 'amount' => '10.00']],
     ])->assertSessionHasErrors('nozzle_id');
+    // The person who measured the water cannot clear the hold themselves.
+    $this->post(at("tanks/{$yard['tank']}/water"), ['note' => 'Water drained'])->assertSessionHasErrors('note');
+    $measurer = auth()->user();
+    manager($approver);
     $this->post(at("tanks/{$yard['tank']}/water"), ['note' => 'Water drained'])->assertSessionHasNoErrors();
+    manager($measurer);
     $this->post(at('calibration/draws'), [
         'nozzle_id' => $yard['nozzle'],
         'tank_id' => $yard['tank'],
@@ -2612,7 +2544,7 @@ it('takes payments in the currency of the price and voids in the books currency'
         ->and($sale->total_minor)->toBe(50000)
         ->and($sale->reporting_total_minor)->toBe(10_000_000);
 
-    $this->post(at("sales/{$sale->id}/void"), ['reason' => 'Wrong grade'])->assertSessionHasNoErrors();
+    cancelSale($sale->id, 'Wrong grade');
     $void = collect($this->platform()->moduleEvents['finance'] ?? [])
         ->map(fn (array $event) => Envelope::fromArray($event))
         ->first(fn (Envelope $event) => $event->eventType === 'finance.invoice.voided');

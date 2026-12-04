@@ -61,6 +61,15 @@ class FuelReceipt extends Model
             'total_minor' => 'integer',
             'received_at' => 'datetime',
             'approved_at' => 'datetime',
+            'started_at' => 'datetime',
+            'completed_at' => 'datetime',
+            'ordered_milli' => 'integer',
+            'received_milli' => 'integer',
+            'before_milli' => 'integer',
+            'after_milli' => 'integer',
+            'dispensed_milli' => 'integer',
+            'expected_milli' => 'integer',
+            'receiving_variance_milli' => 'integer',
         ];
     }
 

@@ -66,6 +66,7 @@ class ShiftController extends Controller
             'id' => $shift->id,
             'number' => $shift->number,
             'status' => $shift->status,
+            'reconciliation' => $shift->reconciliation_status,
             'businessDate' => $shift->business_date->toDateString(),
             'schedule' => $shift->schedule_id === null ? null : $schedules->get($shift->schedule_id),
             'openedAt' => $shift->opened_at->toIso8601String(),
@@ -145,6 +146,9 @@ class ShiftController extends Controller
                 'id' => $shift->id,
                 'number' => $shift->number,
                 'status' => $shift->status,
+                'reconciliation' => $shift->reconciliation_status,
+                'unresolved' => ShiftException::query()->where('shift_id', $shift->id)->whereIn('status', ShiftException::UNRESOLVED)->count(),
+                'cashByCurrency' => $shift->cash_by_currency,
                 'businessDate' => $shift->business_date->toDateString(),
                 'openingFloatMinor' => $shift->opening_float_minor,
                 'countedDrawerMinor' => $shift->counted_drawer_minor,
@@ -309,7 +313,7 @@ class ShiftController extends Controller
             'reading' => ['required', Volume::rule()],
             'reason' => ['required', 'string', 'max:255'],
         ]);
-        $shifts->correct($reading, Volume::toMilli($validated['reading']), $this->member($request), $validated['reason']);
+        $shifts->correct($reading, Volume::toMilli($validated['reading']), $validated['reason'], $this->member($request));
 
         return back()->with('success', 'Meter reading corrected.');
     }

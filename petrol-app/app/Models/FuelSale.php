@@ -48,6 +48,12 @@ class FuelSale extends Model
 
     public const VOIDED = 'voided';
 
+    /** Recorded on the web, or online from the phone. */
+    public const WEB = 'web';
+
+    /** Queued on a phone while the station could not be reached. */
+    public const OFFLINE = 'offline';
+
     protected $guarded = ['organization_id'];
 
     protected function casts(): array
@@ -59,6 +65,9 @@ class FuelSale extends Model
             'cost_minor' => 'integer',
             'sold_at' => 'datetime',
             'voided_at' => 'datetime',
+            'device_time' => 'datetime',
+            'received_at' => 'datetime',
+            'clock_flag' => 'boolean',
         ];
     }
 

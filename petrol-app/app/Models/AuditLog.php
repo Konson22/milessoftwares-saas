@@ -31,6 +31,16 @@ class AuditLog extends Model
 
     protected $guarded = ['organization_id'];
 
+    /**
+     * Append-only: a row is never changed or removed. PostgreSQL enforces
+     * the same with a trigger (2026_12_04_100000_operational_integrity).
+     */
+    protected static function booted(): void
+    {
+        static::updating(fn () => throw new \LogicException('The audit log is append-only.'));
+        static::deleting(fn () => throw new \LogicException('The audit log is append-only.'));
+    }
+
     protected function casts(): array
     {
         return [

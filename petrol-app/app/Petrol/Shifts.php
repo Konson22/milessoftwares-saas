@@ -6,10 +6,12 @@ use App\Models\Attendant;
 use App\Models\AttendantHandover;
 use App\Models\AttendantStation;
 use App\Models\CashMovement;
+use App\Models\Expense;
 use App\Models\FuelSale;
 use App\Models\MeterReading;
 use App\Models\Nozzle;
 use App\Models\NozzleEvent;
+use App\Models\SaleReversal;
 use App\Models\Shift;
 use App\Models\ShiftAssignment;
 use App\Models\ShiftException;
@@ -36,6 +38,9 @@ class Shifts
         private readonly Outbox $outbox,
         private readonly Audit $audit,
         private readonly DocumentNumbers $numbers,
+        private readonly MeterContinuity $meters,
+        private readonly ShiftExceptions $exceptions,
+        private readonly ShiftChecks $checks,
     ) {}
 
     /**
@@ -103,8 +108,10 @@ class Shifts
                     ->get();
 
                 foreach ($nozzles as $nozzle) {
-                    $reading = $given[$nozzle->id] ?? $this->lastReading($nozzle->id);
+                    $expected = $this->meters->expected($nozzle->id, $shift->id);
+                    $reading = $given[$nozzle->id] ?? $expected['milli'] ?? 0;
                     $this->writeReading($shift, $nozzle, MeterReading::OPENING, $reading, $by);
+                    $this->meters->check($shift, $nozzle, $reading, $expected, $by);
                 }
 
                 $this->audit->record($by, 'shift.opened', $shift, null, ['number' => $shift->number], $station->branch_id);
@@ -152,7 +159,9 @@ class Shifts
             }
 
             if (! MeterReading::query()->where('shift_id', $locked->id)->where('nozzle_id', $nozzle->id)->where('kind', MeterReading::OPENING)->exists()) {
-                $this->writeReading($locked, $nozzle, MeterReading::OPENING, $this->lastReading($nozzle->id), $by);
+                $expected = $this->meters->expected($nozzle->id, $locked->id);
+                $this->writeReading($locked, $nozzle, MeterReading::OPENING, $expected['milli'] ?? 0, $by);
+                $this->meters->check($locked, $nozzle, $expected['milli'] ?? 0, $expected, $by);
             }
 
             $assignment = ShiftAssignment::query()->create([
@@ -224,12 +233,23 @@ class Shifts
                 throw ValidationException::withMessages(['reading' => 'The closing reading cannot be below the opening reading.']);
             }
 
+            // The first reading is kept, the person who read it stays on the
+            // row, and the corrector is recorded beside them.
             $before = $reading->reading_milli;
-            $reading->forceFill(['reading_milli' => $milli, 'recorded_by' => $by->id])->save();
+            $reading->forceFill([
+                'reading_milli' => $milli,
+                'original_milli' => $reading->original_milli ?? $before,
+                'corrected_by' => $by->id,
+                'corrected_at' => now(),
+            ])->save();
             $this->audit->record($by, 'meter.corrected', $reading, ['reading_milli' => $before], [
                 'reading_milli' => $milli,
                 'reason' => $reason,
             ], $shift->branch_id);
+            if ($reading->kind === MeterReading::OPENING) {
+                $nozzle = Nozzle::query()->findOrFail($reading->nozzle_id);
+                $this->meters->check($shift, $nozzle, $milli, $this->meters->expected($nozzle->id, $shift->id), $by);
+            }
 
             return $reading;
         });
@@ -335,6 +355,7 @@ class Shifts
             ])->save();
 
             $this->audit->record($by, 'shift.submitted', $locked, ['status' => $before], ['status' => $locked->status], $locked->branch_id);
+            $this->checks->run($locked, $by);
 
             return $locked;
         });
@@ -357,6 +378,19 @@ class Shifts
             if ($locked->submitted_by === $by->id) {
                 throw ValidationException::withMessages(['shift' => 'Someone else has to approve a closing you submitted.']);
             }
+            if (MeterReading::query()->where('shift_id', $locked->id)->where('corrected_by', $by->id)->exists()) {
+                throw ValidationException::withMessages(['shift' => 'You corrected a meter reading on this shift. Someone else has to approve it.']);
+            }
+
+            if (SaleReversal::query()->where('shift_id', $locked->id)->where('status', SaleReversal::PENDING)->exists()) {
+                throw ValidationException::withMessages(['shift' => 'A sale cancellation on this shift is waiting for a decision.']);
+            }
+            if (Expense::query()->where('shift_id', $locked->id)->where('approval_status', Expense::PENDING)->exists()) {
+                throw ValidationException::withMessages(['shift' => 'A drawer expense on this shift is waiting for a decision.']);
+            }
+
+            // Reversals decided since the closing change what is accounted for.
+            $this->checks->run($locked, $by);
 
             $pendingHandovers = AttendantHandover::query()
                 ->where('shift_id', $locked->id)
@@ -398,6 +432,13 @@ class Shifts
                 'approved_at' => now(),
                 'expected_cash_minor' => $figures['expected_minor'],
                 'cash_difference_minor' => $figures['difference_minor'],
+                'cash_by_currency' => array_values(array_map(fn (array $row) => [
+                    'currency' => $row['currency'],
+                    'expected_minor' => $row['expected_minor'],
+                    'counted_minor' => $row['counted_minor'],
+                    'difference_minor' => $row['counted_minor'] === null ? null : $row['counted_minor'] - $row['expected_minor'],
+                ], $figures['cashByCurrency'])),
+                'reconciliation_status' => Shift::UNRECONCILED,
             ])->save();
 
             if ($figures['difference_minor'] !== 0) {
@@ -419,8 +460,11 @@ class Shifts
                 'difference_minor' => $figures['difference_minor'],
                 'exception_note' => $exceptionNote === '' ? null : $exceptionNote,
             ], $locked->branch_id);
+            // Operational closure is done; final reconciliation waits for
+            // every exception on the shift to be settled.
+            $this->exceptions->settle($locked->id, $by);
 
-            return $locked;
+            return $locked->refresh();
         });
     }
 

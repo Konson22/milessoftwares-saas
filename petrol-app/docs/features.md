@@ -10,7 +10,7 @@ Company-wide pages (Home is per station; Stations, Staff, Inventory, and the ope
 
 **Home** shows the open shift, today's posted sales, tanks at or below the station's low-stock threshold, shifts waiting for approval, and credit still owed. A branch that is not a station yet can be set up from here.
 
-**Operations dashboard** is company-wide, for the branches the member may report on. Totals are in the workspace currency. It covers sales against the previous period, litres, profit, stock quantity and value, cash and credit, approved shortages and overages, tank variance, open shifts, and shifts waiting for approval. It also lists each station, product mix, payment mix, who is on duty, and alerts. Cash taken to the office is not added to sales. An open shift that has not been approved is not a shortage.
+**Operations dashboard** is company-wide, for the branches the member may report on. Totals are in the workspace currency. It covers sales against the previous period, litres, profit, stock quantity and value, cash and credit, approved shortages and overages, tank variance, open shifts, and shifts waiting for approval. It also lists each station, product mix, payment mix, who is on duty, and alerts. A loss-control section shows, for the period, litres metered against litres accounted for and their value at the price in force, drawer shortages and overages per currency, open tank and delivery differences, pending cancellations and drawer expenses, critical and warning exceptions, refused phone sales, phones holding unsent items, and approved shifts not yet reconciled. Cash taken to the office is not added to sales. An open shift that has not been approved is not a shortage.
 
 ## Management
 
@@ -22,19 +22,27 @@ Company-wide pages (Home is per station; Stations, Staff, Inventory, and the ope
 
 ## Operations
 
-**Sales** record litres (or an amount) against a nozzle on the open shift. Payments must add up to the price. Methods are cash, mobile money, bank transfer, and credit. The same idempotency key never posts twice. A sale cannot take the tank below zero. Voiding returns the litres and reverses the cash or credit. A sale paid with more than one non-credit method cannot be voided here, because Finance refunds one method. Cash plus credit can be voided; the refund is the cash portion.
+**Sales** record litres (or an amount) against a nozzle on the open shift. Payments must add up to the price. Methods are cash, mobile money, bank transfer, and credit. The same idempotency key never posts twice. A sale cannot take the tank below zero. A sale is priced at the moment it happened, using the price and exchange rate in force then.
 
-**Shifts** open with a cash float, take nozzle assignments, and close through submit, review, approve, reject, or reopen. Statuses are open, closing submitted, under review, approved, and rejected. The person who submitted the closing cannot approve it. Meter readings can be corrected before approval.
+**Cancelling a sale** is a request with a type, decided by a second person who is neither the requester nor the seller. *Not dispensed*, *recorded twice* and *fuel put back in the tank* return the litres to stock. *Refund* and *recorded wrongly* do not: the fuel left through the meter, so stock stays down and Finance receives a stock write-off for its cost. Either way the cash or credit is reversed. A sale on an approved shift cannot be cancelled, a shift cannot be approved while a cancellation waits, and more cancellations on one shift than the station's tolerance raise an exception. A sale paid with more than one non-credit method cannot be cancelled here, because Finance refunds one method. Cash plus credit can be; the refund is the cash portion.
+
+**Shifts** open with a cash float, take nozzle assignments, and close through submit, review, approve, reject, or reopen. Statuses are open, closing submitted, under review, approved, and rejected. The person who submitted the closing cannot approve it. A shift's opening meter is the nozzle's last closing (or an approved meter replacement). A different opening is accepted but raises a critical *meter gap*. Meter readings can be corrected before approval. The original reading, who corrected it and when are kept, and the person who corrected a reading on a shift cannot approve that shift.
+
+Approving a shift is **operational closure**: the drawer is counted and the shift is locked. A shift is **reconciled** only when every exception on it is resolved or its difference accepted; until then it shows as *closed, not yet reconciled*. Approval waits while a sale cancellation or a drawer expense on the shift is still undecided.
 
 **Assignments** put an attendant on a nozzle for a span of time. Closing an assignment does not close the station shift and does not move that attendant's cash. An attendant can be sent on a break and brought back, reassigned, or marked as departed.
 
 **Readings** are the opening and closing meter readings for the shift.
 
-**Reconciliation** compares metered litres with recorded sales, and the cash the shift should hold with the cash it has. The figures are derived from the rows, then copied onto the shift when it is approved.
+**Reconciliation** compares metered litres with what was sold, tested and cancelled with fuel returned, nozzle by nozzle, and the cash the shift should hold with the cash it has, currency by currency (SSP and USD are never added together). On submit and again on approval, a nozzle outside the station's tolerance raises a critical *metered vs sold* exception, a drawer difference raises a *cash count* exception, and a phone that still holds unsent sales raises *phone items unsent*. The figures are derived from the rows, then copied onto the shift when it is approved.
+
+**Source of truth.** Book stock is the stock movement ledger: sales, deliveries, tests, transfers and posted dip adjustments each move it exactly once. Meters and dips are evidence, reconciled against the ledger; they never post stock themselves. (Earlier versions stored a per-station "inventory mode" setting that was never used; it has been removed.)
 
 **Handovers** pass a nozzle from one attendant to the next: requested, verified by the incoming attendant, then approved or rejected.
 
-**Exceptions** stay on the shift after the reading or the cash is corrected. They move through open, under review, resolved, and closed, and a closed one can be reopened. Severity is warning or critical.
+**Exceptions** are the one register of differences: metered vs sold, meter gaps, tank dips, deliveries, cash counts, disputed handovers, bank shortfalls, sale cancellations, phone sales refused, and phone clocks. Each records what was expected, what was found, the difference, the shift or the station (when no shift was open), the attendant, nozzle or tank where known, and when it was detected. The system raises one exception per difference and updates it rather than raising it again. An exception describes a difference to explain, not a finding about a person. They move through open, under review, resolved, *difference accepted*, and closed, and a settled one can be reopened. Accepting a difference needs a person other than the one who recorded it, submitted the shift, or the attendant concerned. Severity is warning or critical.
+
+**Tolerances** (Settings → Tolerances) set how large a difference is accepted before it becomes an exception: litres and a percentage for fuel, dips and deliveries, the meter gap, the drawer difference per currency, and the number of sale cancellations per shift. Only the owner or an organisation-wide manager can change them, and every change is audited.
 
 **Service bay** is non-fuel work. A supervisor sets up bays and priced services. A technician records the vehicle, opens a work order, adds labour and parts, issues a part from the store (once), advances the job, and takes payment. A part on an estimate does not leave the store until it is issued. Job statuses are open, in progress, completed, invoiced, closed, and cancelled.
 
@@ -42,9 +50,11 @@ Company-wide pages (Home is per station; Stations, Staff, Inventory, and the ope
 
 **Products** are the fuel grades, with the selling price for the station. A new price does not rewrite sales already recorded.
 
-**Tanks** hold one grade. A tank is underground or aboveground, and active, out of service, or in maintenance. Opening stock is posted once, under a row lock, with the movement ledger. A dip (volume, dipstick, or gauge) stores the book quantity beside the physical quantity and does not itself change stock. A second person verifies it. An approved difference can then be posted as an adjustment. Water found in a tank can be cleared after verification. Depth-to-volume charts convert a dip to litres, piecewise between the points the station supplied. A new chart version leaves older measurements unchanged.
+**Tanks** hold one grade. A tank is underground or aboveground, and active, out of service, or in maintenance. Opening stock is posted once, under a row lock, with the movement ledger. A dip (volume, dipstick, or gauge) stores the book quantity beside the physical quantity and does not itself change stock. A second person verifies it. An approved difference can then be posted as an adjustment, with a reason. The adjustment is the difference found at the dip, not a recount against today's book, so sales or deliveries since the dip do not change it. Posting is idempotent, a dip older than a posted one is refused as stale, and a dip outside tolerance raises a *tank dip* exception. Water found in a tank can be cleared after verification. Depth-to-volume charts convert a dip to litres, piecewise between the points the station supplied. A new chart version leaves older measurements unchanged.
 
-**Deliveries** stay pending until a second person accepts a quantity. The measured quantity is what enters the tank. Sales during unloading are subtracted from the expected dip, using the stock movements those sales already posted. Meters are not deducted again. A delivery can also be received against a purchase order.
+**Deliveries** are the only way fuel is received, on the web, against a purchase order, or from the phone. Receiving starts with a dip before unloading (the book at that moment is kept). Completing it records the dip after; the accepted quantity defaults to what the dips show, adjusted for sales during unloading. Accepting a different quantity beyond tolerance needs a reason and raises a critical exception, and a delivery that could not be dipped needs a reason and is flagged *not measured*. A shortfall against the supplier's declared quantity raises *delivery shortage*. Stock and the supplier bill are posted only when a second person, who neither received nor measured it, approves. A note is required when the delivery is flagged. A delivery can also be rejected, and then nothing is posted. Tank capacity is checked at start and again at approval.
+
+**Drawer expenses** are recorded as pending. The cash leaves the drawer, and Finance is told, only when a second person approves; a refused expense leaves the drawer owing that cash.
 
 **Calibration** is pump proving. A test draw is recorded, approved, and returned to the tank. Test fuel is a stock movement, never a customer sale. Returning it posts one addition. Equipment events cover meter replacement, reset, rollover, and calibration.
 
@@ -84,7 +94,7 @@ Company-wide pages (Home is per station; Stations, Staff, Inventory, and the ope
 
 ## Settings
 
-**Station** covers the station code, hours, whether it is active, the low-stock percent, how cash is collected (attendant, cashier, or both), and whether variances are judged from sales or from meters. Shift schedules and payment methods are set here. The plan caps stations only when it includes `petrol.stations`.
+**Station** covers the station code, hours, whether it is active, the low-stock percent, and how cash is collected (attendant, cashier, or both). Shift schedules and payment methods are set here. The plan caps stations only when it includes `petrol.stations`.
 
 Exactly one station in a company is the Main Branch. The branch row stays in Miles Central. The flag does not grant access, and it does not move tanks, shifts, or sales off the branch that recorded them.
 
@@ -181,7 +191,9 @@ The sell form keeps working offline. The sale is stored on the phone and sent to
 
 Sending runs on opening the app, when the connection returns, and every 20 seconds while something waits. With no connection the phone asks the station every 15 seconds whether it answers again. **Send now** on the outbox screen sends immediately.
 
-The outbox lists what is waiting, what the station refused (try again, or let it go), and the last things sent. Letting go means the station never hears of it. Signing out does not delete the queue. A refused sale (the shift closed, a price missing) stays until a person retries or drops it. The station also accepts `cash.collect`, `expense.record`, `fuel.receive`, `shift.open`, and `cash.remit` on that same outbox. The phone itself only queues sales.
+Each queued sale carries the time it happened on the phone, and every call carries the phone's id, its clock, how many items it holds, and the app version. The station prices the sale at that time. A sale whose time falls before the shift that is open now, or more than seven days back, is refused rather than posted into today's shift, and recorded with a critical *phone sale refused* exception. A phone clock more than ten minutes ahead is flagged, and the station's time is used.
+
+The outbox lists what is waiting, what the station refused (try again, or let it go), and the last things sent. Letting go is recorded at the station first; without a connection nothing is let go. The queue is kept in the app's storage and is protected only by the phone's own lock, so a phone that holds sales should have a PIN. Signing out does not delete the queue. A refused sale (the shift closed, a price missing) stays until a person retries or drops it. The station also accepts `cash.collect`, `expense.record`, `fuel.receive`, `shift.open`, and `cash.remit` on that same outbox. The phone itself only queues sales.
 
 Two phones can both sync. The tank lock and the shift reconciliation catch the result. There is no separate stock database per device.
 
@@ -191,7 +203,9 @@ Print receipt uses the system print dialog: a Wi-Fi or Bluetooth printer the pho
 
 ## What this version does not do
 
-- A sale paid with more than one non-credit method cannot be voided here.
+- A sale paid with more than one non-credit method cannot be cancelled here.
+- Tolerances are per station; there is no per-grade or per-nozzle tolerance.
+- The phone's offline queue is not encrypted beyond the phone's own storage protection.
 - Supplier payments recorded here do not settle the bill in Finance.
 - Moving cash between the drawer and petty cash is not sent to Finance.
 - The offline outbox does not merge two devices editing the same shift. A second open shift is refused.

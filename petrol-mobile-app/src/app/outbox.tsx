@@ -8,9 +8,10 @@ import { Button } from '@/components/ui/button';
 import { Banner } from '@/components/ui/misc';
 import { confirm } from '@/lib/feedback';
 import { dateTime, time } from '@/lib/format';
-import { queuedFor, useOutbox, type Entry } from '@/offline/outbox';
+import { letGo as dismiss, queuedFor, type Entry, useOutbox } from '@/offline/outbox';
 import { syncNow, useSync } from '@/offline/sync';
 import { useAuth } from '@/store/auth';
+import { toast } from '@/store/toast';
 
 /**
  * What this phone did without a connection: waiting to be sent, refused by
@@ -30,11 +31,16 @@ export default function OutboxScreen() {
   const letGo = async (entry: Entry) => {
     const ok = await confirm(
       'Let it go?',
-      `“${entry.label}” will not be sent: the station never hears of it.`,
+      `“${entry.label}” will not be posted. The station keeps a record that it was let go on this phone.`,
       'Let go',
       true,
     );
-    if (ok) useOutbox.getState().remove(entry.id);
+    if (!ok) return;
+    try {
+      await dismiss(entry);
+    } catch {
+      toast('The station could not be reached. It is kept on the phone until it can record that you let it go.', 'warning');
+    }
   };
 
   return (

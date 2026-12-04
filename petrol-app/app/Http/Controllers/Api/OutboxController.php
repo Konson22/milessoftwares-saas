@@ -7,28 +7,36 @@ use App\Models\AppSubmission;
 use App\Models\Customer;
 use App\Models\ExchangeRate;
 use App\Models\PaymentMethod;
-use App\Models\Shift;
 use App\Models\Station;
 use App\Models\User;
 use App\Petrol\Currencies;
+use App\Petrol\LateSale;
 use App\Petrol\OfflineInbox;
+use App\Petrol\OfflineRecords;
 use App\Support\CurrentBranch;
 use App\Support\Money;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Miles\PlatformClient\Access\CurrentAccess;
 
 /**
  * Applies a device submission once. A repeated id returns the first result.
- * A sale against a shift that is no longer open is 422 and is not stored.
+ * A refused submission is 422: it is not applied, and it is recorded in
+ * offline_rejections so the station knows about it even if the phone lets
+ * it go. Every call also tells the station how many items the phone holds.
  */
 class OutboxController extends Controller
 {
-    public function kit(): JsonResponse
+    public function kit(Request $request, OfflineRecords $records): JsonResponse
     {
         $branchId = app(CurrentBranch::class)->id();
+        if ($request->user() instanceof User) {
+            $records->seen($request, $request->user(), $branchId);
+        }
 
         return response()->json([
             'branch_id' => $branchId,
@@ -40,7 +48,7 @@ class OutboxController extends Controller
         ]);
     }
 
-    public function store(Request $request, OfflineInbox $inbox): JsonResponse
+    public function store(Request $request, OfflineInbox $inbox, OfflineRecords $records): JsonResponse
     {
         $validated = $request->validate([
             'id' => ['required', 'uuid'],
@@ -51,6 +59,7 @@ class OutboxController extends Controller
         $member = $request->user();
         abort_unless($member instanceof User, 401);
         $branchId = app(CurrentBranch::class)->id();
+        $records->seen($request, $member, $branchId);
 
         $existing = AppSubmission::query()->whereKey($validated['id'])->first();
         if ($existing !== null) {
@@ -59,12 +68,34 @@ class OutboxController extends Controller
 
         $access = app(CurrentAccess::class);
         $permission = $inbox->permission($validated['kind']);
-        abort_unless($permission !== null && ($access->get()?->allowsIn($permission, branchId: $branchId) ?? false), 403);
+        if ($permission === null || ! ($access->get()?->allowsIn($permission, branchId: $branchId) ?? false)) {
+            $records->refused($request, $validated['id'], $validated['kind'], $validated['payload'], 'Not permitted for this person at this station.', $member, $branchId);
+            abort(403);
+        }
 
         $station = Station::query()->where('branch_id', $branchId)->where('active', true)->first();
         abort_if($station === null, 404);
 
-        $result = $inbox->apply($validated['kind'], $validated['id'], $validated['payload'], $station, $member, $branchId);
+        $payload = $validated['payload'];
+        $payload['_device_id'] = $request->header('X-Device-Id');
+        $payload['_device_time'] = $request->header('X-Device-Time');
+        try {
+            $result = $inbox->apply($validated['kind'], $validated['id'], $payload, $station, $member, $branchId);
+        } catch (ValidationException $refused) {
+            $records->refused(
+                $request,
+                $validated['id'],
+                $validated['kind'],
+                $validated['payload'],
+                (string) collect($refused->errors())->flatten()->first(),
+                $member,
+                $branchId,
+                $refused instanceof LateSale ? $refused->occurredAt : null,
+            );
+
+            throw $refused;
+        }
+        $records->applied($validated['id']);
 
         try {
             AppSubmission::query()->create([
@@ -81,6 +112,29 @@ class OutboxController extends Controller
         }
 
         return response()->json($result);
+    }
+
+    /**
+     * The phone lets a queued item go. It must tell the station first: the
+     * item stays on record, visible to managers.
+     */
+    public function dismiss(Request $request, string $id, OfflineRecords $records): JsonResponse
+    {
+        $validated = $request->validate([
+            'kind' => ['required', Rule::in(['sale.record', 'cash.collect', 'expense.record', 'fuel.receive', 'shift.open', 'cash.remit'])],
+            'payload' => ['required', 'array'],
+            'reason' => ['required', 'string', 'max:250'],
+        ]);
+        abort_unless(Str::isUuid($id), 404);
+        $member = $request->user();
+        abort_unless($member instanceof User, 401);
+        $branchId = app(CurrentBranch::class)->id();
+        if (AppSubmission::query()->whereKey($id)->exists()) {
+            return response()->json(['status' => 'applied']);
+        }
+        $rejection = $records->dismissed($request, $id, $validated['kind'], $validated['payload'], $validated['reason'], $member, $branchId);
+
+        return response()->json(['status' => $rejection->status]);
     }
 
     /**

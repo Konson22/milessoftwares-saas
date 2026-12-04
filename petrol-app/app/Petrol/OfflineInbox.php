@@ -32,7 +32,7 @@ class OfflineInbox
     public function __construct(
         private readonly Sales $sales,
         private readonly Credit $credit,
-        private readonly Purchasing $purchasing,
+        private readonly Deliveries $deliveries,
         private readonly Cashbook $cashbook,
         private readonly Shifts $shifts,
         private readonly Custody $custody,
@@ -83,6 +83,11 @@ class OfflineInbox
             'collected_by' => $this->text($payload, 'collected_by'),
             'idempotency_key' => $id,
             'payments' => is_array($payments) ? array_values($payments) : [],
+            // When the phone says the fuel was sold. Older phones do not send
+            // it; their sales are taken as happening when they arrive.
+            'occurred_at' => $this->optional($payload, 'occurred_at'),
+            'device_time' => $this->optional($payload, '_device_time'),
+            'device_id' => $this->optional($payload, '_device_id'),
         ], $this->canSellForOthers());
 
         return [
@@ -177,10 +182,12 @@ class OfflineInbox
         if ($supplier === null) {
             throw ValidationException::withMessages(['supplier_id' => 'Choose a supplier.']);
         }
-        $receipt = $this->purchasing->receive($branchId, $supplier, [
+        // A phone only starts a delivery (dip before unloading). Stock moves
+        // when someone at the station measures, and a second person approves.
+        $receipt = $this->deliveries->start($branchId, $supplier, [
             'tank_id' => $this->text($payload, 'tank_id'),
             'declared' => $this->text($payload, 'declared'),
-            'measured' => $this->text($payload, 'measured'),
+            'before' => $this->text($payload, 'before'),
             'unit_cost' => $this->text($payload, 'unit_cost'),
             'currency' => $this->currency($payload, $branchId),
             'tanker' => $this->optional($payload, 'tanker'),
@@ -193,8 +200,7 @@ class OfflineInbox
         return [
             'receipt_id' => $receipt->id,
             'number' => $receipt->number,
-            'total_minor' => $receipt->total_minor,
-            'reporting_total_minor' => $receipt->reporting_total_minor,
+            'status' => $receipt->status,
         ];
     }
 

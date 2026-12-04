@@ -4,6 +4,7 @@ import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
 import { Button } from '@miles/ui/components/ui/button';
 import { Input } from '@miles/ui/components/ui/input';
 import { Field, Select } from '@/components/field';
+import { formatMoney } from '@/lib/money';
 import { useMoney } from '@/lib/use-money';
 import { approve, reject, reopen, review, submit } from '@/routes/shifts';
 import {
@@ -40,6 +41,16 @@ type Props = {
         id: string;
         number: string;
         status: string;
+        reconciliation: string | null;
+        unresolved: number;
+        cashByCurrency:
+            | {
+                  currency: string;
+                  expected_minor: number;
+                  counted_minor: number | null;
+                  difference_minor: number | null;
+              }[]
+            | null;
         businessDate: string;
         openingFloatMinor: number;
         closingNote: string | null;
@@ -91,6 +102,47 @@ export default function ShiftShow({
                 title={shift.number}
                 description={`${shift.businessDate} · ${shift.status}. Float ${money(shift.openingFloatMinor)}. Expected cash ${money(detail.expected_minor)}.`}
             />
+            {shift.status === 'approved' && (
+                <div
+                    className={`mb-4 border p-3 text-sm ${shift.reconciliation === 'reconciled' ? 'border-emerald-200 bg-emerald-50' : 'border-red-200 bg-red-50'}`}
+                >
+                    {shift.reconciliation === 'reconciled' ? (
+                        <p>
+                            Closed and reconciled: every difference on this
+                            shift is settled.
+                        </p>
+                    ) : (
+                        <p>
+                            Closed, not yet reconciled: {shift.unresolved}{' '}
+                            {shift.unresolved === 1
+                                ? 'difference is'
+                                : 'differences are'}{' '}
+                            still open.{' '}
+                            <a
+                                className="underline"
+                                href={`/petrol/exceptions?status=unresolved&shift=${shift.id}`}
+                            >
+                                See them
+                            </a>
+                        </p>
+                    )}
+                </div>
+            )}
+            {shift.cashByCurrency && shift.cashByCurrency.length > 0 && (
+                <ul className="mb-4 grid gap-1 text-sm">
+                    {shift.cashByCurrency.map((row) => (
+                        <li key={row.currency}>
+                            {row.currency}: expected{' '}
+                            {formatMoney(row.expected_minor, row.currency)}
+                            {row.counted_minor !== null &&
+                                ` · counted ${formatMoney(row.counted_minor, row.currency)}`}
+                            {row.difference_minor !== null &&
+                                row.difference_minor !== 0 &&
+                                ` · difference ${formatMoney(row.difference_minor, row.currency)}`}
+                        </li>
+                    ))}
+                </ul>
+            )}
             {accountability && (
                 <p className="mb-4 text-sm text-muted-foreground">
                     {accountability.attendants} attendants,{' '}

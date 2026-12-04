@@ -57,6 +57,12 @@ class Shift extends Model
 
     public const REJECTED = 'rejected';
 
+    /** Closed and every difference on it explained or approved. */
+    public const RECONCILED = 'reconciled';
+
+    /** Closed, with at least one difference still open. */
+    public const UNRECONCILED = 'unreconciled';
+
     protected $guarded = ['organization_id'];
 
     protected function casts(): array
@@ -73,6 +79,8 @@ class Shift extends Model
             'counted_by_currency' => 'array',
             'expected_cash_minor' => 'integer',
             'cash_difference_minor' => 'integer',
+            'cash_by_currency' => 'array',
+            'reconciled_at' => 'datetime',
         ];
     }
 

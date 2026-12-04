@@ -4,6 +4,8 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { ApiError, request } from '@/lib/api/client';
 
+import { deviceHeaders } from './device';
+
 /**
  * What was done while the station could not be reached, kept on the phone
  * and sent when it can (petrol-app Api\OutboxController): a fuel sale, cash
@@ -11,7 +13,15 @@ import { ApiError, request } from '@/lib/api/client';
  * one that reached the station before the connection dropped is never
  * recorded twice. Sent oldest first, by the person who did it at that
  * branch only. One the station refuses (the shift closed, a price missing)
- * waits for a person: tried again, or let go.
+ * waits for a person: tried again, or let go. Letting go is told to the
+ * station first, so nothing disappears without a record there.
+ *
+ * Each entry carries when it happened (occurred_at, the phone's clock at
+ * queueing). The station prices a sale at that moment and refuses one that
+ * falls outside the shift that was open then, instead of posting it into
+ * today's shift. The queue lives in the app's own storage on the phone; it
+ * is not encrypted beyond what the phone itself does, so a phone that holds
+ * sales should be locked with a PIN and sent as soon as it can be.
  */
 
 export type Kind = 'sale.record' | 'cash.collect' | 'expense.record' | 'fuel.receive' | 'shift.open' | 'cash.remit';
@@ -44,7 +54,7 @@ interface OutboxState {
   /** Recently sent, newest first. */
   sent: Sent[];
   enqueue(entry: Omit<Entry, 'queued_at' | 'error' | 'attempts'>): void;
-  /** Let go: it will not be sent. */
+  /** Let go: it will not be sent. Use letGo(), which tells the station first. */
   remove(id: string): void;
   /** Refused: try it again (after opening the shift, say). */
   retry(id: string): void;
@@ -77,9 +87,38 @@ const tryLater = (e: unknown) =>
   e.status === 429 ||
   e.status >= 500;
 
+/** How many entries this phone still holds, for the station's device register. */
+const holding = () => useOutbox.getState().entries.length;
+
 /** Sends one entry; the station answers with what it recorded. */
-export function send(entry: Pick<Entry, 'id' | 'kind' | 'payload'>) {
-  return request<Record<string, unknown>>('POST', 'v1/outbox', { id: entry.id, kind: entry.kind, payload: entry.payload });
+export async function send(entry: Pick<Entry, 'id' | 'kind' | 'payload' | 'queued_at'>) {
+  return request<Record<string, unknown>>(
+    'POST',
+    'v1/outbox',
+    { id: entry.id, kind: entry.kind, payload: { occurred_at: entry.queued_at, ...entry.payload } },
+    await deviceHeaders(holding()),
+  );
+}
+
+/**
+ * Lets go of a refused entry: the station records that it was dismissed on
+ * the phone (with the reason it was refused), then the phone forgets it.
+ * Without a connection nothing is let go.
+ */
+export async function letGo(entry: Entry): Promise<void> {
+  const reason = `Let go on the phone${entry.error ? ` after: ${entry.error}` : ''}`.slice(0, 250);
+  await request(
+    'POST',
+    `v1/outbox/${entry.id}/dismiss`,
+    { kind: entry.kind, payload: { occurred_at: entry.queued_at, ...entry.payload }, reason },
+    await deviceHeaders(holding()),
+  );
+  useOutbox.getState().remove(entry.id);
+}
+
+/** The phone's clock and queue, sent with the kit request. */
+export async function kitHeaders() {
+  return deviceHeaders(holding());
 }
 
 export const useOutbox = create<OutboxState>()(

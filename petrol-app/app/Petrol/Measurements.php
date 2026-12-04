@@ -19,7 +19,11 @@ use Miles\PlatformClient\Events\Outbox;
 
 /**
  * A dip is evidence. It stores the book quantity beside the physical
- * quantity and does not post a stock movement.
+ * quantity, under the tank lock, and does not post a stock movement.
+ *
+ * Posting the adjustment later moves stock by the variance as it stood at
+ * the dip: sales and deliveries recorded since then are already in the
+ * book, so recomputing against today's book would erase the difference.
  */
 class Measurements
 {
@@ -86,8 +90,10 @@ class Measurements
                 'measured_at' => now(),
                 'notes' => $input['notes'],
                 'evidence' => $input['evidence'],
+                'count_position' => $this->countsPosted($locked->id),
             ]);
             $this->flagWater($locked, $input['water_mm'], $by);
+            $this->flagVariance($locked, $measurement, $by);
             $this->audit->record($by, 'tank.measured', $measurement, null, [
                 'measured_milli' => $measured,
                 'book_milli' => $locked->quantity_milli,
@@ -130,10 +136,18 @@ class Measurements
     /**
      * The only path from a dip to the stock ledger. The dip itself stays as recorded.
      */
-    public function postAdjustment(TankMeasurement $measurement, User $by): TankMeasurement
+    public function postAdjustment(TankMeasurement $measurement, User $by, string $reason): TankMeasurement
     {
-        return DB::transaction(function () use ($measurement, $by) {
+        $reason = trim($reason);
+        if ($reason === '') {
+            throw ValidationException::withMessages(['reason' => 'Say why the book is being adjusted to this dip.']);
+        }
+
+        return DB::transaction(function () use ($measurement, $by, $reason) {
             $locked = TankMeasurement::query()->whereKey($measurement->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status === TankMeasurement::APPROVED) {
+                return $locked;
+            }
             if ($locked->status !== TankMeasurement::VERIFIED) {
                 throw ValidationException::withMessages(['measurement' => 'Verify the reading before posting it to stock.']);
             }
@@ -144,7 +158,14 @@ class Measurements
                 return $locked;
             }
             $tank = Tank::query()->whereKey($locked->tank_id)->lockForUpdate()->firstOrFail();
-            $variance = $locked->measured_milli - $tank->quantity_milli;
+            if ($locked->count_position !== null && $this->countsPosted($tank->id) > $locked->count_position) {
+                throw ValidationException::withMessages(['measurement' => 'A later dip was already posted to this tank. Take a new dip instead of posting this one.']);
+            }
+            // The difference found at the dip, not against today's book.
+            $variance = (int) $locked->variance_milli;
+            if ($tank->quantity_milli + $variance < 0) {
+                throw ValidationException::withMessages(['measurement' => 'Posting this dip would take the tank below zero. Check the sales recorded since the dip.']);
+            }
             if ($variance !== 0) {
                 $tank->quantity_milli += $variance;
                 $tank->save();
@@ -157,7 +178,7 @@ class Measurements
                     'reference_type' => TankMeasurement::class,
                     'reference_id' => $locked->id,
                     'idempotency_key' => 'count:'.$locked->id,
-                    'notes' => 'Approved dip adjustment',
+                    'notes' => mb_substr('Approved dip adjustment: '.$reason, 0, 250),
                     'created_by' => $by->id,
                     'occurred_at' => now(),
                 ]);
@@ -183,7 +204,15 @@ class Measurements
                 'status' => TankMeasurement::APPROVED,
                 'approved_by' => $by->id,
                 'approved_at' => now(),
+                'adjustment_milli' => $variance,
+                'adjustment_reason' => mb_substr($reason, 0, 250),
             ])->save();
+            $this->audit->record($by, 'tank.adjusted', $locked, ['book_milli' => $tank->quantity_milli - $variance], [
+                'book_milli' => $tank->quantity_milli,
+                'adjustment_milli' => $variance,
+                'variance_at_dip_milli' => $locked->variance_milli,
+                'reason' => $reason,
+            ], $tank->branch_id);
 
             return $locked;
         });
@@ -191,6 +220,14 @@ class Measurements
 
     public function clearWater(Tank $tank, User $by, string $note): Tank
     {
+        $flaggedBy = TankMeasurement::query()
+            ->where('tank_id', $tank->id)
+            ->whereNotNull('water_mm')
+            ->latest('measured_at')
+            ->value('measured_by');
+        if ($flaggedBy === $by->id) {
+            throw ValidationException::withMessages(['note' => 'Someone other than the person who measured the water has to clear the hold.']);
+        }
         $tank->forceFill(['water_alert' => false])->save();
         $this->audit->record($by, 'tank.water.cleared', $tank, ['water_alert' => true], ['water_alert' => false, 'note' => $note], $tank->branch_id);
 
@@ -208,19 +245,52 @@ class Measurements
         }
         $tank->forceFill(['water_alert' => true])->save();
         $shift = Shift::query()->where('branch_id', $tank->branch_id)->where('status', Shift::OPEN)->first();
-        if ($shift === null) {
+        $this->exceptions->raise(
+            $tank->branch_id,
+            $shift,
+            'water',
+            ShiftException::CRITICAL,
+            $tank->code.' has '.$waterMm.' mm of water, above the station limit of '.$limit.' mm. Dispensing is held until a supervisor clears the tank.',
+            $by,
+            'water:'.$tank->id.':'.($shift?->id ?? now()->format('Y-m-d')),
+            ['source_type' => 'tank', 'source_id' => $tank->id, 'tank_id' => $tank->id, 'expected' => (int) $limit, 'actual' => $waterMm, 'unit' => 'mm'],
+        );
+    }
+
+    /**
+     * A dip further from the book than the station accepts opens a tank
+     * exception. It stays open whether or not the adjustment is posted:
+     * posting corrects the book, it does not explain the loss.
+     */
+    private function flagVariance(Tank $tank, TankMeasurement $measurement, User $by): void
+    {
+        $tolerance = Station::query()->where('branch_id', $tank->branch_id)->first()?->tolerances()
+            ?? Tolerances::from(null);
+        if (abs($measurement->variance_milli) <= $tolerance->dip($measurement->book_milli)) {
             return;
         }
-        $this->exceptions->open(
+        $shift = $measurement->shift_id === null ? null : Shift::query()->whereKey($measurement->shift_id)->first();
+        $this->exceptions->raise(
+            $tank->branch_id,
             $shift,
-            null,
-            null,
-            'water',
-            $tank->code.' has '.$waterMm.' mm of water, above the station limit of '.$limit.' mm. Dispensing is held until a supervisor clears the tank.',
+            'tank_variance',
             ShiftException::CRITICAL,
+            $tank->code.' dip shows '.Volume::toLitres($measurement->measured_milli).' L against '.Volume::toLitres($measurement->book_milli).' L on the books.',
             $by,
-            'tank',
-            $tank->id,
+            'tank_variance:'.($measurement->correction_of ?? $measurement->id),
+            [
+                'source_type' => 'tank_measurement',
+                'source_id' => $measurement->id,
+                'tank_id' => $tank->id,
+                'expected' => $measurement->book_milli,
+                'actual' => $measurement->measured_milli,
+                'unit' => ShiftException::LITRES,
+            ],
         );
+    }
+
+    private function countsPosted(string $tankId): int
+    {
+        return StockMovement::query()->where('tank_id', $tankId)->where('kind', StockMovement::COUNT)->count();
     }
 }

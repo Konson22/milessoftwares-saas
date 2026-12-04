@@ -6,7 +6,11 @@ import { Input } from '@miles/ui/components/ui/input';
 import { CurrencySelect } from '@/components/currency-select';
 import { Field, Select } from '@/components/field';
 import { useMoney } from '@/lib/use-money';
-import { index, station } from '@/routes/settings';
+import {
+    index,
+    station,
+    tolerances as saveTolerances,
+} from '@/routes/settings';
 import { update as updatePayment } from '@/routes/settings/payments';
 import { store as storePrice } from '@/routes/settings/prices';
 import { store as storeSchedule } from '@/routes/settings/schedules';
@@ -40,9 +44,28 @@ type Props = {
     methods: { id: string; name: string; kind: string; active: boolean }[];
     accessUrl: string;
     currencies?: { code: string; name: string }[];
+    tolerances?: {
+        fuel_litres: string;
+        fuel_percent: string;
+        meter_gap_litres: string;
+        dip_litres: string;
+        dip_percent: string;
+        delivery_litres: string;
+        delivery_percent: string;
+        reversals_per_shift: number;
+        cash: Record<string, string>;
+    } | null;
+    canTolerances?: boolean;
 };
 
-const sections = ['station', 'schedules', 'prices', 'payments', 'access'];
+const sections = [
+    'station',
+    'schedules',
+    'prices',
+    'payments',
+    'tolerances',
+    'access',
+];
 
 export default function Settings({
     section,
@@ -53,6 +76,8 @@ export default function Settings({
     methods,
     accessUrl,
     currencies = [],
+    tolerances = null,
+    canTolerances = false,
 }: Props) {
     const money = useMoney();
     const { errors, currency } = usePage().props;
@@ -213,6 +238,87 @@ export default function Settings({
                                 </Button>
                             </Form>
                         ))}
+                    </PanelBody>
+                </Panel>
+            )}
+
+            {section === 'tolerances' && tolerances && (
+                <Panel>
+                    <PanelHeader title="Tolerances" />
+                    <PanelBody>
+                        <p className="mb-3 text-sm text-muted-foreground">
+                            A difference larger than both the litres and the
+                            percentage becomes an exception someone has to
+                            resolve. Smaller differences are still recorded and
+                            shown. Only the owner or an organisation-wide
+                            manager can change these; every change is kept in
+                            the audit log.
+                        </p>
+                        <Form
+                            {...saveTolerances.form()}
+                            className="grid gap-3 md:grid-cols-2"
+                        >
+                            {(
+                                [
+                                    ['fuel_litres', 'Metered vs sold, litres'],
+                                    ['fuel_percent', 'Metered vs sold, %'],
+                                    [
+                                        'meter_gap_litres',
+                                        'Meter gap between shifts, litres',
+                                    ],
+                                    ['dip_litres', 'Tank dip, litres'],
+                                    ['dip_percent', 'Tank dip, %'],
+                                    ['delivery_litres', 'Delivery, litres'],
+                                    ['delivery_percent', 'Delivery, %'],
+                                    [
+                                        'reversals_per_shift',
+                                        'Sale cancellations per shift before flagging',
+                                    ],
+                                ] as const
+                            ).map(([name, text]) => (
+                                <Field
+                                    key={name}
+                                    id={name}
+                                    label={text}
+                                    error={errors[name]}
+                                >
+                                    <Input
+                                        id={name}
+                                        name={name}
+                                        inputMode="decimal"
+                                        defaultValue={String(tolerances[name])}
+                                        disabled={!canTolerances}
+                                        required
+                                    />
+                                </Field>
+                            ))}
+                            {currencies.map((row) => (
+                                <Field
+                                    key={row.code}
+                                    id={`cash_${row.code}`}
+                                    label={`Drawer difference allowed, ${row.code}`}
+                                    error={errors[`cash.${row.code}`]}
+                                >
+                                    <Input
+                                        id={`cash_${row.code}`}
+                                        name={`cash[${row.code}]`}
+                                        inputMode="decimal"
+                                        placeholder="0"
+                                        defaultValue={
+                                            tolerances.cash[row.code] ?? ''
+                                        }
+                                        disabled={!canTolerances}
+                                    />
+                                </Field>
+                            ))}
+                            {canTolerances && (
+                                <div>
+                                    <Button type="submit">
+                                        Save tolerances
+                                    </Button>
+                                </div>
+                            )}
+                        </Form>
                     </PanelBody>
                 </Panel>
             )}

@@ -8,14 +8,19 @@ use App\Models\FuelProduct;
 use App\Models\PaymentMethod;
 use App\Models\ShiftSchedule;
 use App\Models\Station;
+use App\Petrol\Audit;
 use App\Petrol\Currencies;
+use App\Petrol\Permissions;
 use App\Petrol\StationSetup;
+use App\Petrol\Tolerances;
 use App\Support\Money;
+use App\Support\Volume;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Miles\PlatformClient\Access\CurrentAccess;
 
 class SettingsController extends Controller
 {
@@ -68,7 +73,66 @@ class SettingsController extends Controller
             ]),
             'accessUrl' => $request->getSchemeAndHttpHost().'/members',
             'currencies' => app(Currencies::class)->accepted($branchId),
+            'tolerances' => $station === null ? null : $this->tolerancesForm($station),
+            'canTolerances' => $this->canSetTolerances(),
         ]);
+    }
+
+    /**
+     * How large a difference the station accepts before it becomes an
+     * exception. Owner or organisation-wide managers only: widening a
+     * tolerance stops exceptions being raised, so a station manager does not
+     * set it for their own station. Every change is audited with before and
+     * after values.
+     */
+    public function tolerances(Request $request, Audit $audit): RedirectResponse
+    {
+        abort_unless($this->canSetTolerances(), 403);
+        $validated = $request->validate([
+            'fuel_litres' => ['required', Volume::rule()],
+            'fuel_percent' => ['required', 'numeric', 'min:0', 'max:10'],
+            'meter_gap_litres' => ['required', Volume::rule()],
+            'dip_litres' => ['required', Volume::rule()],
+            'dip_percent' => ['required', 'numeric', 'min:0', 'max:10'],
+            'delivery_litres' => ['required', Volume::rule()],
+            'delivery_percent' => ['required', 'numeric', 'min:0', 'max:10'],
+            'reversals_per_shift' => ['required', 'integer', 'min:0', 'max:100'],
+            'cash' => ['array'],
+            'cash.*' => ['nullable', Money::anyRule()],
+        ]);
+        $station = Station::query()->where('branch_id', $this->branchId())->firstOrFail();
+        $before = $station->tolerances;
+        $station->update(['tolerances' => Tolerances::fromInput($validated)]);
+        $audit->record($this->member($request), 'station.tolerances', $station, ['tolerances' => $before], ['tolerances' => $station->tolerances], $station->branch_id);
+
+        return back()->with('success', 'Tolerances saved. They apply to differences found from now on.');
+    }
+
+    private function canSetTolerances(): bool
+    {
+        $access = app(CurrentAccess::class)->get();
+
+        return $access !== null && ($access->isOwner || $access->allowsIn(Permissions::STATIONS_MANAGE));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function tolerancesForm(Station $station): array
+    {
+        $values = Tolerances::from($station->tolerances)->toArray();
+
+        return [
+            'fuel_litres' => Volume::toLitres($values['fuel_milli']),
+            'fuel_percent' => number_format($values['fuel_bps'] / 100, 2, '.', ''),
+            'meter_gap_litres' => Volume::toLitres($values['meter_gap_milli']),
+            'dip_litres' => Volume::toLitres($values['dip_milli']),
+            'dip_percent' => number_format($values['dip_bps'] / 100, 2, '.', ''),
+            'delivery_litres' => Volume::toLitres($values['delivery_milli']),
+            'delivery_percent' => number_format($values['delivery_bps'] / 100, 2, '.', ''),
+            'reversals_per_shift' => $values['reversals_per_shift'],
+            'cash' => collect($values['cash_minor'])->map(fn (int $minor, string $code) => number_format($minor / (10 ** Money::decimals($code)), Money::decimals($code), '.', ''))->all(),
+        ];
     }
 
     public function save(Request $request, StationSetup $setup): RedirectResponse

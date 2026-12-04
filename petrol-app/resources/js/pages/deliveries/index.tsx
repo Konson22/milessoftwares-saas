@@ -19,6 +19,12 @@ type Receipt = {
     expected: string | null;
     variance: string | null;
     reconciliation: string | null;
+    received: string | null;
+    deliveryNote: string | null;
+    overrideReason: string | null;
+    unmeasuredReason: string | null;
+    approvalNote: string | null;
+    rejectionReason: string | null;
     open: boolean;
     ready: boolean;
 };
@@ -43,7 +49,7 @@ export default function Deliveries({
             <Head title="Deliveries" />
             <PageHeader
                 title="Fuel deliveries"
-                description="The supplier quantity is kept. Stock increases by the accepted quantity only after a second person approves it. Sales during unloading are subtracted from the expected dip."
+                description="Dip before, dip after, then a second person approves. The supplier quantity is kept for comparison; stock increases only by the approved quantity. Sales during unloading are taken into account. The person who received or measured cannot approve."
             />
             {canRecord && (
                 <Panel className="mb-4">
@@ -167,36 +173,107 @@ export default function Deliveries({
                                     ? ` · difference ${row.variance} L`
                                     : ''}
                             </p>
+                            {row.received && (
+                                <p>Measured into the tank {row.received} L</p>
+                            )}
+                            {row.deliveryNote && (
+                                <p className="text-muted-foreground">
+                                    Delivery note: {row.deliveryNote}
+                                </p>
+                            )}
+                            {row.overrideReason && (
+                                <p>Quantity overridden: {row.overrideReason}</p>
+                            )}
+                            {row.unmeasuredReason && (
+                                <p>Not measured: {row.unmeasuredReason}</p>
+                            )}
+                            {row.approvalNote && (
+                                <p className="text-muted-foreground">
+                                    Approval note: {row.approvalNote}
+                                </p>
+                            )}
+                            {row.rejectionReason && (
+                                <p>Rejected: {row.rejectionReason}</p>
+                            )}
                             {row.open && canRecord && (
                                 <Form
                                     action={`/petrol/deliveries/${row.id}/complete`}
                                     method="post"
-                                    className="mt-2 grid gap-2 md:grid-cols-3"
+                                    className="mt-2 grid gap-2 md:grid-cols-2"
                                 >
                                     <Input
                                         name="after"
-                                        placeholder="Tank after, litres"
+                                        placeholder="Tank after unloading, litres"
+                                        aria-label="Tank litres after unloading"
+                                        inputMode="decimal"
                                     />
                                     <Input
                                         name="accepted"
-                                        placeholder="Accepted litres"
-                                        required
+                                        placeholder="Accepted litres (blank = measured)"
+                                        aria-label="Accepted litres"
+                                        inputMode="decimal"
                                     />
-                                    <Button type="submit" variant="outline">
-                                        Save measurements
-                                    </Button>
+                                    <Input
+                                        name="override_reason"
+                                        placeholder="Why the accepted quantity differs from the measured one"
+                                        aria-label="Override reason"
+                                    />
+                                    <Input
+                                        name="unmeasured_reason"
+                                        placeholder="If the tank could not be dipped: why"
+                                        aria-label="Reason the tank was not measured"
+                                    />
+                                    <p className="text-muted-foreground md:col-span-2">
+                                        Leave accepted blank to take what the
+                                        dips show. A delivery without an
+                                        after-dip is flagged as critical.
+                                    </p>
+                                    {errors.accepted && (
+                                        <p className="text-red-700 md:col-span-2">
+                                            {errors.accepted}
+                                        </p>
+                                    )}
+                                    <div>
+                                        <Button type="submit" variant="outline">
+                                            Save measurements
+                                        </Button>
+                                    </div>
                                 </Form>
                             )}
-                            {row.ready && canApprove && (
-                                <Form
-                                    action={`/petrol/deliveries/${row.id}/approve`}
-                                    method="post"
-                                    className="mt-2"
-                                >
-                                    <Button type="submit">
-                                        Approve accepted quantity
-                                    </Button>
-                                </Form>
+                            {(row.open || row.ready) && canApprove && (
+                                <div className="mt-2 flex flex-wrap gap-2">
+                                    {row.ready && (
+                                        <Form
+                                            action={`/petrol/deliveries/${row.id}/approve`}
+                                            method="post"
+                                            className="flex gap-2"
+                                        >
+                                            <Input
+                                                name="approval_note"
+                                                placeholder="Note (needed if flagged)"
+                                                aria-label="Approval note"
+                                            />
+                                            <Button type="submit">
+                                                Approve into stock
+                                            </Button>
+                                        </Form>
+                                    )}
+                                    <Form
+                                        action={`/petrol/deliveries/${row.id}/reject`}
+                                        method="post"
+                                        className="flex gap-2"
+                                    >
+                                        <Input
+                                            name="reason"
+                                            placeholder="Why it is rejected"
+                                            aria-label="Rejection reason"
+                                            required
+                                        />
+                                        <Button type="submit" variant="outline">
+                                            Reject
+                                        </Button>
+                                    </Form>
+                                </div>
                             )}
                         </div>
                     ))}

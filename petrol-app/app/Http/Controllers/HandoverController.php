@@ -9,9 +9,11 @@ use App\Models\Shift;
 use App\Models\ShiftAssignment;
 use App\Models\ShiftBreak;
 use App\Models\ShiftException;
+use App\Models\User;
 use App\Petrol\Accountability;
 use App\Petrol\Permissions;
 use App\Petrol\ShiftExceptions;
+use App\Support\Money;
 use App\Support\Volume;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -183,13 +185,39 @@ class HandoverController extends Controller
         return back()->with('success', 'The attendant is back on a new assignment.');
     }
 
-    public function exceptions(): Response
+    /**
+     * The register of differences for the station: what was expected, what
+     * was found, who settled it. Unresolved ones first; a filter narrows by
+     * status and type, so other pages can link straight to them.
+     */
+    public function exceptions(Request $request): Response
     {
         abort_unless($this->canHere(Permissions::EXCEPTIONS_REVIEW) || $this->canHere(Permissions::SHIFTS_VIEW), 403);
         $branchId = $this->branchId();
+        $filters = $request->validate([
+            'status' => ['nullable', 'in:unresolved,all,resolved'],
+            'type' => ['nullable', 'string', 'max:32'],
+            'shift' => ['nullable', 'uuid'],
+            'source' => ['nullable', 'uuid'],
+        ]);
+        $status = $filters['status'] ?? 'unresolved';
+        $rows = ShiftException::query()
+            ->where('branch_id', $branchId)
+            ->when($status === 'unresolved', fn ($query) => $query->whereIn('status', ShiftException::UNRESOLVED))
+            ->when($status === 'resolved', fn ($query) => $query->whereNotIn('status', ShiftException::UNRESOLVED))
+            ->when(isset($filters['type']), fn ($query) => $query->where('type', $filters['type']))
+            ->when(isset($filters['shift']), fn ($query) => $query->where('shift_id', $filters['shift']))
+            ->when(isset($filters['source']), fn ($query) => $query->where('source_id', $filters['source']))
+            ->orderByRaw("case when status in ('open', 'under_review') then 0 else 1 end")
+            ->orderByRaw("case when severity = 'critical' then 0 else 1 end")
+            ->latest()
+            ->limit(100)
+            ->get();
+        $people = User::query()->whereIn('id', $rows->flatMap(fn (ShiftException $row) => [$row->created_by, $row->resolved_by, $row->approved_by])->filter()->unique())->pluck('name', 'id');
+        $shifts = Shift::query()->whereIn('id', $rows->pluck('shift_id')->filter()->unique())->pluck('number', 'id');
 
         return Inertia::render('exceptions/index', [
-            'exceptions' => ShiftException::query()->where('branch_id', $branchId)->latest()->limit(40)->get()->map(fn (ShiftException $row) => [
+            'exceptions' => $rows->map(fn (ShiftException $row) => [
                 'id' => $row->id,
                 'type' => $row->type,
                 'description' => $row->description,
@@ -197,11 +225,37 @@ class HandoverController extends Controller
                 'status' => $row->status,
                 'resolution' => $row->resolution,
                 'shiftId' => $row->shift_id,
+                'shift' => $row->shift_id === null ? null : ($shifts[$row->shift_id] ?? null),
+                'expected' => $this->figure($row->expected_value, $row->unit),
+                'actual' => $this->figure($row->actual_value, $row->unit),
+                'difference' => $this->figure($row->difference_value, $row->unit),
+                'detectedAt' => ($row->detected_at ?? $row->created_at)?->toIso8601String(),
+                'raisedBy' => $people[$row->created_by] ?? null,
+                'settledBy' => $people[$row->resolved_by ?? $row->approved_by ?? ''] ?? null,
+                'system' => $row->dedupe_key !== null,
             ]),
+            'filters' => ['status' => $status, 'type' => $filters['type'] ?? null],
+            'types' => ShiftException::query()->where('branch_id', $branchId)->distinct()->orderBy('type')->pluck('type'),
             'shifts' => Shift::query()->where('branch_id', $branchId)->latest('opened_at')->limit(10)->get(['id', 'number']),
             'canReview' => $this->canHere(Permissions::EXCEPTIONS_REVIEW),
             'canResolve' => $this->canHere(Permissions::EXCEPTIONS_RESOLVE),
         ]);
+    }
+
+    /**
+     * A stored figure as people read it: litres, or an amount in its currency.
+     */
+    private function figure(?int $value, ?string $unit): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        return match (true) {
+            $unit === ShiftException::LITRES => Volume::toLitres($value).' L',
+            $unit !== null && preg_match('/^[A-Z]{3}$/', $unit) === 1 => Money::format($value, $unit),
+            default => $value.($unit === null ? '' : ' '.$unit),
+        };
     }
 
     public function storeException(Request $request, ShiftExceptions $exceptions): RedirectResponse
@@ -238,6 +292,19 @@ class HandoverController extends Controller
         $exceptions->resolve($exception, $this->member($request), $validated['resolution']);
 
         return back()->with('success', 'Exception resolved. It stays on the record.');
+    }
+
+    /**
+     * The difference is real and is accepted as it stands.
+     */
+    public function approveVariance(Request $request, ShiftException $exception, ShiftExceptions $exceptions): RedirectResponse
+    {
+        abort_unless($this->canHere(Permissions::EXCEPTIONS_RESOLVE), 403);
+        $this->ensureHere($exception->branch_id);
+        $validated = $request->validate(['resolution' => ['required', 'string', 'max:250']]);
+        $exceptions->approveVariance($exception, $this->member($request), $validated['resolution']);
+
+        return back()->with('success', 'Difference accepted. The figures stay on the record.');
     }
 
     public function closeException(Request $request, ShiftException $exception, ShiftExceptions $exceptions): RedirectResponse

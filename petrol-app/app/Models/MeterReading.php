@@ -39,6 +39,8 @@ class MeterReading extends Model
         return [
             'reading_milli' => 'integer',
             'recorded_at' => 'datetime',
+            'original_milli' => 'integer',
+            'corrected_at' => 'datetime',
         ];
     }
 

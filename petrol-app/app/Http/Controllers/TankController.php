@@ -65,6 +65,8 @@ class TankController extends Controller
                 'status' => $measurement->status,
                 'at' => $measurement->measured_at->toIso8601String(),
                 'notes' => $measurement->notes,
+                'adjustment' => $measurement->adjustment_milli === null ? null : Volume::toLitres($measurement->adjustment_milli),
+                'adjustmentReason' => $measurement->adjustment_reason,
             ]),
             'chart' => ($chart = TankChart::query()->with('points')->where('tank_id', $tank->id)->where('status', TankChart::ACTIVE)->first()) === null ? null : [
                 'reference' => $chart->reference,
@@ -245,7 +247,8 @@ class TankController extends Controller
     public function adjust(Request $request, TankMeasurement $measurement, Measurements $measurements): RedirectResponse
     {
         $this->ensureHere($measurement->branch_id);
-        $measurements->postAdjustment($measurement, $this->member($request));
+        $validated = $request->validate(['reason' => ['required', 'string', 'max:250']]);
+        $measurements->postAdjustment($measurement, $this->member($request), $validated['reason']);
 
         return back()->with('success', 'The verified difference was posted to stock once.');
     }

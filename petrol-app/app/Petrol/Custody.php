@@ -11,6 +11,7 @@ use App\Models\FuelSale;
 use App\Models\PaymentMethod;
 use App\Models\Safe;
 use App\Models\Shift;
+use App\Models\ShiftException;
 use App\Models\User;
 use App\Support\DocumentNumbers;
 use App\Support\Money;
@@ -29,6 +30,7 @@ class Custody
         private readonly Rates $rates,
         private readonly Audit $audit,
         private readonly DocumentNumbers $numbers,
+        private readonly ShiftExceptions $exceptions,
     ) {}
 
     public function submitRemittance(Shift $shift, Attendant $attendant, string $cashierId, int $amount, ?string $currency, User $by, string $key, ?string $note): CashTransfer
@@ -96,6 +98,13 @@ class Custody
                 }
             }
 
+            // Two outflows from the same safe or drawer at once must not both
+            // pass the balance check: hold the source row first.
+            if ($locked->source_type === CashTransfer::SAFE) {
+                Safe::query()->whereKey($locked->source_id)->lockForUpdate()->firstOrFail();
+            } elseif ($locked->shift_id !== null) {
+                Shift::query()->whereKey($locked->shift_id)->lockForUpdate()->firstOrFail();
+            }
             $this->guardSource($locked, $counted);
             $snapshot = $this->rates->optionalSnapshot($locked->branch_id, $this->currency($locked->currency), abs($counted));
             if ($counted < 0 && $snapshot['reporting_minor'] !== null) {
@@ -118,6 +127,20 @@ class Custody
                 'declared_minor' => $locked->declared_minor,
                 'counted_minor' => $counted,
             ], $locked->branch_id);
+            if ($status === CashTransfer::DISPUTED) {
+                $currency = $this->currency($locked->currency);
+                $shift = $locked->shift_id === null ? null : Shift::query()->whereKey($locked->shift_id)->first();
+                $this->exceptions->raise($locked->branch_id, $shift, 'cash_dispute', ShiftException::WARNING,
+                    'Handover '.($locked->number ?? '').' was declared at '.Money::format((int) $locked->declared_minor, $currency)
+                        .' and counted at '.Money::format($counted, $currency).' by the receiver.',
+                    $by, 'cash_dispute:'.$locked->id, [
+                        'source_type' => 'cash_transfer',
+                        'source_id' => $locked->id,
+                        'expected' => (int) $locked->declared_minor,
+                        'actual' => $counted,
+                        'unit' => $currency,
+                    ]);
+            }
 
             return $locked;
         });
@@ -135,6 +158,15 @@ class Custody
             }
             if ($locked->initiated_by === $by->id) {
                 throw ValidationException::withMessages(['transfer' => 'The person who sent the cash cannot reject it.']);
+            }
+            if (in_array($locked->destination_type, [CashTransfer::CASHIER_HOLDER, CashTransfer::PAYOUT, 'adjustment'], true) && $locked->destination_id !== $by->id) {
+                throw ValidationException::withMessages(['transfer' => 'Only the person named on this handover can refuse it.']);
+            }
+            if ($locked->destination_type === CashTransfer::SAFE) {
+                $safe = Safe::query()->whereKey($locked->destination_id)->first();
+                if ($safe?->custodian_user_id !== null && $safe->custodian_user_id !== $by->id) {
+                    throw ValidationException::withMessages(['transfer' => 'Only the safe custodian can refuse this handover.']);
+                }
             }
             $locked->forceFill([
                 'status' => CashTransfer::REJECTED,
@@ -234,6 +266,21 @@ class Custody
                 'status' => BankDeposit::CONFIRMED,
                 'confirmed_amount_minor' => $confirmedAmount,
             ], $locked->branch_id);
+            if ($confirmedAmount < (int) $locked->amount_minor) {
+                // Cash left the safe and less reached the bank. The deposit
+                // stays as confirmed; the gap is a separate open record.
+                $currency = $this->currency($locked->currency);
+                $this->exceptions->raise($locked->branch_id, null, 'bank_shortfall', ShiftException::CRITICAL,
+                    'Deposit '.$locked->bank_reference.': '.Money::format((int) $locked->amount_minor, $currency).' left the safe, the bank confirmed '
+                        .Money::format($confirmedAmount, $currency).'.',
+                    $by, 'bank_shortfall:'.$locked->id, [
+                        'source_type' => 'bank_deposit',
+                        'source_id' => $locked->id,
+                        'expected' => (int) $locked->amount_minor,
+                        'actual' => $confirmedAmount,
+                        'unit' => $currency,
+                    ]);
+            }
 
             return $locked;
         });
@@ -248,6 +295,9 @@ class Custody
             }
             if (! in_array($locked->status, [BankDeposit::PREPARED, BankDeposit::SUBMITTED], true)) {
                 throw ValidationException::withMessages(['deposit' => 'This deposit is '.$locked->status.'.']);
+            }
+            if ($locked->status === BankDeposit::SUBMITTED && $locked->prepared_by === $by->id) {
+                throw ValidationException::withMessages(['deposit' => 'Someone else decides on a deposit you took to the bank.']);
             }
             $locked->forceFill([
                 'status' => BankDeposit::REJECTED,

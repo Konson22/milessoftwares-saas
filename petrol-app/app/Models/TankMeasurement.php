@@ -61,6 +61,7 @@ class TankMeasurement extends Model
             'measured_milli' => 'integer',
             'book_milli' => 'integer',
             'variance_milli' => 'integer',
+            'adjustment_milli' => 'integer',
             'measured_at' => 'datetime',
             'verified_at' => 'datetime',
             'approved_at' => 'datetime',

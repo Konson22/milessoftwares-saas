@@ -10,6 +10,7 @@ use App\Models\PurchaseOrder;
 use App\Models\Supplier;
 use App\Models\Tank;
 use App\Petrol\Currencies;
+use App\Petrol\Deliveries;
 use App\Petrol\Permissions;
 use App\Petrol\Purchasing;
 use App\Support\Money;
@@ -90,7 +91,11 @@ class PurchaseController extends Controller
         return to_route('purchases.show', $order)->with('success', "Order {$order->number} placed.");
     }
 
-    public function receive(Request $request, PurchaseOrder $order, Purchasing $purchasing): RedirectResponse
+    /**
+     * Receiving against an order starts a delivery: the dip before unloading
+     * is taken now, stock moves only when a second person approves it.
+     */
+    public function receive(Request $request, PurchaseOrder $order, Deliveries $deliveries): RedirectResponse
     {
         $this->ensureHere($order->branch_id);
         $validated = $this->receiptInput($request);
@@ -98,20 +103,20 @@ class PurchaseController extends Controller
         $tank = Tank::query()->whereKey($validated['tank_id'])->firstOrFail();
         $this->ensureHere($tank->branch_id);
 
-        $receipt = $purchasing->receive($order->branch_id, $order->supplier, $this->receipt($validated, $line->id), $this->member($request));
+        $receipt = $deliveries->start($order->branch_id, $order->supplier, $this->receipt($validated, $line->id), $this->member($request));
 
-        return back()->with('success', "Receipt {$receipt->number} recorded.");
+        return to_route('deliveries.index')->with('success', "Delivery {$receipt->number} started. Stock is unchanged until it is measured and approved.");
     }
 
-    public function receiveDirect(Request $request, Purchasing $purchasing): RedirectResponse
+    public function receiveDirect(Request $request, Deliveries $deliveries): RedirectResponse
     {
         $validated = $this->receiptInput($request);
         $supplier = Supplier::query()->whereKey($validated['supplier_id'] ?? null)->where('active', true)->firstOrFail();
         $tank = Tank::query()->whereKey($validated['tank_id'])->firstOrFail();
         $this->ensureHere($tank->branch_id);
-        $receipt = $purchasing->receive($tank->branch_id, $supplier, $this->receipt($validated, null), $this->member($request));
+        $receipt = $deliveries->start($tank->branch_id, $supplier, $this->receipt($validated, null), $this->member($request));
 
-        return back()->with('success', "Receipt {$receipt->number} recorded.");
+        return to_route('deliveries.index')->with('success', "Delivery {$receipt->number} started. Stock is unchanged until it is measured and approved.");
     }
 
     /**
@@ -124,26 +129,27 @@ class PurchaseController extends Controller
             'purchase_line_id' => ['nullable', 'uuid'],
             'tank_id' => ['required', 'uuid'],
             'declared' => ['required', Volume::rule()],
-            'measured' => ['required', Volume::rule()],
+            'before' => ['required', Volume::rule()],
             'unit_cost' => ['required', Money::anyRule()],
             'currency' => ['nullable', Rule::in(app(Currencies::class)->acceptedCodes($this->branchId()))],
             'tanker' => ['nullable', 'string', 'max:64'],
             'driver' => ['nullable', 'string', 'max:128'],
             'supplier_reference' => ['nullable', 'string', 'max:128'],
             'idempotency_key' => ['nullable', 'uuid'],
+            'delivery_note' => ['nullable', 'string', 'max:255'],
         ]);
     }
 
     /**
      * @param  array<string, mixed>  $validated
-     * @return array{tank_id: string, declared: string, measured: string, unit_cost: string, currency: ?string, tanker: ?string, driver: ?string, supplier_reference: ?string, idempotency_key: ?string, purchase_line_id: ?string}
+     * @return array{tank_id: string, declared: string, before: string, unit_cost: string, currency: ?string, tanker: ?string, driver: ?string, supplier_reference: ?string, idempotency_key: ?string, purchase_line_id: ?string, delivery_note: ?string}
      */
     private function receipt(array $validated, ?string $lineId): array
     {
         return [
             'tank_id' => (string) $validated['tank_id'],
             'declared' => (string) $validated['declared'],
-            'measured' => (string) $validated['measured'],
+            'before' => (string) $validated['before'],
             'unit_cost' => (string) $validated['unit_cost'],
             'currency' => isset($validated['currency']) ? (string) $validated['currency'] : null,
             'tanker' => $this->text($validated['tanker'] ?? null),
@@ -151,6 +157,7 @@ class PurchaseController extends Controller
             'supplier_reference' => $this->text($validated['supplier_reference'] ?? null),
             'idempotency_key' => $this->text($validated['idempotency_key'] ?? null),
             'purchase_line_id' => $lineId,
+            'delivery_note' => $this->text($validated['delivery_note'] ?? null),
         ];
     }
 }

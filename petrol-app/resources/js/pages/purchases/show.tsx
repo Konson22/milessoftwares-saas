@@ -90,9 +90,9 @@ export default function PurchaseShow({
                                     required
                                 />
                                 <Input
-                                    name="measured"
-                                    placeholder="Measured litres"
-                                    aria-label="Measured litres"
+                                    name="before"
+                                    placeholder="Tank dip before unloading (L)"
+                                    aria-label="Tank litres before unloading"
                                     inputMode="decimal"
                                     required
                                 />
@@ -111,7 +111,7 @@ export default function PurchaseShow({
                                     placeholder="Tanker"
                                     aria-label="Tanker"
                                 />
-                                <Button type="submit">Receive</Button>
+                                <Button type="submit">Start unloading</Button>
                             </Form>
                         )}
                     </PanelBody>

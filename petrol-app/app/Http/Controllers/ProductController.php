@@ -13,6 +13,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Miles\PlatformClient\Access\CurrentAccess;
 
 class ProductController extends Controller
 {
@@ -57,6 +58,10 @@ class ProductController extends Controller
 
     public function update(Request $request, FuelProduct $product, StationSetup $setup): RedirectResponse
     {
+        // A grade is the company's: one station's manager cannot rename or
+        // switch it off for every station.
+        $access = app(CurrentAccess::class)->get();
+        abort_unless($access !== null && ($access->isOwner || $access->allowsIn(Permissions::PRODUCTS_MANAGE)), 403);
         $validated = $this->input($request);
         $setup->saveProduct($validated['name'], $validated['code'], (bool) ($validated['active'] ?? false), $product, $this->member($request));
 

@@ -7,14 +7,18 @@ use App\Models\BankDeposit;
 use App\Models\CashCount;
 use App\Models\CashTransfer;
 use App\Models\CreditEntry;
+use App\Models\Device;
 use App\Models\Expense;
+use App\Models\FuelPrice;
 use App\Models\FuelReceipt;
 use App\Models\FuelSale;
 use App\Models\FuelTransfer;
 use App\Models\Nozzle;
+use App\Models\OfflineRejection;
 use App\Models\PumpCalibration;
 use App\Models\Safe;
 use App\Models\SalePayment;
+use App\Models\SaleReversal;
 use App\Models\Shift;
 use App\Models\ShiftAssignment;
 use App\Models\ShiftException;
@@ -90,6 +94,115 @@ class Executive
             'operations' => $this->operations($branchIds, $from, $to),
             'accountability' => $this->accountability($branchIds),
             'fuel' => $this->fuelWatch($branchIds),
+            'lossControl' => $this->lossControl($branchIds, $from, $to),
+        ];
+    }
+
+    /**
+     * Where litres or money may be leaking, for the shifts closed in the
+     * period and everything still waiting on someone. Money stays in its own
+     * currency: SSP and USD are never added together. Litres are valued at
+     * the price in force when the shift opened.
+     *
+     * @param  list<string>  $branchIds
+     * @return array<string, mixed>
+     */
+    private function lossControl(array $branchIds, string $from, string $to): array
+    {
+        $empty = [
+            'meteredLitres' => '0.000', 'soldLitres' => '0.000', 'unaccountedLitres' => '0.000', 'shiftsMeasured' => 0,
+            'unaccountedValue' => [], 'cash' => [], 'tankOpen' => 0, 'tankLitres' => '0.000',
+            'deliveryOpen' => 0, 'deliveryLitres' => '0.000', 'pendingReversals' => 0, 'pendingReversalValue' => [],
+            'pendingExpenses' => 0, 'pendingExpenseMinor' => 0, 'exceptions' => ['critical' => 0, 'warning' => 0],
+            'offlineRefused' => 0, 'offlineDismissed' => 0, 'phonesHolding' => 0, 'itemsHeld' => 0, 'awaitingReconciliation' => 0,
+        ];
+        if ($branchIds === []) {
+            return $empty;
+        }
+        [$start, $end] = [CarbonImmutable::parse($from)->startOfDay(), CarbonImmutable::parse($to)->endOfDay()];
+        $closed = Shift::query()
+            ->whereIn('branch_id', $branchIds)
+            ->whereNotIn('status', [Shift::OPEN])
+            ->whereBetween('submitted_at', [$start, $end])
+            ->orderByDesc('submitted_at')
+            ->limit(500)
+            ->get();
+        $reconciliation = app(Reconciliation::class);
+        $metered = 0;
+        $accounted = 0;
+        $value = [];
+        foreach ($closed as $shift) {
+            foreach ($reconciliation->detail($shift)['nozzles'] as $row) {
+                if ($row['dispensed'] === null) {
+                    continue;
+                }
+                $metered += $row['dispensed'];
+                $accounted += $row['sold'] + $row['tested'] + $row['reversed'];
+                $gap = $row['dispensed'] - $row['sold'] - $row['tested'] - $row['reversed'];
+                if ($gap <= 0) {
+                    continue;
+                }
+                $product = Nozzle::query()->whereKey($row['nozzle_id'])->value('fuel_product_id');
+                $price = $product === null ? null : FuelPrice::at($shift->branch_id, $product, $shift->opened_at);
+                if ($price !== null) {
+                    $currency = $price->currency ?: Money::currency();
+                    $value[$currency] = ($value[$currency] ?? 0) + Volume::amount($gap, $price->selling_price_minor);
+                }
+            }
+        }
+
+        $cash = [];
+        foreach ($closed->where('status', Shift::APPROVED) as $shift) {
+            foreach ((array) $shift->cash_by_currency as $row) {
+                if (($row['difference_minor'] ?? null) === null) {
+                    continue;
+                }
+                $code = $row['currency'];
+                $cash[$code] ??= ['currency' => $code, 'shortMinor' => 0, 'overMinor' => 0];
+                if ($row['difference_minor'] < 0) {
+                    $cash[$code]['shortMinor'] += -$row['difference_minor'];
+                } else {
+                    $cash[$code]['overMinor'] += $row['difference_minor'];
+                }
+            }
+        }
+
+        $open = ShiftException::query()->whereIn('branch_id', $branchIds)->whereIn('status', ShiftException::UNRESOLVED);
+        $tank = (clone $open)->where('type', 'tank_variance')->get(['difference_value']);
+        $delivery = (clone $open)->where('type', 'delivery_shortage')->where('difference_value', '<', 0)->get(['difference_value']);
+        $reversals = SaleReversal::query()
+            ->join('fuel_sales', 'fuel_sales.id', '=', 'sale_reversals.fuel_sale_id')
+            ->whereIn('sale_reversals.branch_id', $branchIds)
+            ->where('sale_reversals.status', SaleReversal::PENDING)
+            ->get(['fuel_sales.total_minor', 'fuel_sales.currency']);
+        $expenses = Expense::query()->whereIn('branch_id', $branchIds)->where('approval_status', Expense::PENDING);
+        $holding = Device::query()->whereIn('branch_id', $branchIds)->where('pending_count', '>', 0)->where('last_seen_at', '>=', now()->subDay());
+
+        return [
+            'meteredLitres' => Volume::toLitres($metered),
+            'soldLitres' => Volume::toLitres($accounted),
+            'unaccountedLitres' => Volume::toLitres(max(0, $metered - $accounted)),
+            'shiftsMeasured' => $closed->count(),
+            'unaccountedValue' => collect($value)->map(fn (int $minor, string $currency) => ['currency' => $currency, 'minor' => $minor])->values()->all(),
+            'cash' => array_values($cash),
+            'tankOpen' => $tank->count(),
+            'tankLitres' => Volume::toLitres((int) $tank->sum('difference_value')),
+            'deliveryOpen' => $delivery->count(),
+            'deliveryLitres' => Volume::toLitres((int) -$delivery->sum('difference_value')),
+            'pendingReversals' => $reversals->count(),
+            'pendingReversalValue' => $reversals->groupBy(fn ($row) => $row->currency ?: Money::currency())
+                ->map(fn ($rows, string $currency) => ['currency' => $currency, 'minor' => (int) $rows->sum('total_minor')])->values()->all(),
+            'pendingExpenses' => (clone $expenses)->count(),
+            'pendingExpenseMinor' => (int) (clone $expenses)->sum('amount_minor'),
+            'exceptions' => [
+                'critical' => (clone $open)->where('severity', ShiftException::CRITICAL)->count(),
+                'warning' => (clone $open)->where('severity', ShiftException::WARNING)->count(),
+            ],
+            'offlineRefused' => OfflineRejection::query()->whereIn('branch_id', $branchIds)->where('status', OfflineRejection::REFUSED)->count(),
+            'offlineDismissed' => OfflineRejection::query()->whereIn('branch_id', $branchIds)->where('status', OfflineRejection::DISMISSED)->count(),
+            'phonesHolding' => (clone $holding)->count(),
+            'itemsHeld' => (int) (clone $holding)->sum('pending_count'),
+            'awaitingReconciliation' => Shift::query()->whereIn('branch_id', $branchIds)->where('status', Shift::APPROVED)->where('reconciliation_status', Shift::UNRECONCILED)->count(),
         ];
     }
 

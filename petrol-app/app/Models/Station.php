@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Petrol\Tolerances;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Miles\PlatformClient\Tenancy\BelongsToTenant;
@@ -15,7 +16,6 @@ use Miles\PlatformClient\Tenancy\BelongsToTenant;
  * @property string $branch_id
  * @property string $code
  * @property string $collection_mode
- * @property string $inventory_mode
  * @property int $low_stock_percent
  * @property string|null $hours
  * @property string|null $notes
@@ -35,12 +35,6 @@ class Station extends Model
 
     public const BOTH = 'both';
 
-    /** Each posted sale takes litres from the tank. Meters are checked, not posted again. */
-    public const SALES = 'sales';
-
-    /** Closing meters are the stock deduction. Sales record money and do not take litres again. */
-    public const METERS = 'meters';
-
     protected $guarded = ['organization_id'];
 
     protected function casts(): array
@@ -54,7 +48,13 @@ class Station extends Model
             'water_alert_mm' => 'integer',
             'calibration_interval_days' => 'integer',
             'operations' => 'array',
+            'tolerances' => 'array',
         ];
+    }
+
+    public function tolerances(): Tolerances
+    {
+        return Tolerances::from($this->tolerances);
     }
 
     public function runs(string $area): bool

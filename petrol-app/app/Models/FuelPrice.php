@@ -38,11 +38,20 @@ class FuelPrice extends Model
 
     public static function current(string $branchId, string $productId): ?self
     {
+        return static::at($branchId, $productId, now());
+    }
+
+    /**
+     * The price that was in force at a moment: an offline sale keeps the
+     * price the station had set when the fuel was sold.
+     */
+    public static function at(string $branchId, string $productId, \DateTimeInterface $moment): ?self
+    {
         return static::query()
             ->where('branch_id', $branchId)
             ->where('fuel_product_id', $productId)
-            ->where('effective_from', '<=', now())
-            ->where(fn ($query) => $query->whereNull('effective_to')->orWhere('effective_to', '>', now()))
+            ->where('effective_from', '<=', $moment)
+            ->where(fn ($query) => $query->whereNull('effective_to')->orWhere('effective_to', '>', $moment))
             ->orderByDesc('effective_from')
             ->first();
     }

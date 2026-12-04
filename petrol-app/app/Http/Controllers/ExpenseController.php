@@ -38,6 +38,9 @@ class ExpenseController extends Controller
                 'amountMinor' => $expense->amount_minor,
                 'paidFrom' => $expense->paid_from,
                 'incurredOn' => $expense->incurred_on->toDateString(),
+                'status' => $expense->approval_status,
+                'mine' => $expense->recorded_by === auth()->id(),
+                'decisionNote' => $expense->decision_note,
             ]),
             'methods' => PaymentMethod::query()->where('branch_id', $branchId)->where('active', true)->whereIn('kind', [PaymentMethod::CASH, PaymentMethod::BANK])->orderBy('name')->get(['id', 'name', 'kind']),
             'openShift' => Shift::query()->where('branch_id', $branchId)->where('status', Shift::OPEN)->exists(),
@@ -93,7 +96,7 @@ class ExpenseController extends Controller
         );
 
         return back()->with('success', $expense->paid_from === Expense::CASH
-            ? 'Drawer expense recorded. Finance was told the cash left the drawer.'
+            ? 'Drawer expense recorded. It waits for a second person before it leaves the drawer.'
             : 'Expense recorded.');
     }
 
@@ -183,15 +186,24 @@ class ExpenseController extends Controller
         return back()->with('success', 'Schedule ended.');
     }
 
-    public function approve(Expense $expense): RedirectResponse
+    public function approve(Request $request, Expense $expense, Cashbook $cashbook): RedirectResponse
     {
         $this->ensureHere($expense->branch_id);
-        if ($expense->approval_status !== 'approved') {
-            $expense->approval_status = 'approved';
-            $expense->save();
-        }
+        $validated = $request->validate(['decision_note' => ['nullable', 'string', 'max:250']]);
+        $cashbook->approveExpense($expense, $this->member($request), $validated['decision_note'] ?? null);
 
-        return back()->with('success', 'Expense approved.');
+        return back()->with('success', $expense->paid_from === Expense::CASH
+            ? 'Expense approved. The cash left the drawer and Finance was told.'
+            : 'Expense approved.');
+    }
+
+    public function reject(Request $request, Expense $expense, Cashbook $cashbook): RedirectResponse
+    {
+        $this->ensureHere($expense->branch_id);
+        $validated = $request->validate(['decision_note' => ['required', 'string', 'max:250']]);
+        $cashbook->rejectExpense($expense, $this->member($request), $validated['decision_note']);
+
+        return back()->with('success', 'Expense refused. The drawer still owes that cash.');
     }
 
     private function canCategorise(): bool

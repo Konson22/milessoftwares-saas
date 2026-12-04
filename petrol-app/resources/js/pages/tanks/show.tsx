@@ -5,6 +5,7 @@ import { Button } from '@miles/ui/components/ui/button';
 import { Input } from '@miles/ui/components/ui/input';
 import { Field } from '@/components/field';
 import { useMoney } from '@/lib/use-money';
+import { adjust, verify } from '@/routes/measurements';
 import { measure, opening } from '@/routes/tanks';
 
 type Props = {
@@ -29,11 +30,16 @@ type Props = {
     measurements: {
         id: string;
         measured: string;
+        book: string;
         variance: string;
+        status: string;
         at: string;
         notes: string | null;
+        adjustment: string | null;
+        adjustmentReason: string | null;
     }[];
     canAdjust: boolean;
+    canVerify: boolean;
 };
 
 export default function TankShow({
@@ -41,6 +47,7 @@ export default function TankShow({
     movements,
     measurements,
     canAdjust,
+    canVerify,
 }: Props) {
     const money = useMoney();
     const { errors } = usePage().props;
@@ -173,10 +180,55 @@ export default function TankShow({
             <Panel className="mt-4">
                 <PanelHeader title="Dips" />
                 <PanelBody>
-                    <ul className="text-sm">
+                    <p className="mb-2 text-sm text-muted-foreground">
+                        A dip keeps the book it was taken against. Posting it
+                        moves stock by the difference found at the dip, even if
+                        fuel was sold or delivered since. A newer posted dip
+                        makes older ones stale.
+                    </p>
+                    <ul className="grid gap-3 text-sm">
                         {measurements.map((row) => (
-                            <li key={row.id}>
-                                {row.measured} L, variance {row.variance} L
+                            <li key={row.id} className="border-b pb-2">
+                                <p>
+                                    {new Date(row.at).toLocaleString()} ·
+                                    measured {row.measured} L against {row.book}{' '}
+                                    L on the books · difference {row.variance} L
+                                    · {row.status}
+                                </p>
+                                {row.adjustment !== null && (
+                                    <p className="text-muted-foreground">
+                                        Posted {row.adjustment} L:{' '}
+                                        {row.adjustmentReason}
+                                    </p>
+                                )}
+                                <div className="mt-1 flex flex-wrap gap-2">
+                                    {canVerify && row.status === 'recorded' && (
+                                        <Form {...verify.form(row.id)}>
+                                            <Button
+                                                type="submit"
+                                                variant="outline"
+                                            >
+                                                Verify
+                                            </Button>
+                                        </Form>
+                                    )}
+                                    {canAdjust && row.status === 'verified' && (
+                                        <Form
+                                            {...adjust.form(row.id)}
+                                            className="flex gap-2"
+                                        >
+                                            <Input
+                                                name="reason"
+                                                placeholder="Why the book is adjusted"
+                                                aria-label="Adjustment reason"
+                                                required
+                                            />
+                                            <Button type="submit">
+                                                Post to stock
+                                            </Button>
+                                        </Form>
+                                    )}
+                                </div>
                             </li>
                         ))}
                     </ul>

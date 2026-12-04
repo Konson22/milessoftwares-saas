@@ -53,6 +53,7 @@ type Row = {
     id: string;
     number: string;
     status: Status;
+    reconciliation: string | null;
     businessDate: string;
     schedule: string | null;
     openedAt: string;
@@ -380,6 +381,15 @@ export default function Shifts({
                                             >
                                                 {STATUS[shift.status].label}
                                             </StatusBadge>
+                                            {shift.reconciliation ===
+                                                "unreconciled" && (
+                                                <StatusBadge
+                                                    tone="danger"
+                                                    className="ml-1"
+                                                >
+                                                    Unreconciled
+                                                </StatusBadge>
+                                            )}
                                         </Td>
                                     </tr>
                                 ))}

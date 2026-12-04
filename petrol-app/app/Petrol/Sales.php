@@ -21,9 +21,11 @@ use App\Models\ShiftAssignment;
 use App\Models\Station;
 use App\Models\Tank;
 use App\Models\User;
+use App\Support\BusinessDate;
 use App\Support\DocumentNumbers;
 use App\Support\Money;
 use App\Support\Volume;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -76,6 +78,7 @@ class Sales
                 }
 
                 $shift = Shift::query()->where('branch_id', $station->branch_id)->where('status', Shift::OPEN)->lockForUpdate()->first();
+                $when = $this->occurrence($input, $shift);
                 if ($shift === null) {
                     throw ValidationException::withMessages(['nozzle_id' => 'Open a shift before selling.']);
                 }
@@ -117,7 +120,9 @@ class Sales
                     throw ValidationException::withMessages(['collected_by' => 'This station collects through the cashier.']);
                 }
 
-                $price = FuelPrice::current($station->branch_id, $nozzle->fuel_product_id);
+                // The price in force when the fuel was sold, not when the
+                // phone finally reached the station.
+                $price = FuelPrice::at($station->branch_id, $nozzle->fuel_product_id, $when['at']);
                 if ($price === null || $price->selling_price_minor < 1) {
                     throw ValidationException::withMessages(['nozzle_id' => 'Set a selling price for '.$nozzle->product->name.' first.']);
                 }
@@ -132,7 +137,7 @@ class Sales
                 $fxRate = null;
                 if ($currency !== $home) {
                     app(Currencies::class)->assertAccepted($station->branch_id, $currency);
-                    $rate = ExchangeRate::open($station->branch_id, $currency, $home);
+                    $rate = ExchangeRate::at($station->branch_id, $currency, $home, $when['at']);
                     if ($rate === null) {
                         throw ValidationException::withMessages(['nozzle_id' => 'Set a '.$currency.' rate for this station before selling at a '.$currency.' price.']);
                     }
@@ -166,7 +171,13 @@ class Sales
                     'idempotency_key' => $key,
                     'customer_id' => $parsed['customer']?->id,
                     'sold_by' => $by->id,
-                    'sold_at' => now(),
+                    'sold_at' => $when['at'],
+                    'source' => $when['source'],
+                    'device_time' => $when['device_time'],
+                    'device_id' => $input['device_id'] ?? null,
+                    'received_at' => now(),
+                    'clock_flag' => $when['clock_flag'],
+                    'price_id' => $price->id,
                 ]);
 
                 $cost = $this->tanks->issue($tank, $milli, $by, $sale);
@@ -207,9 +218,18 @@ class Sales
         }
     }
 
-    public function void(FuelSale $sale, User $by, string $reason): FuelSale
+    /**
+     * Cancel a posted sale. Called by SaleReversals once a second person has
+     * approved the request; nothing else cancels a sale.
+     *
+     * Only fuel that never left the tank, or came back to it, is restored.
+     * A financial cancellation of dispensed fuel keeps the tank as it is and
+     * tells Finance the cost became a stock loss, because invoice.voided
+     * reverses the cost of sales as if the fuel had come back.
+     */
+    public function void(FuelSale $sale, User $by, string $reason, bool $restoresStock = true, ?string $reversalId = null): FuelSale
     {
-        return DB::transaction(function () use ($sale, $by, $reason) {
+        return DB::transaction(function () use ($sale, $by, $reason, $restoresStock, $reversalId) {
             $locked = FuelSale::query()->whereKey($sale->id)->lockForUpdate()->firstOrFail();
             $shift = Shift::query()->whereKey($locked->shift_id)->firstOrFail();
 
@@ -233,7 +253,9 @@ class Sales
             }
 
             $tank = Tank::query()->whereKey($locked->tank_id)->firstOrFail();
-            $this->tanks->restore($tank, $locked->quantity_milli, $locked->cost_minor, $by, $locked);
+            if ($restoresStock) {
+                $this->tanks->restore($tank, $locked->quantity_milli, $locked->cost_minor, $by, $locked);
+            }
             $this->credit->reverseSale($locked, $by);
 
             foreach ($payments as $payment) {
@@ -272,9 +294,28 @@ class Sales
                 'refund' => $refund,
             ]);
 
+            if (! $restoresStock && (int) $locked->cost_minor !== 0) {
+                $this->outbox->record('finance', 'finance.stock.adjusted', 1, 'stock_adjustment:void:'.$locked->id, [
+                    'reference' => $locked->number,
+                    'branch_id' => $locked->branch_id,
+                    'currency' => Money::currency(),
+                    'adjusted_on' => BusinessDate::today(),
+                    'kind' => 'write_off',
+                    'amount_minor' => -abs((int) $locked->cost_minor),
+                    'reason' => 'Dispensed fuel on cancelled sale '.$locked->number,
+                    'lines' => [[
+                        'description' => $tank->name,
+                        'quantity' => (float) -Volume::toLitres($locked->quantity_milli),
+                        'amount_minor' => -abs((int) $locked->cost_minor),
+                    ]],
+                ]);
+            }
+
             $this->audit->record($by, 'sale.voided', $locked, ['status' => FuelSale::POSTED], [
                 'status' => FuelSale::VOIDED,
                 'reason' => $reason,
+                'restores_stock' => $restoresStock,
+                'reversal_id' => $reversalId,
             ], $locked->branch_id);
 
             return $locked;
@@ -456,5 +497,47 @@ class Sales
         }
 
         return intdiv($amount * $reported + intdiv($total, 2), $total);
+    }
+
+    /**
+     * When a sale happened. Online it is now. From a phone queue it is the
+     * time the phone recorded, checked against the server clock: a time in
+     * the future is a clock fault (flagged, taken as now); a time before the
+     * open shift began belongs to a shift that is already closed and is
+     * refused here, so a late sale never changes a shift after its count.
+     * The phone keeps it, and the refusal is recorded for a manager.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array{at: CarbonImmutable, source: string, device_time: ?CarbonImmutable, clock_flag: bool}
+     */
+    private function occurrence(array $input, ?Shift $shift): array
+    {
+        $now = CarbonImmutable::now();
+        $claimed = $input['occurred_at'] ?? null;
+        if ($claimed === null || $claimed === '') {
+            return ['at' => $now, 'source' => FuelSale::WEB, 'device_time' => null, 'clock_flag' => false];
+        }
+        try {
+            $at = CarbonImmutable::parse((string) $claimed)->utc();
+        } catch (\Throwable) {
+            throw ValidationException::withMessages(['occurred_at' => 'The phone sent a time that cannot be read.']);
+        }
+        $deviceTime = isset($input['device_time']) && $input['device_time'] !== null ? CarbonImmutable::parse((string) $input['device_time'])->utc() : null;
+        $flag = false;
+        if ($shift === null) {
+            throw new LateSale($at, 'No shift is open at the station now. This sale was not posted.');
+        }
+        if ($at->gt($now->addMinutes(5))) {
+            $at = $now;
+            $flag = true;
+        }
+        if ($at->lt($shift->opened_at)) {
+            throw new LateSale($at, 'This sale happened at '.$at->toDateTimeString().' UTC, before the open shift began. It was not added to the current shift.');
+        }
+        if ($at->lt($now->subDays(7))) {
+            throw new LateSale($at, 'This sale is more than seven days old. It was not posted.');
+        }
+
+        return ['at' => $at, 'source' => FuelSale::OFFLINE, 'device_time' => $deviceTime, 'clock_flag' => $flag];
     }
 }

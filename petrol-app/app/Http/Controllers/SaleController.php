@@ -11,10 +11,13 @@ use App\Models\FuelSale;
 use App\Models\Nozzle;
 use App\Models\PaymentMethod;
 use App\Models\SalePayment;
+use App\Models\SaleReversal;
 use App\Models\Shift;
 use App\Models\ShiftAssignment;
 use App\Models\Station;
+use App\Models\User;
 use App\Petrol\Permissions;
+use App\Petrol\SaleReversals;
 use App\Petrol\Sales;
 use App\Support\BusinessDate;
 use App\Support\Money;
@@ -245,7 +248,27 @@ class SaleController extends Controller
                     'reference' => $payment->reference,
                 ]),
             ],
-            'canVoid' => $this->canHere(Permissions::SALES_VOID) && $sale->isPosted(),
+            'recorded' => [
+                'soldAt' => $sale->sold_at?->toIso8601String(),
+                'source' => $sale->source,
+                'receivedAt' => $sale->received_at?->toIso8601String(),
+                'deviceTime' => $sale->device_time?->toIso8601String(),
+                'clockFlag' => (bool) $sale->clock_flag,
+            ],
+            'reversals' => SaleReversal::query()->where('fuel_sale_id', $sale->id)->latest('requested_at')->get()->map(fn (SaleReversal $row) => [
+                'id' => $row->id,
+                'type' => $row->type,
+                'reason' => $row->reason,
+                'status' => $row->status,
+                'restoresStock' => $row->restores_stock,
+                'requestedBy' => User::query()->whereKey($row->requested_by)->value('name'),
+                'requestedAt' => $row->requested_at?->toIso8601String(),
+                'decidedBy' => $row->decided_by === null ? null : User::query()->whereKey($row->decided_by)->value('name'),
+                'decisionNote' => $row->decision_note,
+            ]),
+            'canVoid' => $this->canHere(Permissions::SALES_VOID) && $sale->isPosted()
+                && ! SaleReversal::query()->where('fuel_sale_id', $sale->id)->where('status', SaleReversal::PENDING)->exists(),
+            'canDecide' => $this->canHere(Permissions::SHIFTS_APPROVE),
         ]);
     }
 
@@ -283,13 +306,38 @@ class SaleController extends Controller
         return to_route('sales.show', $sale)->with('success', "Sale {$sale->number} recorded.");
     }
 
-    public function void(Request $request, FuelSale $sale, Sales $sales): RedirectResponse
+    /**
+     * Ask for a sale to be cancelled. It stays posted until someone other
+     * than the requester and the seller decides.
+     */
+    public function void(Request $request, FuelSale $sale, SaleReversals $reversals): RedirectResponse
     {
         $this->ensureHere($sale->branch_id);
-        $validated = $request->validate(['reason' => ['required', 'string', 'max:255']]);
-        $sales->void($sale, $this->member($request), $validated['reason']);
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'max:250'],
+            'type' => ['required', Rule::in(SaleReversal::TYPES)],
+        ]);
+        $reversals->request($sale, $validated['type'], $validated['reason'], $this->member($request));
 
-        return back()->with('success', "Sale {$sale->number} voided.");
+        return back()->with('success', "Cancellation of {$sale->number} requested. The sale stands until a supervisor decides.");
+    }
+
+    public function approveReversal(Request $request, SaleReversal $reversal, SaleReversals $reversals): RedirectResponse
+    {
+        $this->ensureHere($reversal->branch_id);
+        $validated = $request->validate(['decision_note' => ['nullable', 'string', 'max:250']]);
+        $reversals->approve($reversal, $this->member($request), $validated['decision_note'] ?? null);
+
+        return back()->with('success', 'Sale cancelled.');
+    }
+
+    public function rejectReversal(Request $request, SaleReversal $reversal, SaleReversals $reversals): RedirectResponse
+    {
+        $this->ensureHere($reversal->branch_id);
+        $validated = $request->validate(['decision_note' => ['required', 'string', 'max:250']]);
+        $reversals->reject($reversal, $this->member($request), $validated['decision_note']);
+
+        return back()->with('success', 'Cancellation refused. The sale stands.');
     }
 
     /**

@@ -22,6 +22,7 @@ use App\Models\User;
 use App\Models\Workspace;
 use App\Petrol\Cashbook;
 use App\Petrol\Credit;
+use App\Petrol\Deliveries;
 use App\Petrol\Equipment;
 use App\Petrol\Purchasing;
 use App\Petrol\Sales;
@@ -523,17 +524,21 @@ class SeedDemoStation extends Command
                 $line = $order->lines->first();
                 $declared = $line->quantity_milli;
                 $measured = $declared - (mt_rand(1, 3) === 1 ? mt_rand(20, 90) * 1000 : mt_rand(0, 8) * 1000);
-                $this->unpaid[] = $purchasing->receive($this->branch, $this->suppliers[$grade], [
+                // The supervisor dips and unloads; the owner approves.
+                $deliveries = app(Deliveries::class);
+                $receipt = $deliveries->start($this->branch, $this->suppliers[$grade], [
                     'tank_id' => $tank->id,
                     'declared' => Volume::toLitres($declared),
-                    'measured' => Volume::toLitres($measured),
+                    'before' => Volume::toLitres($tank->quantity_milli),
                     'unit_cost' => Money::toMajor($this->cost[$grade]),
                     'tanker' => 'SSD '.mt_rand(100, 999).' '.chr(mt_rand(65, 90)).chr(mt_rand(65, 90)),
                     'driver' => ['Abraham Malual', 'Samuel Lokuji', 'Moses Taban'][mt_rand(0, 2)],
                     'supplier_reference' => 'WB-'.mt_rand(40000, 49999),
                     'idempotency_key' => null,
                     'purchase_line_id' => $line->id,
-                ], $this->owner);
+                ], $this->supervisor);
+                $deliveries->complete($receipt, Volume::toLitres($tank->quantity_milli + $measured), null, $this->supervisor);
+                $this->unpaid[] = $deliveries->approve($receipt, $this->owner, 'Waybill checked against the dips.');
                 unset($this->ordered[$grade]);
 
                 continue;

@@ -8,6 +8,7 @@ use App\Models\Attendant;
 use App\Models\AttendantStation;
 use App\Models\User;
 use App\Petrol\AttendantSignIn;
+use App\Petrol\Audit;
 use App\Petrol\Permissions;
 use App\Petrol\StationSetup;
 use Illuminate\Http\RedirectResponse;
@@ -63,6 +64,9 @@ class AttendantController extends Controller
 
     public function update(Request $request, Attendant $attendant, StationSetup $setup, AttendantSignIn $signIns): RedirectResponse
     {
+        // A station edits the people who work there, not every attendant
+        // of the company (who they sign in as drives "sell only as yourself").
+        abort_unless(AttendantStation::query()->where('attendant_id', $attendant->id)->where('branch_id', $this->branchId())->exists(), 404);
         $validated = $this->input($request, $attendant);
         $signIn = $this->signInInput($request, $validated['user_id']);
 
@@ -87,7 +91,7 @@ class AttendantController extends Controller
                 ->where('organization_id', $this->organizationId())
                 ->ignore($attendant?->id)],
             'phone' => ['nullable', 'string', 'max:32'],
-            'user_id' => ['nullable', 'uuid'],
+            'user_id' => ['nullable', 'uuid', Rule::exists('users', 'id')],
             'active' => ['boolean'],
             'at_station' => ['boolean'],
         ]);
@@ -112,7 +116,12 @@ class AttendantController extends Controller
      */
     private function save(StationSetup $setup, array $input, ?Attendant $attendant): Attendant
     {
+        $before = $attendant?->only(['name', 'employee_code', 'phone', 'user_id', 'active']);
         $saved = $setup->saveAttendant($input, $attendant, $this->branchId());
+        app(Audit::class)->record($this->member(request()), $attendant === null ? 'attendant.created' : 'attendant.updated', $saved, $before, [
+            ...$saved->only(['name', 'employee_code', 'phone', 'user_id', 'active']),
+            'at_station' => $input['at_station'],
+        ], $this->branchId());
         if (! $input['at_station']) {
             AttendantStation::query()
                 ->where('attendant_id', $saved->id)

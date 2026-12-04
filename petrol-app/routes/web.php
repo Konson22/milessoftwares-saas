@@ -69,6 +69,7 @@ Route::prefix(app(PlatformConfig::class)->path())
                 Route::get('settings', [SettingsController::class, 'index'])->name('settings.index');
             });
             Route::post('settings/station', [SettingsController::class, 'save'])->middleware('branch.can:'.Permissions::STATIONS_MANAGE)->name('settings.station');
+            Route::post('settings/tolerances', [SettingsController::class, 'tolerances'])->name('settings.tolerances');
             Route::post('settings/schedules', [SettingsController::class, 'schedule'])->middleware('branch.can:'.Permissions::STATIONS_MANAGE)->name('settings.schedules.store');
             Route::put('settings/schedules/{schedule}', [SettingsController::class, 'updateSchedule'])->middleware('branch.can:'.Permissions::STATIONS_MANAGE)->whereUuid('schedule')->name('settings.schedules.update');
             Route::post('settings/prices', [SettingsController::class, 'price'])->middleware('branch.can:'.Permissions::PRICES_MANAGE)->name('settings.prices.store');
@@ -100,6 +101,7 @@ Route::prefix(app(PlatformConfig::class)->path())
             Route::post('deliveries', [DeliveryController::class, 'store'])->middleware('branch.can:'.Permissions::RECEIVING_RECORD.','.Permissions::PURCHASES_MANAGE)->name('deliveries.store');
             Route::post('deliveries/{receipt}/complete', [DeliveryController::class, 'complete'])->middleware('branch.can:'.Permissions::RECEIVING_RECORD.','.Permissions::PURCHASES_MANAGE)->whereUuid('receipt')->name('deliveries.complete');
             Route::post('deliveries/{receipt}/approve', [DeliveryController::class, 'approve'])->middleware('branch.can:'.Permissions::RECEIVING_APPROVE)->whereUuid('receipt')->name('deliveries.approve');
+            Route::post('deliveries/{receipt}/reject', [DeliveryController::class, 'reject'])->middleware('branch.can:'.Permissions::RECEIVING_APPROVE)->whereUuid('receipt')->name('deliveries.reject');
             Route::get('calibration', [CalibrationController::class, 'index'])->middleware('branch.can:'.Permissions::CALIBRATION_RECORD.','.Permissions::EQUIPMENT_MANAGE.','.Permissions::PUMPS_VIEW)->name('calibration.index');
             Route::post('calibration', [CalibrationController::class, 'store'])->middleware('branch.can:'.Permissions::CALIBRATION_RECORD)->name('calibration.store');
             Route::post('calibration/draws', [CalibrationController::class, 'draw'])->middleware('branch.can:'.Permissions::CALIBRATION_RECORD)->name('calibration.draws.store');
@@ -152,6 +154,7 @@ Route::prefix(app(PlatformConfig::class)->path())
             Route::post('exceptions', [HandoverController::class, 'storeException'])->middleware('branch.can:'.Permissions::EXCEPTIONS_REVIEW.','.Permissions::HANDOVERS_INITIATE)->name('exceptions.store');
             Route::post('exceptions/{exception}/review', [HandoverController::class, 'reviewException'])->middleware('branch.can:'.Permissions::EXCEPTIONS_REVIEW)->whereUuid('exception')->name('exceptions.review');
             Route::post('exceptions/{exception}/resolve', [HandoverController::class, 'resolveException'])->middleware('branch.can:'.Permissions::EXCEPTIONS_RESOLVE)->whereUuid('exception')->name('exceptions.resolve');
+            Route::post('exceptions/{exception}/variance', [HandoverController::class, 'approveVariance'])->middleware('branch.can:'.Permissions::EXCEPTIONS_RESOLVE)->whereUuid('exception')->name('exceptions.variance');
             Route::post('exceptions/{exception}/close', [HandoverController::class, 'closeException'])->middleware('branch.can:'.Permissions::EXCEPTIONS_RESOLVE)->whereUuid('exception')->name('exceptions.close');
             Route::post('exceptions/{exception}/reopen', [HandoverController::class, 'reopenException'])->middleware('branch.can:'.Permissions::EXCEPTIONS_RESOLVE)->whereUuid('exception')->name('exceptions.reopen');
             Route::put('shifts/{shift}/readings/{reading}', [ShiftController::class, 'correct'])->middleware('branch.can:'.Permissions::METERS_CORRECT)->whereUuid(['shift', 'reading'])->name('shifts.readings.update');
@@ -163,6 +166,8 @@ Route::prefix(app(PlatformConfig::class)->path())
                 Route::get('sales/{sale}', [SaleController::class, 'show'])->whereUuid('sale')->name('sales.show');
             });
             Route::post('sales/{sale}/void', [SaleController::class, 'void'])->middleware('branch.can:'.Permissions::SALES_VOID)->whereUuid('sale')->name('sales.void');
+            Route::post('reversals/{reversal}/approve', [SaleController::class, 'approveReversal'])->middleware('branch.can:'.Permissions::SHIFTS_APPROVE)->whereUuid('reversal')->name('reversals.approve');
+            Route::post('reversals/{reversal}/reject', [SaleController::class, 'rejectReversal'])->middleware('branch.can:'.Permissions::SHIFTS_APPROVE)->whereUuid('reversal')->name('reversals.reject');
 
             Route::middleware('branch.can:'.Permissions::CUSTOMERS_VIEW)->group(function () {
                 Route::get('customers', [CustomerController::class, 'index'])->name('customers.index');
@@ -193,6 +198,7 @@ Route::prefix(app(PlatformConfig::class)->path())
             Route::post('expenses/schedules/{schedule}/resume', [ExpenseController::class, 'resume'])->middleware('branch.can:'.Permissions::EXPENSES_MANAGE)->whereUuid('schedule')->name('expenses.schedules.resume');
             Route::post('expenses/schedules/{schedule}/end', [ExpenseController::class, 'end'])->middleware('branch.can:'.Permissions::EXPENSES_MANAGE)->whereUuid('schedule')->name('expenses.schedules.end');
             Route::post('expenses/{expense}/approve', [ExpenseController::class, 'approve'])->middleware('branch.can:'.Permissions::EXPENSES_MANAGE)->whereUuid('expense')->name('expenses.approve');
+            Route::post('expenses/{expense}/reject', [ExpenseController::class, 'reject'])->middleware('branch.can:'.Permissions::EXPENSES_MANAGE)->whereUuid('expense')->name('expenses.reject');
 
             Route::middleware('branch.can:'.Permissions::SERVICE_MANAGE.','.Permissions::SERVICE_WORK)->group(function () {
                 Route::get('service', [ServiceController::class, 'index'])->name('service.index');

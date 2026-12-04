@@ -27,5 +27,6 @@ Route::prefix(app(PlatformConfig::class)->path().'/api/v1')
         Route::middleware('branch.api')->group(function () {
             Route::post('outbox', [OutboxController::class, 'store'])->name('outbox.store');
             Route::get('outbox/kit', [OutboxController::class, 'kit'])->name('outbox.kit');
+            Route::post('outbox/{id}/dismiss', [OutboxController::class, 'dismiss'])->name('outbox.dismiss');
         });
     });

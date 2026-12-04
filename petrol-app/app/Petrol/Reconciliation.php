@@ -8,6 +8,7 @@ use App\Models\FuelSale;
 use App\Models\MeterReading;
 use App\Models\NozzleEvent;
 use App\Models\PaymentMethod;
+use App\Models\SaleReversal;
 use App\Models\Shift;
 use App\Models\ShiftAssignment;
 use App\Support\Money;
@@ -24,7 +25,7 @@ class Reconciliation
 
     /**
      * @return array{
-     *     nozzles: list<array{nozzle_id: string, name: string, code: string, opening: int, closing: int|null, dispensed: int|null, sold: int, variance: int|null}>,
+     *     nozzles: list<array{nozzle_id: string, name: string, code: string, opening: int, closing: int|null, dispensed: int|null, sold: int, tested: int, reversed: int, variance: int|null}>,
      *     methods: list<array{kind: string, amount_minor: int}>,
      *     sales_minor: int,
      *     sold_milli: int,
@@ -52,6 +53,15 @@ class Reconciliation
                 ->where('purpose', FuelDraw::TEST)
                 ->whereIn('status', [FuelDraw::APPROVED, FuelDraw::RETURNED])
                 ->sum('quantity_milli');
+            // A cancelled sale whose fuel did leave the nozzle (refunded,
+            // corrected, or put back into the tank) still moved the meter.
+            $reversed = (int) SaleReversal::query()
+                ->join('fuel_sales', 'fuel_sales.id', '=', 'sale_reversals.fuel_sale_id')
+                ->where('sale_reversals.shift_id', $shift->id)
+                ->where('sale_reversals.status', SaleReversal::APPROVED)
+                ->whereNotIn('sale_reversals.type', [SaleReversal::NOT_DISPENSED, SaleReversal::DUPLICATE])
+                ->where('fuel_sales.nozzle_id', $opening->nozzle_id)
+                ->sum('fuel_sales.quantity_milli');
             $dispensed = $this->metered($shift, $opening, $closing);
             $nozzles[] = [
                 'nozzle_id' => $opening->nozzle_id,
@@ -62,7 +72,8 @@ class Reconciliation
                 'dispensed' => $dispensed,
                 'sold' => $sold,
                 'tested' => $tested,
-                'variance' => $dispensed === null ? null : $dispensed - $sold - $tested,
+                'reversed' => $reversed,
+                'variance' => $dispensed === null ? null : $dispensed - $sold - $tested - $reversed,
             ];
         }
 

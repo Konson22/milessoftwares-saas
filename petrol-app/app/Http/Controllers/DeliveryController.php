@@ -38,6 +38,12 @@ class DeliveryController extends Controller
                 'expected' => $row->expected_milli === null ? null : Volume::toLitres($row->expected_milli),
                 'variance' => $row->receiving_variance_milli === null ? null : Volume::toLitres($row->receiving_variance_milli),
                 'reconciliation' => $row->reconciliation,
+                'received' => $row->received_milli === null ? null : Volume::toLitres($row->received_milli),
+                'deliveryNote' => $row->delivery_note,
+                'overrideReason' => $row->override_reason,
+                'unmeasuredReason' => $row->unmeasured_reason,
+                'approvalNote' => $row->approval_note,
+                'rejectionReason' => $row->rejection_reason,
                 'open' => $row->status === FuelReceipt::PENDING && $row->completed_at === null,
                 'ready' => $row->status === FuelReceipt::PENDING && $row->completed_at !== null,
             ]),
@@ -61,6 +67,8 @@ class DeliveryController extends Controller
             'tanker' => ['nullable', 'string', 'max:64'],
             'driver' => ['nullable', 'string', 'max:255'],
             'supplier_reference' => ['nullable', 'string', 'max:64'],
+            'delivery_note' => ['nullable', 'string', 'max:255'],
+            'before_depth_mm' => ['nullable', 'integer', 'min:0'],
         ]);
         $supplier = Supplier::query()->whereKey($validated['supplier_id'])->where('active', true)->first();
         abort_if($supplier === null, 422);
@@ -75,6 +83,8 @@ class DeliveryController extends Controller
             'supplier_reference' => $this->text($validated['supplier_reference'] ?? null),
             'purchase_line_id' => null,
             'idempotency_key' => null,
+            'delivery_note' => $this->text($validated['delivery_note'] ?? null),
+            'before_depth_mm' => isset($validated['before_depth_mm']) ? (int) $validated['before_depth_mm'] : null,
         ], $this->member($request));
 
         return back()->with('success', 'Unloading started. Stock is unchanged until a supervisor approves the accepted quantity.');
@@ -86,9 +96,16 @@ class DeliveryController extends Controller
         $this->ensureHere($receipt->branch_id);
         $validated = $request->validate([
             'after' => ['nullable', Volume::rule()],
-            'accepted' => ['required', Volume::rule()],
+            'accepted' => ['nullable', Volume::rule()],
+            'override_reason' => ['nullable', 'string', 'max:250'],
+            'unmeasured_reason' => ['nullable', 'string', 'max:250'],
+            'after_depth_mm' => ['nullable', 'integer', 'min:0'],
         ]);
-        $deliveries->complete($receipt, $validated['after'] ?? null, $validated['accepted'], $this->member($request));
+        $deliveries->complete($receipt, $validated['after'] ?? null, $validated['accepted'] ?? null, $this->member($request), [
+            'override_reason' => $validated['override_reason'] ?? null,
+            'unmeasured_reason' => $validated['unmeasured_reason'] ?? null,
+            'after_depth_mm' => isset($validated['after_depth_mm']) ? (int) $validated['after_depth_mm'] : null,
+        ]);
 
         return back()->with('success', 'Delivery measurements saved. Stock is still unchanged.');
     }
@@ -97,8 +114,19 @@ class DeliveryController extends Controller
     {
         abort_unless($this->canHere(Permissions::RECEIVING_APPROVE), 403);
         $this->ensureHere($receipt->branch_id);
-        $deliveries->approve($receipt, $this->member($request));
+        $validated = $request->validate(['approval_note' => ['nullable', 'string', 'max:250']]);
+        $deliveries->approve($receipt, $this->member($request), $validated['approval_note'] ?? null);
 
         return back()->with('success', 'Accepted quantity posted to the tank once.');
+    }
+
+    public function reject(Request $request, FuelReceipt $receipt, Deliveries $deliveries): RedirectResponse
+    {
+        abort_unless($this->canHere(Permissions::RECEIVING_APPROVE), 403);
+        $this->ensureHere($receipt->branch_id);
+        $validated = $request->validate(['reason' => ['required', 'string', 'max:250']]);
+        $deliveries->reject($receipt, $this->member($request), $validated['reason']);
+
+        return back()->with('success', 'Delivery rejected. Nothing was posted to stock.');
     }
 }

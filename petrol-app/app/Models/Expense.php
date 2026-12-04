@@ -31,6 +31,16 @@ class Expense extends Model
 
     public const PETTY = 'petty';
 
+    /** Recorded before approvals existed. */
+    public const RECORDED = 'recorded';
+
+    /** Drawer cash claimed as spent, not yet accepted by a second person. */
+    public const PENDING = 'pending';
+
+    public const APPROVED = 'approved';
+
+    public const REJECTED = 'rejected';
+
     protected $guarded = ['organization_id'];
 
     protected function casts(): array
@@ -38,6 +48,8 @@ class Expense extends Model
         return [
             'amount_minor' => 'integer',
             'incurred_on' => 'date',
+            'approved_at' => 'datetime',
+            'rejected_at' => 'datetime',
         ];
     }
 }

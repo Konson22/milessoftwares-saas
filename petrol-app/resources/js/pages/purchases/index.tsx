@@ -35,7 +35,7 @@ export default function Purchases({
             <Head title="Purchases" />
             <PageHeader
                 title="Purchases"
-                description="The measured quantity enters the tank. Finance receives the bill."
+                description="Receiving starts a delivery: dip before, dip after, then a second person approves. Only then does fuel enter the tank and Finance receive the bill."
             />
             <Panel className="mb-4">
                 <PanelBody>
