@@ -19,6 +19,7 @@ import { scope } from '@/offline/cache';
 import { queuedFor, useOutbox } from '@/offline/outbox';
 import { toast } from '@/store/toast';
 
+import type { BagLine } from './cash';
 import { Chips, Detail, ListRow, Panel, Scroll } from '../kit';
 import type { ScreenProps } from '../types';
 
@@ -64,6 +65,8 @@ interface SellProps {
   methods: { id: string; name: string; kind: string }[];
   customers: { id: string; name: string }[];
   canCollectForOthers: boolean;
+  /** The seller's own bag (petrol-app AttendantCash), when they are an attendant on this shift. */
+  bag?: BagLine[] | null;
 }
 
 interface PaymentRow {
@@ -214,6 +217,16 @@ export function SellScreen({ page, path, reload }: ScreenProps<SellProps>) {
   return (
     <Scroll onRefresh={reload}>
       {page.stale ? <Banner tone="warning">No connection. Sales are kept on this phone and sent when the connection is back.</Banner> : null}
+      {(page.props.bag ?? [])
+        .filter((line) => line.overLimit)
+        .map((line) => (
+          <Banner key={line.currency} tone="warning">
+            {`Your bag holds ${moneyIn(line.heldMinor - line.pendingMinor, line.currency)}: hand it in to the cashier.`}
+          </Banner>
+        ))}
+      {(page.props.bag ?? []).some((line) => line.overLimit) ? (
+        <Button title="Hand in cash" icon="wallet-outline" variant="outline" onPress={() => openPage('cash/mine')} />
+      ) : null}
 
       <Panel title={`Pump · shift ${shift.number}`}>
         <View className="gap-2 p-4">

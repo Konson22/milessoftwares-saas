@@ -17,6 +17,8 @@ import {
     UserCog,
     Warehouse,
     Wrench,
+    CalendarCheck,
+    HandCoins,
 } from 'lucide-react';
 import type { ShellNavItem } from '@miles/ui/shell/navigation';
 import { home } from '@/routes';
@@ -24,7 +26,7 @@ import { index as overview } from '@/routes/overview';
 import { index as assignments } from '@/routes/assignments';
 import { index as attendants } from '@/routes/attendants';
 import { index as audit } from '@/routes/audit';
-import { index as cash } from '@/routes/cash';
+import { index as cash, desk as cashDesk } from '@/routes/cash';
 import { index as calibration } from '@/routes/calibration';
 import { index as currencies } from '@/routes/currencies';
 import { index as deliveries } from '@/routes/deliveries';
@@ -45,7 +47,11 @@ import { index as sales } from '@/routes/sales';
 import { index as service } from '@/routes/service';
 import { index as settings } from '@/routes/settings';
 import { index as shifts } from '@/routes/shifts';
-import { index as staff } from '@/routes/staff';
+import {
+    attendance as staffAttendance,
+    index as staff,
+    pay as staffPay,
+} from '@/routes/staff';
 import { index as stationList } from '@/routes/stations';
 import { index as stores } from '@/routes/stores';
 import { index as suppliers } from '@/routes/suppliers';
@@ -153,6 +159,26 @@ export const navigation: NavGroup[] = [
                 href: reconciliation(),
                 icon: ShieldCheck,
                 permission: 'petrol.shifts.view',
+                scope: 'branch',
+            },
+            {
+                title: 'Attendance',
+                href: staffAttendance(),
+                icon: CalendarCheck,
+                permission: 'petrol.staff.view',
+                anyOf: ['petrol.staff.view', 'petrol.staff.attendance'],
+                scope: 'branch',
+            },
+            {
+                title: 'Staff pay',
+                href: staffPay(),
+                icon: HandCoins,
+                permission: 'petrol.staff.view',
+                anyOf: [
+                    'petrol.staff.view',
+                    'petrol.staff.pay',
+                    'petrol.staff.approve',
+                ],
                 scope: 'branch',
             },
             {
@@ -298,6 +324,13 @@ export const navigation: NavGroup[] = [
                 icon: Wallet,
                 permission: 'petrol.expenses.manage',
                 anyOf: ['petrol.expenses.manage', 'petrol.finance.view'],
+                scope: 'branch',
+            },
+            {
+                title: 'Cash desk',
+                href: cashDesk(),
+                icon: Wallet,
+                permission: 'petrol.cash.confirm',
                 scope: 'branch',
             },
             {

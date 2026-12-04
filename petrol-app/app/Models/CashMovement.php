@@ -57,6 +57,12 @@ class CashMovement extends Model
 
     public const ADJUSTMENT = 'adjustment';
 
+    /** Staff pay out of the drawer, after a second person approved it. */
+    public const STAFF_PAY = 'staff_pay';
+
+    /** An advance to a member of staff out of the drawer, after approval. */
+    public const STAFF_ADVANCE = 'staff_advance';
+
     /** Kinds that sit in the cashier's drawer. */
     public const DRAWER = [
         self::FLOAT,
@@ -70,6 +76,8 @@ class CashMovement extends Model
         self::TO_SAFE,
         self::PAYOUT,
         self::ADJUSTMENT,
+        self::STAFF_PAY,
+        self::STAFF_ADVANCE,
     ];
 
     protected $guarded = ['organization_id'];

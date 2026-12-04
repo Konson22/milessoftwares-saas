@@ -148,6 +148,14 @@ final class Permissions
 
     public const PAYABLES_PAY = 'petrol.payables.pay';
 
+    public const STAFF_VIEW = 'petrol.staff.view';
+
+    public const STAFF_ATTENDANCE = 'petrol.staff.attendance';
+
+    public const STAFF_PAY = 'petrol.staff.pay';
+
+    public const STAFF_APPROVE = 'petrol.staff.approve';
+
     public const STATIONS_FEATURE = 'petrol.stations';
 
     public const ATTENDANTS_FEATURE = 'petrol.attendants';

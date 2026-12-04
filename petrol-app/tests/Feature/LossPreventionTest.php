@@ -5,7 +5,6 @@ use App\Models\AuditLog;
 use App\Models\CashTransfer;
 use App\Models\Device;
 use App\Models\Expense;
-use App\Models\ExpenseCategory;
 use App\Models\FuelProduct;
 use App\Models\FuelReceipt;
 use App\Models\FuelSale;
@@ -45,16 +44,6 @@ function closeAndApprove(array $yard, string $closing): void
     manager();
     test()->post(at("shifts/{$yard['shift']}/approve"), ['exception_note' => 'Checked'])->assertSessionHasNoErrors();
     manager($first);
-}
-
-function expenseCategory(): string
-{
-    return test()->asTenant('acme', fn () => ExpenseCategory::query()->create([
-        'name' => 'Operations',
-        'code' => 'OPS',
-        'default_type' => 'once',
-        'active' => true,
-    ])->id);
 }
 
 /**

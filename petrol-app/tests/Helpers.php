@@ -5,6 +5,7 @@
 */
 
 use App\Models\Attendant;
+use App\Models\ExpenseCategory;
 use App\Models\FuelProduct;
 use App\Models\Nozzle;
 use App\Models\PaymentMethod;
@@ -174,4 +175,14 @@ function bookLitres(string $tankId): int
 function exceptionsOf(string $type)
 {
     return test()->asTenant('acme', fn () => ShiftException::query()->where('type', $type)->get());
+}
+
+function expenseCategory(): string
+{
+    return test()->asTenant('acme', fn () => ExpenseCategory::query()->create([
+        'name' => 'Operations',
+        'code' => 'OPS',
+        'default_type' => 'once',
+        'active' => true,
+    ])->id);
 }

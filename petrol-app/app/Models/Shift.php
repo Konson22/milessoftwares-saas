@@ -71,6 +71,7 @@ class Shift extends Model
             'business_date' => 'date',
             'opening_float_minor' => 'integer',
             'opened_at' => 'datetime',
+            'cashier_since' => 'datetime',
             'submitted_at' => 'datetime',
             'reviewed_at' => 'datetime',
             'approved_at' => 'datetime',

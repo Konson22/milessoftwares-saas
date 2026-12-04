@@ -16,6 +16,7 @@ use App\Models\Shift;
 use App\Models\ShiftAssignment;
 use App\Models\Station;
 use App\Models\User;
+use App\Petrol\AttendantCash;
 use App\Petrol\Permissions;
 use App\Petrol\SaleReversals;
 use App\Petrol\Sales;
@@ -226,6 +227,8 @@ class SaleController extends Controller
             'methods' => PaymentMethod::query()->where('branch_id', $branchId)->where('active', true)->orderBy('name')->get(['id', 'name', 'kind']),
             'customers' => Customer::query()->where('active', true)->orderBy('name')->get(['id', 'name']),
             'idempotencyKey' => (string) Str::uuid(),
+            // The seller's own bag, so the phone can say when to hand cash in.
+            'bag' => $shift === null ? null : app(AttendantCash::class)->mine($shift, $this->member(request()))['currencies'] ?? null,
             'canCollectForOthers' => $this->canHere(Permissions::CASH_MANAGE) || $this->canHere(Permissions::SHIFTS_APPROVE),
         ]);
     }

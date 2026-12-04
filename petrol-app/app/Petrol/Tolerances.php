@@ -26,6 +26,8 @@ final class Tolerances
         'delivery_bps' => 50,
         'cash_minor' => [],
         'reversals_per_shift' => 3,
+        // How much cash an attendant carries before the phone asks them to hand it in.
+        'bag_minor' => [],
     ];
 
     /**
@@ -58,14 +60,19 @@ final class Tolerances
 
             return (int) round(((float) $value) * 100);
         };
-        $cash = [];
-        foreach ((array) ($input['cash'] ?? []) as $code => $amount) {
-            $code = strtoupper((string) $code);
-            if ($amount === null || $amount === '') {
-                continue;
+        $perCurrency = function (string $key) use ($input): array {
+            $values = [];
+            foreach ((array) ($input[$key] ?? []) as $code => $amount) {
+                $code = strtoupper((string) $code);
+                if ($amount === null || $amount === '') {
+                    continue;
+                }
+                $values[$code] = Money::toMinor((string) $amount, $code);
             }
-            $cash[$code] = Money::toMinor((string) $amount, $code);
-        }
+
+            return $values;
+        };
+        $cash = $perCurrency('cash');
 
         return [
             'fuel_milli' => $milli('fuel_litres'),
@@ -77,6 +84,7 @@ final class Tolerances
             'delivery_bps' => $bps('delivery_percent'),
             'cash_minor' => $cash,
             'reversals_per_shift' => max(0, (int) ($input['reversals_per_shift'] ?? 0)),
+            'bag_minor' => $perCurrency('bag'),
         ];
     }
 
@@ -112,6 +120,12 @@ final class Tolerances
     public function cash(string $currency): int
     {
         return (int) ($this->values['cash_minor'][strtoupper($currency)] ?? 0);
+    }
+
+    /** Cash an attendant may carry in this currency before handing it in; 0 = no limit. */
+    public function bag(string $currency): int
+    {
+        return (int) ($this->values['bag_minor'][strtoupper($currency)] ?? 0);
     }
 
     public function reversalsPerShift(): int

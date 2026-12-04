@@ -54,6 +54,7 @@ type Props = {
         delivery_percent: string;
         reversals_per_shift: number;
         cash: Record<string, string>;
+        bag?: Record<string, string>;
     } | null;
     canTolerances?: boolean;
 };
@@ -306,6 +307,25 @@ export default function Settings({
                                         placeholder="0"
                                         defaultValue={
                                             tolerances.cash[row.code] ?? ''
+                                        }
+                                        disabled={!canTolerances}
+                                    />
+                                </Field>
+                            ))}
+                            {currencies.map((row) => (
+                                <Field
+                                    key={row.code}
+                                    id={`bag_${row.code}`}
+                                    label={`Cash an attendant carries before handing in, ${row.code} (blank = no limit)`}
+                                    error={errors[`bag.${row.code}`]}
+                                >
+                                    <Input
+                                        id={`bag_${row.code}`}
+                                        name={`bag[${row.code}]`}
+                                        inputMode="decimal"
+                                        placeholder="0"
+                                        defaultValue={
+                                            tolerances.bag?.[row.code] ?? ''
                                         }
                                         disabled={!canTolerances}
                                     />

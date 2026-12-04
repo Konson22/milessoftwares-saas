@@ -7,6 +7,8 @@ use App\Models\FuelReceipt;
 use App\Models\Shift;
 use App\Models\Station;
 use App\Models\Tank;
+use App\Petrol\AttendantCash;
+use App\Petrol\BranchCosts;
 use App\Petrol\Reports;
 use App\Support\BusinessDate;
 use App\Support\Volume;
@@ -33,9 +35,12 @@ class ReportController extends Controller
                 'sales' => ($period = $reports->period($this->branchId(), $from, $to, $station->low_stock_percent ?? 15))['sales'],
                 'costMinor' => $period['cost_minor'],
                 'expensesMinor' => $period['expenses_minor'],
+                'staffPayMinor' => $period['staff_pay_minor'],
+                'costs' => app(BranchCosts::class)->period($this->branchId(), $from, $to),
                 'profitMinor' => $period['profit_minor'],
                 'byNozzle' => $period['by_nozzle'],
                 'byAttendant' => $period['by_attendant'],
+                'attendantCash' => app(AttendantCash::class)->period($this->branchId(), $from, $to),
                 'receipts' => $period['receipts']->map(fn (FuelReceipt $receipt) => [
                     'number' => $receipt->number,
                     'measured' => Volume::toLitres($receipt->measured_milli),

@@ -34,6 +34,16 @@ Approving a shift is **operational closure**: the drawer is counted and the shif
 
 **Readings** are the opening and closing meter readings for the shift.
 
+**The attendant's bag.** An attendant sells at the pump and keeps the cash in their bag. Each shift has a **cashier on duty**: whoever opened it, until another cashier presses *I am the cashier now* on the cash desk. When the bag is full, or whenever they choose, the attendant hands the cash to the cashier on duty from *My cash* (phone or web). The cashier counts it on the **cash desk**, and what they count is what enters the drawer. A count lower than declared is kept as a disputed hand-in with a *cash dispute* exception, and the difference stays with the attendant. The attendant goes back to the pump and repeats this until the end of the shift. At closing, what is left in each bag is counted per pump assignment, as before.
+
+Per attendant and per currency the system shows cash sold, handed in, waiting to be counted, counted short, and still in the bag. The station's bag limit (Settings → Tolerances, per currency, blank = no limit) marks a bag as full, warns the attendant on the sell screen, and flags them on the cash desk. A shift cannot be submitted while a hand-in waits to be counted. Cash still not accounted for after closing raises a critical *attendant cash held* exception per attendant and currency. Hand-ins need the connection: the phone never queues them.
+
+**Staff.** Station staff are the people placed at the station (attendants, cashiers, supervisors, guards and so on), each with a position and optional pay terms: monthly or daily, a rate and a currency.
+
+- **Attendance** is a register per day: present, late, absent, leave or off, with a note. One mark per person per day; marking again changes it, and every change is audited. Days that have not come cannot be marked. Each person's month shows the count of each status and the days they worked a pump according to the shift records.
+- **Advances** are recorded (amount, currency, reason, from the drawer or by bank) and paid only when a second person approves. Neither the person who recorded it nor the person receiving it may approve. From the drawer, the cash leaves the open shift's drawer in that currency, and only if the drawer holds it. Finance receives a cash movement.
+- **Pay** is prepared for a period. Gross defaults to the pay terms: the monthly rate, or the daily rate times the days marked present or late. Advances still owed in that currency are taken off, oldest first, and other deductions can be entered. Net is paid on approval, with the same rules as advances. The same days cannot be paid twice.
+
 **Reconciliation** compares metered litres with what was sold, tested and cancelled with fuel returned, nozzle by nozzle, and the cash the shift should hold with the cash it has, currency by currency (SSP and USD are never added together). On submit and again on approval, a nozzle outside the station's tolerance raises a critical *metered vs sold* exception, a drawer difference raises a *cash count* exception, and a phone that still holds unsent sales raises *phone items unsent*. The figures are derived from the rows, then copied onto the shift when it is approved.
 
 **Source of truth.** Book stock is the stock movement ledger: sales, deliveries, tests, transfers and posted dip adjustments each move it exactly once. Meters and dips are evidence, reconciled against the ledger; they never post stock themselves. (Earlier versions stored a per-station "inventory mode" setting that was never used; it has been removed.)
@@ -88,7 +98,10 @@ Approving a shift is **operational closure**: the drawer is counted and the shif
 
 ## Reports and audit
 
-**Reports** cover a date range: posted sales and litres, cost, expenses, profit, sales by nozzle and by attendant, receipts, cash differences on approved shifts, and tanks with the low-stock flag.
+**Reports** cover a date range at one station: posted sales and litres, fuel cost, expenses, staff pay, profit, sales by nozzle and by attendant, receipts, cash differences on approved shifts, and tanks with the low-stock flag.
+
+- **Expenses and staff costs**, per currency: expenses spent (approved, or recorded before approvals existed), the part paid from the drawer, staff pay by the period it covers, advances given, claims still waiting, and refused claims. Expenses are also listed by category. Profit counts only expenses spent and staff pay in the workspace currency; claims waiting or refused, advances, and other currencies are left out of it. (Before 1.7.0 the expense total also counted refused claims and added other currencies to SSP.)
+- **Attendants' cash**, per attendant and currency: cash sold, handed in, counted at closing, counted short, and not accounted for. The same table is on each shift's page.
 
 **Audit** is an append-only history of stock and money in the station database. The platform keeps its own audit log.
 
@@ -104,17 +117,25 @@ Exactly one station in a company is the Main Branch. The branch row stays in Mil
 
 ## Who can do what
 
-Five roles (catalog 1.6.0). All are delegable.
+Four roles (catalog 1.7.0). All are delegable.
 
 | Role | Scope | What they do |
 | --- | --- | --- |
-| Global admin | Organisation only | Every permission at every station. |
-| Branch manager | Branch only | Everything at their station: sales and voids, shifts and approvals, pumps, tanks and stock, receiving, prices, cash and safes, purchases and supplier payments, staff, settings and reports. Not the company-wide currency list or expense categories. |
-| Accountant | Organisation or branch | The former cashier, accountant, inventory officer and storekeeper in one: sells and runs the drawer, customers and credit, cash counts, deposits and adjustments, expenses, supplier payments, finance, reports and audit, tanks, dips and charts, receiving and stock adjustments, the store, and transfer requests. |
-| Service bay attendant | Organisation or branch | Opens and completes work orders, and looks up customers. Bays and services are set up by a manager. |
-| Attendant | Organisation or branch | Mobile app only. Sells, views the shift, submits cash, starts and confirms a handover, and records meter readings and dips. A member whose only role is Attendant gets a "use the mobile app" page on the web (`RequireWebRole`). |
+| Admin | Organisation only | Every permission at every station. |
+| Branch manager | Branch only | Everything at their station: sales and voids, shifts and approvals, pumps, tanks and stock, receiving, prices, cash and safes, purchases and supplier payments, staff (attendance, pay, advances and approving them), settings and reports. Not the company-wide currency list or expense categories. |
+| Branch cashier | Branch only | Runs the cash desk: sells, opens and closes shifts, records meter readings, counts and confirms or refuses hand-ins, moves cash to the safe, banks it and reconciles, records expenses, marks attendance, and records staff pay and advances. Cannot approve pay, advances or a shift. |
+| Attendant | Organisation or branch | Mobile app only. Sells, views the shift, hands cash in to the cashier, starts and confirms a handover, and records meter readings and dips. A member whose only role is Attendant gets a "use the mobile app" page on the web (`RequireWebRole`). |
 
-The Accountant role holds both selling and stock adjustment, so assigning it shows that warning.
+**Moving to 1.7.0.** 1.7.0 removes the Accountant and Service bay attendant roles and adds Branch cashier. Run each step with `--dry-run` first:
+
+```
+php artisan platform:catalog-reassign petrol
+php artisan platform:catalog-retire-role petrol accountant --scope=branch --map=cashier
+php artisan platform:catalog-retire-role petrol accountant --scope=organization
+php artisan platform:catalog-retire-role petrol service_attendant
+```
+
+Branch cashier holds less than Accountant did: no stock adjustments, receiving, supplier payments, finance or audit. Those are now done by the Branch manager. An organisation-wide accountant has no branch-only equivalent and is only revoked. Give them a role by hand, for example Branch cashier at each station. Service bay work is done by managers.
 
 **Moving to 1.6.0 on a live platform.** Publishing the catalog changes nothing for people who already hold a role. Run each step with `--dry-run` first:
 
@@ -139,6 +160,7 @@ These pairs are warned, not blocked, when one person holds both:
 - Ordering fuel and paying the supplier.
 - Submitting a shift closing and approving it. The shift service still refuses self-approval.
 - Submitting a cash remittance and confirming it.
+- Recording staff pay and approving it. The staff service still refuses approval by the recorder or by the person paid.
 
 ## Plan limits
 
@@ -176,6 +198,12 @@ Five tabs sit at the bottom. A tab the person may not use is hidden.
 One sale shows the pump, litres, price, attendant, time, total, and each payment. **Print receipt** prints it. **Void sale** asks for a reason, returns the fuel to the tank, and reverses the payment. Voiding needs the connection and the void permission.
 
 Pull to refresh on these screens. The header shows the business, the branch, and whether the station answers. A bar under it appears when the phone is offline, when something is waiting to send, or when the station refused something. Tapping it opens the outbox.
+
+### Cash
+
+**My cash** (attendants) shows the bag per currency: what is in it, how full it is against the station's limit, what was sold for cash, handed in and waiting, and the hand-ins of this shift. *Hand in to …* sends the amount to the cashier on duty; it needs the connection. The sell screen shows a *bag full* warning with a *Hand in cash* button once the limit is reached.
+
+**Cash desk** (cashiers) shows the cashier on duty, the drawer per currency, hand-ins waiting to be counted, each attendant's bag, and what was counted this shift. Tap a hand-in to enter the counted amount, or refuse it with a reason. *I am the cashier now* takes over the desk. Attendance and staff pay are done on the web.
 
 ### The rest of the station
 

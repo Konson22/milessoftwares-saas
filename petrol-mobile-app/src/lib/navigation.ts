@@ -86,6 +86,8 @@ export const navigation: NavGroup[] = [
     title: 'Finance',
     items: [
       { title: 'Expenses', path: 'expenses', icon: 'card-outline', anyOf: ['petrol.expenses.manage', 'petrol.finance.view'], scope: 'branch' },
+      { title: 'My cash', path: 'cash/mine', icon: 'wallet-outline', anyOf: ['petrol.cash.submit'], scope: 'branch' },
+      { title: 'Cash desk', path: 'cash/desk', icon: 'cash-outline', anyOf: ['petrol.cash.confirm'], scope: 'branch' },
       {
         title: 'Cash',
         path: 'cash',

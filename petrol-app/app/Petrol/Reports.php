@@ -7,8 +7,10 @@ use App\Models\Expense;
 use App\Models\FuelReceipt;
 use App\Models\FuelSale;
 use App\Models\Shift;
+use App\Models\StaffPayment;
 use App\Models\Tank;
 use App\Support\BusinessDate;
+use App\Support\Money;
 
 /**
  * Figures for the dashboard and the reports page. They read posted rows only.
@@ -62,11 +64,24 @@ class Reports
             ->get();
 
         $cost = (int) $rows->sum('cost_minor');
+        // Spent in the workspace currency only: claims waiting or refused are
+        // not spent, and other currencies are never added to it (see
+        // BranchCosts for each currency). Staff pay is a cost; advances are not.
+        $books = Money::currency();
         $expenses = (int) Expense::query()
             ->where('branch_id', $branchId)
             ->whereDate('incurred_on', '>=', $from)
             ->whereDate('incurred_on', '<=', $to)
+            ->whereIn('approval_status', BranchCosts::SPENT)
+            ->where(fn ($row) => $row->whereNull('currency')->orWhere('currency', $books))
             ->sum('amount_minor');
+        $staffPay = (int) StaffPayment::query()
+            ->where('branch_id', $branchId)
+            ->where('status', StaffPayment::APPROVED)
+            ->where('currency', $books)
+            ->whereDate('period_to', '>=', $from)
+            ->whereDate('period_to', '<=', $to)
+            ->sum('gross_minor');
 
         $byNozzle = [];
         $byAttendant = [];
@@ -91,7 +106,8 @@ class Reports
             'sales' => $sales,
             'cost_minor' => $cost,
             'expenses_minor' => $expenses,
-            'profit_minor' => $sales['total_minor'] - $cost - $expenses,
+            'staff_pay_minor' => $staffPay,
+            'profit_minor' => $sales['total_minor'] - $cost - $expenses - $staffPay,
             'by_nozzle' => $byNozzle,
             'by_attendant' => $byAttendant,
             'receipts' => $receipts,

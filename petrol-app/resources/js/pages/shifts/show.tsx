@@ -4,6 +4,7 @@ import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
 import { Button } from '@miles/ui/components/ui/button';
 import { Input } from '@miles/ui/components/ui/input';
 import { Field, Select } from '@/components/field';
+import { AttendantCashTable } from '@/components/attendant-cash-table';
 import { formatMoney } from '@/lib/money';
 import { useMoney } from '@/lib/use-money';
 import { approve, reject, reopen, review, submit } from '@/routes/shifts';
@@ -58,6 +59,7 @@ type Props = {
         submittedBy: string | null;
     };
     detail: Detail;
+    attendantCash: Parameters<typeof AttendantCashTable>[0]['rows'];
     attendants: { id: string; name: string }[];
     nozzles: { id: string; name: string; code: string }[];
     canOpen: boolean;
@@ -89,6 +91,7 @@ export default function ShiftShow({
     currencies = [],
     books,
     accountability,
+    attendantCash = [],
 }: Props) {
     const money = useMoney();
     const { errors, user, currency } = usePage().props;
@@ -192,6 +195,12 @@ export default function ShiftShow({
                             : money(detail.difference_minor)}
                         .
                     </p>
+                </PanelBody>
+            </Panel>
+            <Panel className="mb-4">
+                <PanelHeader title="Attendants' cash" />
+                <PanelBody>
+                    <AttendantCashTable rows={attendantCash} />
                 </PanelBody>
             </Panel>
             <Panel className="mb-4">

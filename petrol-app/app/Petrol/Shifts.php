@@ -6,6 +6,7 @@ use App\Models\Attendant;
 use App\Models\AttendantHandover;
 use App\Models\AttendantStation;
 use App\Models\CashMovement;
+use App\Models\CashTransfer;
 use App\Models\Expense;
 use App\Models\FuelSale;
 use App\Models\MeterReading;
@@ -70,6 +71,9 @@ class Shifts
                     'status' => Shift::OPEN,
                     'opening_float_minor' => $float,
                     'opened_by' => $by->id,
+                    // Attendants hand in to the person who opened until a cashier takes the desk.
+                    'cashier_user_id' => $by->id,
+                    'cashier_since' => now(),
                     'opened_at' => now(),
                     'handover_note' => $handoverNote,
                 ]);
@@ -265,6 +269,9 @@ class Shifts
         return DB::transaction(function () use ($shift, $by, $countedDrawer, $closings, $counts, $note, $foreignCounts) {
             $locked = $this->lock($shift);
             $this->mustBe($locked, [Shift::OPEN, Shift::REJECTED]);
+            if (CashTransfer::query()->where('shift_id', $locked->id)->where('source_type', CashTransfer::ATTENDANT)->where('status', CashTransfer::PENDING)->exists()) {
+                throw ValidationException::withMessages(['shift' => "An attendant's cash hand-in is waiting to be counted. Count it at the cash desk before closing."]);
+            }
 
             $openings = MeterReading::query()->where('shift_id', $locked->id)->where('kind', MeterReading::OPENING)->get();
             $given = [];

@@ -21,6 +21,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -143,15 +144,26 @@ class CashController extends Controller
     public function remit(Request $request, Custody $custody): RedirectResponse
     {
         $validated = $request->validate([
-            'attendant_id' => ['required', 'uuid'],
-            'cashier_id' => ['required', 'uuid'],
+            'attendant_id' => ['nullable', 'uuid'],
+            'cashier_id' => ['nullable', 'uuid'],
             'amount' => ['required', Money::anyRule()],
             'currency' => ['nullable', 'string', 'size:3', Rule::in(app(Currencies::class)->acceptedCodes($this->branchId()))],
             'idempotency_key' => ['nullable', 'uuid'],
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
         $shift = $this->openShift();
-        $attendant = Attendant::query()->whereKey($validated['attendant_id'])->firstOrFail();
+        $member = $this->member($request);
+        // From the phone an attendant hands in their own cash, to the cashier on duty.
+        $attendant = isset($validated['attendant_id'])
+            ? Attendant::query()->whereKey($validated['attendant_id'])->firstOrFail()
+            : Attendant::query()->where('user_id', $member->id)->first();
+        if ($attendant === null) {
+            throw ValidationException::withMessages(['attendant_id' => 'Your sign-in is not linked to an attendant at this station.']);
+        }
+        $cashierId = $validated['cashier_id'] ?? $shift->cashier_user_id;
+        if ($cashierId === null) {
+            throw ValidationException::withMessages(['cashier_id' => 'No cashier is on duty. Ask the cashier to open the cash desk.']);
+        }
         abort_unless(
             ShiftAssignment::query()->where('shift_id', $shift->id)->where('attendant_id', $attendant->id)->exists(),
             422,
@@ -160,10 +172,10 @@ class CashController extends Controller
         $custody->submitRemittance(
             $shift,
             $attendant,
-            $validated['cashier_id'],
+            $cashierId,
             Money::input($validated['amount'], $validated['currency'] ?? null),
             $validated['currency'] ?? null,
-            $this->member($request),
+            $member,
             $validated['idempotency_key'] ?? (string) Str::uuid(),
             $validated['notes'] ?? null,
         );

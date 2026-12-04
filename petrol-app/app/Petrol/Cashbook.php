@@ -93,6 +93,7 @@ class Cashbook
             'expense_id' => $links['expense_id'] ?? null,
             'supplier_payment_id' => $links['supplier_payment_id'] ?? null,
             'credit_entry_id' => $links['credit_entry_id'] ?? null,
+            'staff_id' => $links['staff_id'] ?? null,
             'idempotency_key' => $key,
             'note' => $note,
             'currency' => $currency === null || strtoupper($currency) === Money::currency() ? null : strtoupper($currency),

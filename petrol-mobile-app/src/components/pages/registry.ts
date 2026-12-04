@@ -1,3 +1,4 @@
+import { CashDeskScreen, MyCashScreen } from './screens/cash';
 import { HomeScreen } from './screens/home';
 import { ShiftsScreen, TanksScreen } from './screens/operations';
 import { SaleScreen, SalesScreen, SellScreen } from './screens/sales';
@@ -9,6 +10,8 @@ import type { Screen } from './types';
  */
 export const screens: Record<string, Screen> = {
   home: HomeScreen,
+  'cash/mine': MyCashScreen,
+  'cash/desk': CashDeskScreen,
   'sales/create': SellScreen,
   'sales/index': SalesScreen,
   'sales/show': SaleScreen,
@@ -17,4 +20,4 @@ export const screens: Record<string, Screen> = {
 };
 
 /** Sections others change while they are open here: online, loaded again every so many seconds. */
-export const refreshEvery: Record<string, number> = { sales: 30 };
+export const refreshEvery: Record<string, number> = { sales: 30, 'cash/desk': 20, 'cash/mine': 30 };

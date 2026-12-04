@@ -6,7 +6,7 @@
         "kind": "standalone",
         "status": "beta"
     },
-    "version": "1.6.0",
+    "version": "1.7.0",
     "permissions": [
         {
             "key": "petrol.sales.view",
@@ -427,12 +427,36 @@
             "name": "Record a payment to a fuel supplier",
             "sensitivity": 3,
             "scopes": ["organization", "branch"]
+        },
+        {
+            "key": "petrol.staff.view",
+            "name": "View station staff, attendance and pay",
+            "sensitivity": 1,
+            "scopes": ["organization", "branch"]
+        },
+        {
+            "key": "petrol.staff.attendance",
+            "name": "Record staff attendance",
+            "sensitivity": 2,
+            "scopes": ["organization", "branch"]
+        },
+        {
+            "key": "petrol.staff.pay",
+            "name": "Record staff pay and advances",
+            "sensitivity": 3,
+            "scopes": ["organization", "branch"]
+        },
+        {
+            "key": "petrol.staff.approve",
+            "name": "Approve staff pay and advances",
+            "sensitivity": 3,
+            "scopes": ["organization", "branch"]
         }
     ],
     "roles": [
         {
             "key": "admin",
-            "name": "Global admin",
+            "name": "Admin",
             "description": "Every permission at every station of the company.",
             "sensitivity": 4,
             "delegable": true,
@@ -507,7 +531,11 @@
                 "petrol.reports.view",
                 "petrol.stations.manage",
                 "petrol.audit.view",
-                "petrol.payables.pay"
+                "petrol.payables.pay",
+                "petrol.staff.view",
+                "petrol.staff.attendance",
+                "petrol.staff.pay",
+                "petrol.staff.approve"
             ]
         },
         {
@@ -585,60 +613,45 @@
                 "petrol.reports.view",
                 "petrol.stations.manage",
                 "petrol.audit.view",
-                "petrol.payables.pay"
+                "petrol.payables.pay",
+                "petrol.staff.view",
+                "petrol.staff.attendance",
+                "petrol.staff.pay",
+                "petrol.staff.approve"
             ]
         },
         {
-            "key": "accountant",
-            "name": "Accountant",
-            "description": "Cash desk, accounts, fuel stock and the store in one role.",
+            "key": "cashier",
+            "name": "Branch cashier",
+            "description": "Runs the cash desk at one station: receives attendants' cash, sells at the counter, records expenses, attendance and staff pay, prepares bank deposits. Does not approve shifts, stock or pay.",
             "sensitivity": 2,
             "delegable": true,
-            "scopes": ["organization", "branch"],
+            "scopes": ["branch"],
             "permissions": [
                 "petrol.sales.view",
                 "petrol.sales.create",
                 "petrol.shifts.view",
+                "petrol.shifts.open",
+                "petrol.shifts.close",
                 "petrol.assignments.view",
-                "petrol.tanks.view",
-                "petrol.stock.adjust",
-                "petrol.measurements.view",
-                "petrol.measurements.record",
-                "petrol.charts.manage",
-                "petrol.receiving.record",
-                "petrol.reconciliation.view",
-                "petrol.purchases.view",
+                "petrol.attendants.view",
+                "petrol.meters.record",
                 "petrol.customers.view",
-                "petrol.customers.manage",
                 "petrol.expenses.manage",
                 "petrol.currencies.view",
                 "petrol.cash.report",
-                "petrol.store.manage",
-                "petrol.store.move",
-                "petrol.transfers.manage",
-                "petrol.cash.manage",
                 "petrol.cash.view",
+                "petrol.cash.submit",
                 "petrol.cash.confirm",
                 "petrol.cash.reject",
                 "petrol.cash.transfer",
                 "petrol.cash.deposit",
-                "petrol.cash.deposit_confirm",
                 "petrol.cash.reconcile",
-                "petrol.cash.adjust",
-                "petrol.finance.view",
-                "petrol.reports.view",
-                "petrol.audit.view",
-                "petrol.payables.pay"
+                "petrol.reconciliation.view",
+                "petrol.staff.view",
+                "petrol.staff.attendance",
+                "petrol.staff.pay"
             ]
-        },
-        {
-            "key": "service_attendant",
-            "name": "Service bay attendant",
-            "description": "Opens and completes work orders at the service bays.",
-            "sensitivity": 1,
-            "delegable": true,
-            "scopes": ["organization", "branch"],
-            "permissions": ["petrol.service.work", "petrol.customers.view"]
         },
         {
             "key": "attendant",
@@ -664,29 +677,52 @@
     ],
     "separation_of_duties": [
         {
-            "permissions": ["petrol.sales.create", "petrol.sales.void"],
+            "permissions": [
+                "petrol.sales.create",
+                "petrol.sales.void"
+            ],
             "mode": "warn",
             "description": "Voiding a sale you recorded yourself needs a second look."
         },
         {
-            "permissions": ["petrol.sales.create", "petrol.stock.adjust"],
+            "permissions": [
+                "petrol.sales.create",
+                "petrol.stock.adjust"
+            ],
             "mode": "warn",
             "description": "One person selling and adjusting stock can hide shortages."
         },
         {
-            "permissions": ["petrol.purchases.manage", "petrol.payables.pay"],
+            "permissions": [
+                "petrol.purchases.manage",
+                "petrol.payables.pay"
+            ],
             "mode": "warn",
             "description": "Ordering fuel and paying the supplier should not rest with one person."
         },
         {
-            "permissions": ["petrol.shifts.close", "petrol.shifts.approve"],
+            "permissions": [
+                "petrol.shifts.close",
+                "petrol.shifts.approve"
+            ],
             "mode": "warn",
             "description": "Approving a closing you submitted needs a second look."
         },
         {
-            "permissions": ["petrol.cash.submit", "petrol.cash.confirm"],
+            "permissions": [
+                "petrol.cash.submit",
+                "petrol.cash.confirm"
+            ],
             "mode": "warn",
             "description": "The person who hands over cash does not confirm receiving it."
+        },
+        {
+            "permissions": [
+                "petrol.staff.pay",
+                "petrol.staff.approve"
+            ],
+            "mode": "warn",
+            "description": "Paying staff and approving that pay should be two people; the station refuses self-approval."
         }
     ],
     "features": [

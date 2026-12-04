@@ -99,6 +99,8 @@ class SettingsController extends Controller
             'reversals_per_shift' => ['required', 'integer', 'min:0', 'max:100'],
             'cash' => ['array'],
             'cash.*' => ['nullable', Money::anyRule()],
+            'bag' => ['array'],
+            'bag.*' => ['nullable', Money::anyRule()],
         ]);
         $station = Station::query()->where('branch_id', $this->branchId())->firstOrFail();
         $before = $station->tolerances;
@@ -131,6 +133,7 @@ class SettingsController extends Controller
             'delivery_litres' => Volume::toLitres($values['delivery_milli']),
             'delivery_percent' => number_format($values['delivery_bps'] / 100, 2, '.', ''),
             'reversals_per_shift' => $values['reversals_per_shift'],
+            'bag' => collect($values['bag_minor'])->map(fn (int $minor, string $code) => number_format($minor / (10 ** Money::decimals($code)), Money::decimals($code), '.', ''))->all(),
             'cash' => collect($values['cash_minor'])->map(fn (int $minor, string $code) => number_format($minor / (10 ** Money::decimals($code)), Money::decimals($code), '.', ''))->all(),
         ];
     }

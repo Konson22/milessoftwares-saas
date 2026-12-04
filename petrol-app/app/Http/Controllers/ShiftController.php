@@ -15,6 +15,7 @@ use App\Models\ShiftException;
 use App\Models\ShiftSchedule;
 use App\Models\Tank;
 use App\Models\User;
+use App\Petrol\AttendantCash;
 use App\Petrol\Cashbook;
 use App\Petrol\Currencies;
 use App\Petrol\Permissions;
@@ -159,6 +160,7 @@ class ShiftController extends Controller
                 'submittedBy' => $shift->submitted_by,
             ],
             'detail' => $this->present($detail),
+            'attendantCash' => app(AttendantCash::class)->shift($shift),
             'attendants' => AttendantStation::query()->where('branch_id', $branchId)->where('active', true)->with('attendant')->get()
                 ->filter(fn (AttendantStation $row) => $row->attendant->active)
                 ->map(fn (AttendantStation $row) => ['id' => $row->attendant->id, 'name' => $row->attendant->name])->values(),

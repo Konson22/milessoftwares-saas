@@ -25,6 +25,7 @@ class ShiftChecks
     public function __construct(
         private readonly Reconciliation $reconciliation,
         private readonly ShiftExceptions $exceptions,
+        private readonly AttendantCash $attendantCash,
     ) {}
 
     public function run(Shift $shift, User $by): void
@@ -88,6 +89,36 @@ class ShiftChecks
                     'unit' => 'count',
                     'evidence' => ['devices' => $holding->pluck('id')->all()],
                 ]);
+        }
+
+        // Cash still in an attendant's bag at closing never reached the drawer:
+        // it is not in the drawer count, so it has to be explained.
+        foreach ($this->attendantCash->shift($shift) as $attendant) {
+            foreach ($attendant['currencies'] as $row) {
+                $key = 'attendant_cash_held:'.$shift->id.':'.$attendant['attendantId'].':'.$row['currency'];
+                if ($row['heldMinor'] <= 0 && ! ShiftException::query()->where('dedupe_key', $key)->exists()) {
+                    continue;
+                }
+                $this->exceptions->raise($shift->branch_id, $shift, 'attendant_cash_held',
+                    $row['heldMinor'] > 0 ? ShiftException::CRITICAL : ShiftException::WARNING,
+                    $row['heldMinor'] > 0
+                        ? $attendant['name'].' has '.Money::format($row['heldMinor'], $row['currency']).' of cash sales that was neither handed in nor counted at closing.'
+                        : $attendant['name']."'s ".$row['currency'].' cash is now all handed in.',
+                    $by, $key, [
+                        'source_type' => 'attendant',
+                        'source_id' => $attendant['attendantId'],
+                        'attendant_id' => $attendant['attendantId'],
+                        'expected' => 0,
+                        'actual' => $row['heldMinor'],
+                        'unit' => $row['currency'],
+                        'evidence' => [
+                            'cash_sold_minor' => $row['cashSoldMinor'],
+                            'handed_in_minor' => $row['handedInMinor'],
+                            'counted_at_close_minor' => $row['countedAtCloseMinor'],
+                            'short_at_count_minor' => $row['shortMinor'],
+                        ],
+                    ]);
+            }
         }
 
         foreach ($figures['cashByCurrency'] as $row) {
