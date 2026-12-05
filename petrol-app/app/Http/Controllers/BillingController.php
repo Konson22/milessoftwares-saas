@@ -90,7 +90,7 @@ class BillingController extends Controller
         return to_route('billing.show', ['document' => $document->id])->with('success', ucfirst($type).' '.$document->number.' saved as a draft.');
     }
 
-    public function show(BillingDocument $document): Response
+    public function show(BillingDocument $document, PrintedDocuments $printed): Response
     {
         $this->ensureHere($document->branch_id);
         $document->load(['lines', 'customer']);
@@ -127,6 +127,7 @@ class BillingController extends Controller
             'methods' => $canManage ? PaymentMethod::query()->where('branch_id', $branchId)->where('active', true)->where('kind', '!=', PaymentMethod::CREDIT)->orderBy('name')->get(['id', 'name', 'kind']) : [],
             'openShift' => Shift::query()->where('branch_id', $branchId)->where('status', Shift::OPEN)->exists(),
             'canManage' => $canManage,
+            'letterhead' => $printed->letterhead(forWeb: true),
         ]);
     }
 

@@ -194,21 +194,35 @@ class PrintedDocuments
      */
     private function page(array $page): array
     {
-        $workspace = Workspace::current();
-        $branch = app(CurrentBranch::class)->get();
-
         return $page + [
-            'organization' => [
-                'name' => $workspace?->display_name ?? config('app.name'),
-                'logo' => $this->logoData($workspace),
-                'branch' => $branch?->name,
-                'address' => $workspace?->address,
-                'phone' => $workspace?->phone,
-                'email' => $workspace?->email,
-                'taxId' => $workspace?->tax_id,
-                'footer' => $workspace?->document_footer,
-            ],
+            'organization' => $this->letterhead(),
             'printedAt' => now()->format('d M Y H:i'),
+        ];
+    }
+
+    /**
+     * The letterhead printed on every document, and drawn on the web page by
+     * components/letterhead.tsx. On paper the logo is embedded; on the web
+     * it is the logo's URL.
+     *
+     * @return array{name: string, logo: string|null, branch: string|null, address: string|null, phone: string|null, email: string|null, taxId: string|null, footer: string|null}
+     */
+    public function letterhead(bool $forWeb = false): array
+    {
+        $workspace = Workspace::current();
+        $path = $workspace?->logo_path;
+
+        return [
+            'name' => $workspace?->display_name ?? (string) config('app.name'),
+            'logo' => $forWeb
+                ? ($path === null ? null : route('branding.logo', ['v' => substr(md5((string) $path), 0, 8)]))
+                : $this->logoData($workspace),
+            'branch' => app(CurrentBranch::class)->get()?->name,
+            'address' => $workspace?->address,
+            'phone' => $workspace?->phone,
+            'email' => $workspace?->email,
+            'taxId' => $workspace?->tax_id,
+            'footer' => $workspace?->document_footer,
         ];
     }
 

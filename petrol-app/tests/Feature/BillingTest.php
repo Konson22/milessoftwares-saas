@@ -167,6 +167,13 @@ it('prints and downloads quotations and invoices, with the workspace logo', func
 
     $this->post(at('quotations'), documentInput($customer))->assertSessionHasNoErrors();
     $quotation = documentNamed('QT-00001');
+    // The web page draws the same letterhead as the printed copy.
+    $this->get(at("documents/{$quotation->id}"))->assertInertia(fn (Assert $page) => $page
+        ->component('billing/show')
+        ->where('letterhead.name', 'Acme')
+        ->where('letterhead.taxId', 'TIN-55821')
+        ->where('letterhead.footer', 'Thank you for your business.')
+        ->where('letterhead.logo', fn ($url) => str_contains((string) $url, '/branding/logo')));
     $this->get(at("documents/{$quotation->id}/print"))->assertOk()
         ->assertSee('Quotation')->assertSee('QT-00001')->assertSee('TIN-55821')->assertSee('Nile Transport')
         ->assertSee('data:image/png;base64', false)->assertSee('Draft');

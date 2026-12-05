@@ -6,6 +6,11 @@ import { Button } from '@miles/ui/components/ui/button';
 import { Input } from '@miles/ui/components/ui/input';
 import { ModalButton, useConfirm } from '@/components/dialogs';
 import { Field, Select } from '@/components/field';
+import {
+    Letterhead,
+    LetterheadFooter,
+    type LetterheadData,
+} from '@/components/letterhead';
 import { formatMoney } from '@/lib/money';
 import {
     convert,
@@ -59,6 +64,7 @@ type Props = {
     methods: { id: string; name: string; kind: string }[];
     openShift: boolean;
     canManage: boolean;
+    letterhead: LetterheadData;
 };
 
 export default function BillingShow({
@@ -66,6 +72,7 @@ export default function BillingShow({
     methods,
     openShift,
     canManage,
+    letterhead,
 }: Props) {
     const { errors } = usePage().props as { errors: Record<string, string> };
     const confirm = useConfirm();
@@ -232,162 +239,165 @@ export default function BillingShow({
                     </div>
                 )}
 
-            <div className="grid gap-4 lg:grid-cols-3">
-                <Panel className="lg:col-span-2">
-                    <PanelHeader title="Lines" />
-                    <PanelBody className="p-0">
-                        <table className="w-full text-sm">
-                            <thead className="border-b bg-muted text-xs text-muted-foreground">
-                                <tr>
-                                    <th className="px-3 py-2 text-left font-medium">
-                                        Description
-                                    </th>
-                                    <th className="px-3 py-2 text-right font-medium">
-                                        Qty
-                                    </th>
-                                    <th className="px-3 py-2 text-right font-medium">
-                                        Unit price
-                                    </th>
-                                    <th className="px-3 py-2 text-right font-medium">
-                                        Amount
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {doc.lines.map((line) => (
-                                    <tr key={line.id} className="border-b">
-                                        <td className="px-3 py-2">
-                                            {line.description}
-                                        </td>
-                                        <td className="px-3 py-2 text-right tabular-nums">
-                                            {line.quantity}
-                                            {line.unit ? ` ${line.unit}` : ''}
-                                        </td>
-                                        <td className="px-3 py-2 text-right tabular-nums">
-                                            {money(line.unitPriceMinor)}
-                                        </td>
-                                        <td className="px-3 py-2 text-right tabular-nums">
-                                            {money(line.amountMinor)}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                        <dl className="ml-auto grid max-w-xs gap-1 p-3 text-sm">
-                            <Total
-                                label="Subtotal"
-                                value={money(doc.subtotalMinor)}
-                            />
-                            {doc.taxMinor > 0 && (
-                                <Total
-                                    label={`Tax (${doc.taxPercent}%)`}
-                                    value={money(doc.taxMinor)}
-                                />
-                            )}
-                            <Total
-                                label="Total"
-                                value={money(doc.totalMinor)}
-                                strong
-                            />
-                            {isInvoice && doc.paidMinor > 0 && (
-                                <Total
-                                    label="Paid"
-                                    value={money(doc.paidMinor)}
-                                />
-                            )}
-                            {payable && (
-                                <Total
-                                    label="Balance due"
-                                    value={money(doc.balanceMinor)}
-                                    strong
-                                />
-                            )}
-                        </dl>
-                    </PanelBody>
-                </Panel>
+            {/* The document as it prints: same letterhead, lines and totals. */}
+            <article className="mx-auto w-full max-w-[210mm] border bg-white p-6 text-sm text-slate-800 shadow-[6px_6px_0_0_var(--border)] sm:p-10">
+                <Letterhead
+                    data={letterhead}
+                    title={isInvoice ? 'Invoice' : 'Quotation'}
+                    number={doc.number}
+                    facts={[
+                        ['Date', shortDate(doc.issueDate)],
+                        ...(isInvoice && doc.dueDate
+                            ? ([['Due', shortDate(doc.dueDate)]] as [
+                                  string,
+                                  string,
+                              ][])
+                            : []),
+                        ...(!isInvoice && doc.validUntil
+                            ? ([['Valid until', shortDate(doc.validUntil)]] as [
+                                  string,
+                                  string,
+                              ][])
+                            : []),
+                        ...(doc.reference
+                            ? ([['Reference', doc.reference]] as [
+                                  string,
+                                  string,
+                              ][])
+                            : []),
+                        ['Currency', doc.currency],
+                    ]}
+                />
 
-                <Panel>
-                    <PanelHeader title="Details" />
-                    <PanelBody>
-                        <dl className="grid gap-2 text-sm">
-                            <Detail label="Currency" value={doc.currency} />
-                            {isInvoice ? (
-                                <Detail
-                                    label="Due"
-                                    value={
-                                        doc.dueDate
-                                            ? shortDate(doc.dueDate)
-                                            : '—'
-                                    }
-                                />
-                            ) : (
-                                <Detail
-                                    label="Valid until"
-                                    value={
-                                        doc.validUntil
-                                            ? shortDate(doc.validUntil)
-                                            : '—'
-                                    }
-                                />
-                            )}
-                            <Detail
-                                label="Customer reference"
-                                value={doc.reference ?? '—'}
-                            />
-                            {doc.quotation && (
-                                <div>
-                                    <dt className="text-xs text-muted-foreground">
-                                        From quotation
-                                    </dt>
-                                    <dd>
-                                        <Link
-                                            href={show(doc.quotation.id)}
-                                            className="underline"
-                                        >
-                                            {doc.quotation.number}
-                                        </Link>
-                                    </dd>
-                                </div>
-                            )}
-                            {doc.invoice && (
-                                <div>
-                                    <dt className="text-xs text-muted-foreground">
-                                        Invoice
-                                    </dt>
-                                    <dd>
-                                        <Link
-                                            href={show(doc.invoice.id)}
-                                            className="underline"
-                                        >
-                                            {doc.invoice.number}
-                                        </Link>
-                                    </dd>
-                                </div>
-                            )}
-                            {doc.voidReason && (
-                                <Detail label="Reason" value={doc.voidReason} />
-                            )}
-                            {doc.notes && (
-                                <div>
-                                    <dt className="text-xs text-muted-foreground">
-                                        Notes
-                                    </dt>
-                                    <dd className="whitespace-pre-line">
-                                        {doc.notes}
-                                    </dd>
-                                </div>
-                            )}
-                        </dl>
-                        <p className="mt-4 text-xs">
-                            <Link
-                                href={isInvoice ? invoices() : quotations()}
-                                className="underline"
-                            >
-                                All {isInvoice ? 'invoices' : 'quotations'}
-                            </Link>
+                <div className="mt-4">
+                    <p className="text-[10px] tracking-widest text-muted-foreground uppercase">
+                        {isInvoice ? 'Bill to' : 'Prepared for'}
+                    </p>
+                    <Link
+                        href={customerPage(doc.customer.id)}
+                        className="text-base font-bold underline-offset-2 hover:underline"
+                    >
+                        {doc.customer.name}
+                    </Link>
+                    {doc.customer.phone && (
+                        <p className="text-muted-foreground">
+                            {doc.customer.phone}
                         </p>
-                    </PanelBody>
-                </Panel>
+                    )}
+                </div>
+
+                <div className="mt-5 overflow-x-auto">
+                    <table className="w-full">
+                        <thead>
+                            <tr className="bg-[#0f2a4a] text-left text-[11px] tracking-wide text-white uppercase">
+                                <th className="w-10 px-2 py-2 font-semibold">
+                                    #
+                                </th>
+                                <th className="px-2 py-2 font-semibold">
+                                    Description
+                                </th>
+                                <th className="px-2 py-2 text-right font-semibold">
+                                    Qty
+                                </th>
+                                <th className="px-2 py-2 text-right font-semibold">
+                                    Unit price
+                                </th>
+                                <th className="px-2 py-2 text-right font-semibold">
+                                    Amount
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {doc.lines.map((line, index) => (
+                                <tr
+                                    key={line.id}
+                                    className="border-b border-slate-200"
+                                >
+                                    <td className="px-2 py-2 align-top">
+                                        {index + 1}
+                                    </td>
+                                    <td className="px-2 py-2 align-top">
+                                        {line.description}
+                                    </td>
+                                    <td className="px-2 py-2 text-right align-top whitespace-nowrap tabular-nums">
+                                        {line.quantity}
+                                        {line.unit ? ` ${line.unit}` : ''}
+                                    </td>
+                                    <td className="px-2 py-2 text-right align-top whitespace-nowrap tabular-nums">
+                                        {money(line.unitPriceMinor)}
+                                    </td>
+                                    <td className="px-2 py-2 text-right align-top whitespace-nowrap tabular-nums">
+                                        {money(line.amountMinor)}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+
+                <dl className="mt-3 ml-auto grid max-w-xs gap-1">
+                    <Total label="Subtotal" value={money(doc.subtotalMinor)} />
+                    {doc.taxMinor > 0 && (
+                        <Total
+                            label={`Tax (${doc.taxPercent}%)`}
+                            value={money(doc.taxMinor)}
+                        />
+                    )}
+                    <Total label="Total" value={money(doc.totalMinor)} strong />
+                    {isInvoice && doc.paidMinor > 0 && (
+                        <Total label="Paid" value={money(doc.paidMinor)} />
+                    )}
+                    {payable && (
+                        <Total
+                            label="Balance due"
+                            value={money(doc.balanceMinor)}
+                            strong
+                        />
+                    )}
+                </dl>
+
+                {doc.notes && (
+                    <p className="mt-5 border border-slate-200 bg-slate-50 p-3 whitespace-pre-line">
+                        {doc.notes}
+                    </p>
+                )}
+                {doc.voidReason && (
+                    <p className="mt-3 text-red-700">
+                        Voided: {doc.voidReason}
+                    </p>
+                )}
+                <LetterheadFooter data={letterhead} />
+            </article>
+
+            <div className="mx-auto mt-3 flex w-full max-w-[210mm] flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                {doc.quotation && (
+                    <span>
+                        From quotation{' '}
+                        <Link
+                            href={show(doc.quotation.id)}
+                            className="underline"
+                        >
+                            {doc.quotation.number}
+                        </Link>
+                    </span>
+                )}
+                {doc.invoice && (
+                    <span>
+                        Invoiced as{' '}
+                        <Link href={show(doc.invoice.id)} className="underline">
+                            {doc.invoice.number}
+                        </Link>
+                    </span>
+                )}
+                {!letterhead.logo && (
+                    <span>No logo yet: add one in Settings → documents.</span>
+                )}
+                <Link
+                    href={isInvoice ? invoices() : quotations()}
+                    className="underline"
+                >
+                    All {isInvoice ? 'invoices' : 'quotations'}
+                </Link>
             </div>
 
             {isInvoice && (doc.payments.length > 0 || payable) && (
@@ -612,15 +622,6 @@ function Total({
         >
             <dt className={strong ? '' : 'text-muted-foreground'}>{label}</dt>
             <dd className="tabular-nums">{value}</dd>
-        </div>
-    );
-}
-
-function Detail({ label, value }: { label: string; value: string }) {
-    return (
-        <div>
-            <dt className="text-xs text-muted-foreground">{label}</dt>
-            <dd>{value}</dd>
         </div>
     );
 }
