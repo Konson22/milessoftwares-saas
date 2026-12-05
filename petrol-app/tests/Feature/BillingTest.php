@@ -207,6 +207,7 @@ it('keeps documents to people who may see them and to their station', function (
     $this->actingAsMember('acme', ['petrol.customers.view', 'petrol.sales.view'], branch: $this->juba);
     $this->put(at('branch'), ['branch_id' => $this->juba]);
     $this->get(at('invoices'))->assertOk();
+    $this->get(at("documents/{$invoice->id}"))->assertInertia(fn (Assert $page) => $page->where('canBrand', false));
     $this->get(at("documents/{$invoice->id}/print"))->assertOk();
     $this->post(at('invoices'), documentInput($customer))->assertForbidden();
     $this->post(at("documents/{$invoice->id}/issue"))->assertForbidden();

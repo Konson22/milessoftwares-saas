@@ -1,5 +1,5 @@
 import { Form, Head, Link, router, usePage } from '@inertiajs/react';
-import { Download, Pencil, Printer } from 'lucide-react';
+import { Download, ImageUp, Pencil, Printer } from 'lucide-react';
 import { PageHeader } from '@miles/ui/components/page-header';
 import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
 import { Button } from '@miles/ui/components/ui/button';
@@ -31,6 +31,7 @@ import {
     print as receiptPrint,
 } from '@/routes/payment-receipts';
 import { index as quotations } from '@/routes/quotations';
+import { index as settingsPage } from '@/routes/settings';
 import {
     DocumentStatus,
     methodLabel,
@@ -65,6 +66,7 @@ type Props = {
     openShift: boolean;
     canManage: boolean;
     letterhead: LetterheadData;
+    canBrand: boolean;
 };
 
 export default function BillingShow({
@@ -73,6 +75,7 @@ export default function BillingShow({
     openShift,
     canManage,
     letterhead,
+    canBrand,
 }: Props) {
     const { errors } = usePage().props as { errors: Record<string, string> };
     const confirm = useConfirm();
@@ -113,6 +116,20 @@ export default function BillingShow({
                                 PDF
                             </a>
                         </Button>
+                        {canBrand && (
+                            <Button variant="outline" asChild>
+                                <a
+                                    href={settingsPage.url({
+                                        query: { section: 'documents' },
+                                    })}
+                                >
+                                    <ImageUp className="size-4" aria-hidden />
+                                    {letterhead.logo
+                                        ? 'Change logo'
+                                        : 'Upload logo'}
+                                </a>
+                            </Button>
+                        )}
                         {canManage && doc.editable && (
                             <Button variant="outline" asChild>
                                 <Link href={edit(doc.id)}>
@@ -389,8 +406,11 @@ export default function BillingShow({
                         </Link>
                     </span>
                 )}
-                {!letterhead.logo && (
-                    <span>No logo yet: add one in Settings → documents.</span>
+                {!letterhead.logo && !canBrand && (
+                    <span>
+                        No logo yet: the owner adds it in Settings → Logo &
+                        letterhead.
+                    </span>
                 )}
                 <Link
                     href={isInvoice ? invoices() : quotations()}

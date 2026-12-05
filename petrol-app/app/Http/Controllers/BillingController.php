@@ -27,6 +27,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Miles\PlatformClient\Access\CurrentAccess;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 /**
@@ -128,6 +129,7 @@ class BillingController extends Controller
             'openShift' => Shift::query()->where('branch_id', $branchId)->where('status', Shift::OPEN)->exists(),
             'canManage' => $canManage,
             'letterhead' => $printed->letterhead(forWeb: true),
+            'canBrand' => $this->canBrand(),
         ]);
     }
 
@@ -303,6 +305,17 @@ class BillingController extends Controller
             'pdfUrl' => route('sales.receipt.pdf', ['sale' => $sale->id]),
             'backUrl' => route('sales.show', ['sale' => $sale->id]),
         ]);
+    }
+
+    /**
+     * Who may change the logo and letterhead (Settings → Logo & letterhead):
+     * the owner or a company-wide station manager, as SettingsController.
+     */
+    private function canBrand(): bool
+    {
+        $access = app(CurrentAccess::class)->get();
+
+        return $access !== null && ($access->isOwner || $access->allowsIn(Permissions::STATIONS_MANAGE));
     }
 
     private function ensurePayment(CreditEntry $payment): void

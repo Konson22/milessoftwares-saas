@@ -70,6 +70,16 @@ type Props = {
     canBrand?: boolean;
 };
 
+const SECTION_LABELS: Record<string, string> = {
+    station: 'Station',
+    schedules: 'Shift schedules',
+    prices: 'Prices',
+    payments: 'Payment methods',
+    tolerances: 'Tolerances',
+    documents: 'Logo & letterhead',
+    access: 'People and roles',
+};
+
 const sections = [
     'station',
     'schedules',
@@ -113,7 +123,7 @@ export default function Settings({
                         size="sm"
                     >
                         <a href={index.url({ query: { section: name } })}>
-                            {name}
+                            {SECTION_LABELS[name] ?? name}
                         </a>
                     </Button>
                 ))}
