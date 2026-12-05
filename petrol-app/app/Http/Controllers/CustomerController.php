@@ -56,7 +56,10 @@ class CustomerController extends Controller
             'entries' => $customer->entries()->latest('occurred_at')->limit(40)->get()->map(fn (CreditEntry $entry) => [
                 'id' => $entry->id,
                 'kind' => $entry->kind,
+                'number' => $entry->number,
+                'documentId' => $entry->billing_document_id,
                 'amountMinor' => $entry->amount_minor,
+                'currency' => $entry->currency,
                 'at' => $entry->occurred_at->toIso8601String(),
             ]),
             'sales' => FuelSale::query()->where('customer_id', $customer->id)->where('branch_id', $branchId)->latest('sold_at')->limit(20)->get()->map(fn (FuelSale $sale) => [

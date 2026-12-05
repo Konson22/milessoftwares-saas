@@ -2,6 +2,8 @@ import {
     Building2,
     ClipboardList,
     Droplets,
+    FileText,
+    FileSignature,
     Fuel,
     Gauge,
     LayoutDashboard,
@@ -31,6 +33,9 @@ import { index as calibration } from '@/routes/calibration';
 import { index as currencies } from '@/routes/currencies';
 import { index as deliveries } from '@/routes/deliveries';
 import { index as customers } from '@/routes/customers';
+import { index as invoices } from '@/routes/invoices';
+import { index as paymentReceipts } from '@/routes/payment-receipts';
+import { index as quotations } from '@/routes/quotations';
 import { index as exceptions } from '@/routes/exceptions';
 import { index as handovers } from '@/routes/handovers';
 import { index as inventory } from '@/routes/inventory';
@@ -288,6 +293,27 @@ export const navigation: NavGroup[] = [
                 title: 'Customers',
                 href: customers(),
                 icon: Users,
+                permission: 'petrol.customers.view',
+                scope: 'branch',
+            },
+            {
+                title: 'Quotations',
+                href: quotations(),
+                icon: FileSignature,
+                permission: 'petrol.customers.view',
+                scope: 'branch',
+            },
+            {
+                title: 'Invoices',
+                href: invoices(),
+                icon: FileText,
+                permission: 'petrol.customers.view',
+                scope: 'branch',
+            },
+            {
+                title: 'Receipts',
+                href: paymentReceipts(),
+                icon: ReceiptText,
                 permission: 'petrol.customers.view',
                 scope: 'branch',
             },

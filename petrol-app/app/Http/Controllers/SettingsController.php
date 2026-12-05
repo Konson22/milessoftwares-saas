@@ -8,15 +8,18 @@ use App\Models\FuelProduct;
 use App\Models\PaymentMethod;
 use App\Models\ShiftSchedule;
 use App\Models\Station;
+use App\Models\Workspace;
 use App\Petrol\Audit;
 use App\Petrol\Currencies;
 use App\Petrol\Permissions;
+use App\Petrol\PrintedDocuments;
 use App\Petrol\StationSetup;
 use App\Petrol\Tolerances;
 use App\Support\Money;
 use App\Support\Volume;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -75,6 +78,8 @@ class SettingsController extends Controller
             'currencies' => app(Currencies::class)->accepted($branchId),
             'tolerances' => $station === null ? null : $this->tolerancesForm($station),
             'canTolerances' => $this->canSetTolerances(),
+            'branding' => $this->brandingForm(),
+            'canBrand' => $this->canSetTolerances(),
         ]);
     }
 
@@ -108,6 +113,71 @@ class SettingsController extends Controller
         $audit->record($this->member($request), 'station.tolerances', $station, ['tolerances' => $before], ['tolerances' => $station->tolerances], $station->branch_id);
 
         return back()->with('success', 'Tolerances saved. They apply to differences found from now on.');
+    }
+
+    /**
+     * The logo and company details printed on quotations, invoices and
+     * receipts. One set for the whole workspace, so the same people who set
+     * tolerances (owner or organisation-wide managers) change it.
+     */
+    public function branding(Request $request, Audit $audit): RedirectResponse
+    {
+        abort_unless($this->canSetTolerances(), 403);
+        $validated = $request->validate([
+            'logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:1024', 'dimensions:max_width=2000,max_height=2000'],
+            'remove_logo' => ['boolean'],
+            'address' => ['nullable', 'string', 'max:300'],
+            'phone' => ['nullable', 'string', 'max:40'],
+            'email' => ['nullable', 'email', 'max:150'],
+            'tax_id' => ['nullable', 'string', 'max:64'],
+            'document_footer' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $workspace = Workspace::current();
+        abort_if($workspace === null, 404);
+        $before = $workspace->only(['logo_path', 'address', 'phone', 'email', 'tax_id', 'document_footer']);
+
+        $old = $workspace->logo_path;
+        $path = $old;
+        if ($request->hasFile('logo')) {
+            $path = $request->file('logo')->store('branding/'.$workspace->organization_id, PrintedDocuments::LOGO_DISK);
+        } elseif ($request->boolean('remove_logo')) {
+            $path = null;
+        }
+
+        $workspace->forceFill([
+            'logo_path' => $path,
+            'address' => $this->text($validated['address'] ?? null),
+            'phone' => $this->text($validated['phone'] ?? null),
+            'email' => $this->text($validated['email'] ?? null),
+            'tax_id' => $this->text($validated['tax_id'] ?? null),
+            'document_footer' => $this->text($validated['document_footer'] ?? null),
+        ])->save();
+
+        if (is_string($old) && $old !== $path) {
+            Storage::disk(PrintedDocuments::LOGO_DISK)->delete($old);
+        }
+        $audit->record($this->member($request), 'settings.branding', $workspace, $before, $workspace->only(array_keys($before)), null);
+
+        return back()->with('success', 'Document details saved.');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function brandingForm(): array
+    {
+        $workspace = Workspace::current();
+
+        return [
+            'name' => $workspace?->display_name,
+            'logoUrl' => $workspace?->logo_path === null ? null : route('branding.logo', ['v' => substr(md5((string) $workspace->logo_path), 0, 8)]),
+            'address' => $workspace?->address,
+            'phone' => $workspace?->phone,
+            'email' => $workspace?->email,
+            'taxId' => $workspace?->tax_id,
+            'footer' => $workspace?->document_footer,
+        ];
     }
 
     private function canSetTolerances(): bool

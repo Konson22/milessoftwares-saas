@@ -7,6 +7,7 @@ import { CurrencySelect } from '@/components/currency-select';
 import { Field, Select } from '@/components/field';
 import { useMoney } from '@/lib/use-money';
 import {
+    branding as saveBranding,
     index,
     station,
     tolerances as saveTolerances,
@@ -57,6 +58,16 @@ type Props = {
         bag?: Record<string, string>;
     } | null;
     canTolerances?: boolean;
+    branding?: {
+        name: string | null;
+        logoUrl: string | null;
+        address: string | null;
+        phone: string | null;
+        email: string | null;
+        taxId: string | null;
+        footer: string | null;
+    };
+    canBrand?: boolean;
 };
 
 const sections = [
@@ -65,6 +76,7 @@ const sections = [
     'prices',
     'payments',
     'tolerances',
+    'documents',
     'access',
 ];
 
@@ -79,6 +91,8 @@ export default function Settings({
     currencies = [],
     tolerances = null,
     canTolerances = false,
+    branding,
+    canBrand = false,
 }: Props) {
     const money = useMoney();
     const { errors, currency } = usePage().props;
@@ -337,6 +351,167 @@ export default function Settings({
                                         Save tolerances
                                     </Button>
                                 </div>
+                            )}
+                        </Form>
+                    </PanelBody>
+                </Panel>
+            )}
+
+            {section === 'documents' && branding && (
+                <Panel>
+                    <PanelHeader
+                        title="Logo and details on documents"
+                        description="Printed on every quotation, invoice and receipt, for all stations."
+                    />
+                    <PanelBody>
+                        {!canBrand && (
+                            <p className="mb-3 text-sm text-muted-foreground">
+                                Only the owner or a company-wide manager changes
+                                these.
+                            </p>
+                        )}
+                        <Form
+                            {...saveBranding.form()}
+                            options={{ preserveScroll: true }}
+                            className="grid gap-4 md:grid-cols-2"
+                        >
+                            {({ processing, errors: formErrors }) => (
+                                <>
+                                    <div className="grid gap-2 md:col-span-2">
+                                        <span className="text-sm font-medium">
+                                            Logo
+                                        </span>
+                                        <div className="flex flex-wrap items-center gap-4">
+                                            <div className="flex h-24 w-56 items-center justify-center border bg-white p-2">
+                                                {branding.logoUrl ? (
+                                                    <img
+                                                        src={branding.logoUrl}
+                                                        alt="Current logo"
+                                                        className="max-h-full max-w-full object-contain"
+                                                    />
+                                                ) : (
+                                                    <span className="text-xs text-muted-foreground">
+                                                        No logo yet
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <div className="grid gap-1">
+                                                <Input
+                                                    id="logo"
+                                                    name="logo"
+                                                    type="file"
+                                                    accept="image/png,image/jpeg,image/webp"
+                                                    disabled={!canBrand}
+                                                />
+                                                <p className="text-xs text-muted-foreground">
+                                                    PNG, JPG or WebP, up to 1
+                                                    MB. A wide logo on a white
+                                                    background prints best.
+                                                </p>
+                                                {branding.logoUrl &&
+                                                    canBrand && (
+                                                        <label className="flex items-center gap-2 text-sm">
+                                                            <input
+                                                                type="checkbox"
+                                                                name="remove_logo"
+                                                                value="1"
+                                                            />
+                                                            Remove the logo
+                                                        </label>
+                                                    )}
+                                                {formErrors.logo && (
+                                                    <p className="text-sm text-destructive">
+                                                        {formErrors.logo}
+                                                    </p>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <Field
+                                        id="address"
+                                        label="Address"
+                                        error={formErrors.address}
+                                    >
+                                        <textarea
+                                            id="address"
+                                            name="address"
+                                            rows={3}
+                                            disabled={!canBrand}
+                                            defaultValue={
+                                                branding.address ?? ''
+                                            }
+                                            className="w-full border border-input bg-card px-2 py-1 text-sm outline-none focus-visible:border-ring"
+                                        />
+                                    </Field>
+                                    <div className="grid gap-3">
+                                        <Field
+                                            id="phone"
+                                            label="Phone"
+                                            error={formErrors.phone}
+                                        >
+                                            <Input
+                                                id="phone"
+                                                name="phone"
+                                                disabled={!canBrand}
+                                                defaultValue={
+                                                    branding.phone ?? ''
+                                                }
+                                            />
+                                        </Field>
+                                        <Field
+                                            id="email"
+                                            label="Email"
+                                            error={formErrors.email}
+                                        >
+                                            <Input
+                                                id="email"
+                                                name="email"
+                                                type="email"
+                                                disabled={!canBrand}
+                                                defaultValue={
+                                                    branding.email ?? ''
+                                                }
+                                            />
+                                        </Field>
+                                    </div>
+                                    <Field
+                                        id="tax_id"
+                                        label="Tax ID (TIN)"
+                                        error={formErrors.tax_id}
+                                    >
+                                        <Input
+                                            id="tax_id"
+                                            name="tax_id"
+                                            disabled={!canBrand}
+                                            defaultValue={branding.taxId ?? ''}
+                                        />
+                                    </Field>
+                                    <Field
+                                        id="document_footer"
+                                        label="Footer"
+                                        hint="E.g. bank details or “Thank you for your business”."
+                                        error={formErrors.document_footer}
+                                    >
+                                        <textarea
+                                            id="document_footer"
+                                            name="document_footer"
+                                            rows={2}
+                                            disabled={!canBrand}
+                                            defaultValue={branding.footer ?? ''}
+                                            className="w-full border border-input bg-card px-2 py-1 text-sm outline-none focus-visible:border-ring"
+                                        />
+                                    </Field>
+                                    {canBrand && (
+                                        <div className="md:col-span-2">
+                                            <Button
+                                                type="submit"
+                                                disabled={processing}
+                                            >
+                                                Save
+                                            </Button>
+                                        </div>
+                                    )}
+                                </>
                             )}
                         </Form>
                     </PanelBody>

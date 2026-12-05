@@ -7,7 +7,8 @@ import { Input } from '@miles/ui/components/ui/input';
 import { Field } from '@/components/field';
 import { useMoney } from '@/lib/use-money';
 import { approve, reject } from '@/routes/reversals';
-import { voidMethod } from '@/routes/sales';
+import { receipt as saleReceipt, voidMethod } from '@/routes/sales';
+import { pdf as saleReceiptPdf } from '@/routes/sales/receipt';
 
 type Reversal = {
     id: string;
@@ -97,6 +98,22 @@ export default function SaleShow({
             <PageHeader
                 title={sale.number}
                 description={`${sale.litres} L ${sale.product} at ${sale.nozzle}, sold by ${sale.attendant}.`}
+                actions={
+                    <div className="flex gap-2">
+                        <Button variant="outline" asChild>
+                            <a
+                                href={saleReceipt.url(sale.id)}
+                                target="_blank"
+                                rel="noreferrer"
+                            >
+                                Print receipt
+                            </a>
+                        </Button>
+                        <Button variant="outline" asChild>
+                            <a href={saleReceiptPdf.url(sale.id)}>PDF</a>
+                        </Button>
+                    </div>
+                }
             />
             <Panel className="mb-4">
                 <PanelBody className="grid gap-3 text-sm">

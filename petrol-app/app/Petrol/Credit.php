@@ -2,6 +2,7 @@
 
 namespace App\Petrol;
 
+use App\Models\BillingDocument;
 use App\Models\CashMovement;
 use App\Models\CreditEntry;
 use App\Models\Customer;
@@ -105,9 +106,13 @@ class Credit
         }
     }
 
-    public function receive(Customer $customer, string $branchId, ?Shift $shift, int $amount, string $method, User $by, ?string $key, ?string $note, ?string $currency = null): CreditEntry
+    /**
+     * A customer payment. Its number (CP-…) is the receipt number. With an
+     * invoice, the payment settles that invoice (see Billing::pay).
+     */
+    public function receive(Customer $customer, string $branchId, ?Shift $shift, int $amount, string $method, User $by, ?string $key, ?string $note, ?string $currency = null, ?BillingDocument $invoice = null): CreditEntry
     {
-        return DB::transaction(function () use ($customer, $branchId, $shift, $amount, $method, $by, $key, $note, $currency) {
+        return DB::transaction(function () use ($customer, $branchId, $shift, $amount, $method, $by, $key, $note, $currency, $invoice) {
             if ($key !== null) {
                 $existing = CreditEntry::query()->where('idempotency_key', $key)->first();
                 if ($existing !== null) {
@@ -144,6 +149,9 @@ class Credit
                 'reporting_amount_minor' => -$snapshot['reporting_minor'],
                 'idempotency_key' => $key,
                 'note' => $note,
+                'number' => $number,
+                'method' => $method,
+                'billing_document_id' => $invoice?->id,
                 'recorded_by' => $by->id,
                 'occurred_at' => now(),
             ]);
@@ -154,7 +162,7 @@ class Credit
 
             $this->outbox->record('finance', 'finance.payment.received', 1, 'customer_payment:'.$entry->id, [
                 'payment_reference' => $number,
-                'invoice_number' => null,
+                'invoice_number' => $invoice?->number,
                 'branch_id' => $branchId,
                 'currency' => Money::currency(),
                 'amount_minor' => $snapshot['reporting_minor'],

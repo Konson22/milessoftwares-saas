@@ -4,6 +4,7 @@
 @import '../../node_modules/@miles/ui/theme.css';
 
 @source '../views';
+@source '../../node_modules/@inertiaui/modal-react';
 @source '../../node_modules/@miles/ui';
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 
@@ -36,4 +37,22 @@
     --viz-good: #22b26b;
     --viz-warn: #e0a020;
     --viz-bad: #e66767;
+}
+
+/*
+ * Inertia UI Modal: no see-through backdrop and no fades (solid colours
+ * only). The page stays visible; the dialog stands out by a solid border
+ * and a solid offset shadow.
+ */
+.im-modal-dialog::backdrop,
+.im-slideover-dialog::backdrop,
+.im-backdrop {
+    background: transparent !important;
+    opacity: 1 !important;
+    transition: none !important;
+}
+
+.im-panel {
+    border-color: var(--border);
+    box-shadow: 6px 6px 0 0 var(--muted-foreground);
 }

@@ -2,7 +2,9 @@
 
 use App\Http\Controllers\AttendantController;
 use App\Http\Controllers\AuditController;
+use App\Http\Controllers\BillingController;
 use App\Http\Controllers\BranchController;
+use App\Http\Controllers\BrandingController;
 use App\Http\Controllers\CalibrationController;
 use App\Http\Controllers\CashController;
 use App\Http\Controllers\CashDeskController;
@@ -53,6 +55,7 @@ Route::prefix(app(PlatformConfig::class)->path())
     ->group(function () {
         Route::get('branch', [BranchController::class, 'edit'])->name('branch.edit');
         Route::put('branch', [BranchController::class, 'update'])->name('branch.update');
+        Route::get('branding/logo', [BrandingController::class, 'logo'])->name('branding.logo');
 
         Route::get('overview', [OverviewController::class, 'index'])->name('overview.index');
         Route::post('overview/main', [OverviewController::class, 'designate'])->name('overview.main');
@@ -72,6 +75,7 @@ Route::prefix(app(PlatformConfig::class)->path())
             });
             Route::post('settings/station', [SettingsController::class, 'save'])->middleware('branch.can:'.Permissions::STATIONS_MANAGE)->name('settings.station');
             Route::post('settings/tolerances', [SettingsController::class, 'tolerances'])->name('settings.tolerances');
+            Route::post('settings/branding', [SettingsController::class, 'branding'])->middleware('throttle:30,1')->name('settings.branding');
             Route::post('settings/schedules', [SettingsController::class, 'schedule'])->middleware('branch.can:'.Permissions::STATIONS_MANAGE)->name('settings.schedules.store');
             Route::put('settings/schedules/{schedule}', [SettingsController::class, 'updateSchedule'])->middleware('branch.can:'.Permissions::STATIONS_MANAGE)->whereUuid('schedule')->name('settings.schedules.update');
             Route::post('settings/prices', [SettingsController::class, 'price'])->middleware('branch.can:'.Permissions::PRICES_MANAGE)->name('settings.prices.store');
@@ -177,6 +181,36 @@ Route::prefix(app(PlatformConfig::class)->path())
             });
             Route::post('customers', [CustomerController::class, 'store'])->middleware('branch.can:'.Permissions::CUSTOMERS_MANAGE)->name('customers.store');
             Route::post('customers/{customer}/payments', [CustomerController::class, 'pay'])->middleware(['branch.can:'.Permissions::CUSTOMERS_MANAGE, 'throttle:60,1'])->whereUuid('customer')->name('customers.payments.store');
+
+            // Quotations, invoices and receipts: viewing with the customers, the rest with customers.manage.
+            Route::middleware('branch.can:'.Permissions::CUSTOMERS_VIEW)->group(function () {
+                Route::get('quotations', [BillingController::class, 'index'])->defaults('type', 'quotation')->name('quotations.index');
+                Route::get('invoices', [BillingController::class, 'index'])->defaults('type', 'invoice')->name('invoices.index');
+                Route::get('payment-receipts', [BillingController::class, 'receipts'])->name('payment-receipts.index');
+                Route::get('documents/{document}', [BillingController::class, 'show'])->whereUuid('document')->name('billing.show');
+                Route::get('documents/{document}/pdf', [BillingController::class, 'documentPdf'])->whereUuid('document')->name('billing.pdf');
+                Route::get('documents/{document}/print', [BillingController::class, 'documentPrint'])->whereUuid('document')->name('billing.print');
+                Route::get('payment-receipts/{payment}/pdf', [BillingController::class, 'receiptPdf'])->whereUuid('payment')->name('payment-receipts.pdf');
+                Route::get('payment-receipts/{payment}/print', [BillingController::class, 'receiptPrint'])->whereUuid('payment')->name('payment-receipts.print');
+            });
+            Route::middleware('branch.can:'.Permissions::CUSTOMERS_MANAGE)->group(function () {
+                Route::get('quotations/create', [BillingController::class, 'create'])->defaults('type', 'quotation')->name('quotations.create');
+                Route::get('invoices/create', [BillingController::class, 'create'])->defaults('type', 'invoice')->name('invoices.create');
+                Route::post('quotations', [BillingController::class, 'store'])->defaults('type', 'quotation')->name('quotations.store');
+                Route::post('invoices', [BillingController::class, 'store'])->defaults('type', 'invoice')->name('invoices.store');
+                Route::get('documents/{document}/edit', [BillingController::class, 'edit'])->whereUuid('document')->name('billing.edit');
+                Route::put('documents/{document}', [BillingController::class, 'update'])->whereUuid('document')->name('billing.update');
+                Route::post('documents/{document}/send', [BillingController::class, 'send'])->whereUuid('document')->name('billing.send');
+                Route::post('documents/{document}/decline', [BillingController::class, 'decline'])->whereUuid('document')->name('billing.decline');
+                Route::post('documents/{document}/convert', [BillingController::class, 'convert'])->whereUuid('document')->name('billing.convert');
+                Route::post('documents/{document}/issue', [BillingController::class, 'issue'])->whereUuid('document')->name('billing.issue');
+                Route::post('documents/{document}/void', [BillingController::class, 'void'])->whereUuid('document')->name('billing.void');
+                Route::post('documents/{document}/payments', [BillingController::class, 'pay'])->middleware('throttle:60,1')->whereUuid('document')->name('billing.payments.store');
+            });
+            Route::middleware('branch.can:'.Permissions::SALES_VIEW)->group(function () {
+                Route::get('sales/{sale}/receipt/pdf', [BillingController::class, 'salePdf'])->whereUuid('sale')->name('sales.receipt.pdf');
+                Route::get('sales/{sale}/receipt', [BillingController::class, 'salePrint'])->whereUuid('sale')->name('sales.receipt');
+            });
 
             Route::middleware('branch.can:'.Permissions::PURCHASES_VIEW)->group(function () {
                 Route::get('suppliers', [SupplierController::class, 'index'])->name('suppliers.index');

@@ -5,7 +5,12 @@ import { Button } from '@miles/ui/components/ui/button';
 import { Input } from '@miles/ui/components/ui/input';
 import { CurrencySelect } from '@/components/currency-select';
 import { Field, Select } from '@/components/field';
+import { formatMoney } from '@/lib/money';
 import { useMoney } from '@/lib/use-money';
+import { show as showDocument } from '@/routes/billing';
+import { create as newInvoice } from '@/routes/invoices';
+import { print as receiptPrint } from '@/routes/payment-receipts';
+import { create as newQuotation } from '@/routes/quotations';
 import { show as showSale } from '@/routes/sales';
 import { store as pay } from '@/routes/customers/payments';
 
@@ -19,7 +24,15 @@ type Props = {
         balanceMinor: number;
         active: boolean;
     };
-    entries: { id: string; kind: string; amountMinor: number; at: string }[];
+    entries: {
+        id: string;
+        kind: string;
+        number: string | null;
+        documentId: string | null;
+        amountMinor: number;
+        currency: string | null;
+        at: string;
+    }[];
     sales: {
         id: string;
         number: string;
@@ -49,14 +62,71 @@ export default function CustomerShow({
             <PageHeader
                 title={customer.name}
                 description={`${customer.kind}. Owes ${money(customer.balanceMinor)} of ${money(customer.creditLimitMinor)}.`}
+                actions={
+                    canCollect ? (
+                        <div className="flex gap-2">
+                            <Button variant="outline" asChild>
+                                <Link
+                                    href={newQuotation({
+                                        query: { customer: customer.id },
+                                    })}
+                                >
+                                    New quotation
+                                </Link>
+                            </Button>
+                            <Button asChild>
+                                <Link
+                                    href={newInvoice({
+                                        query: { customer: customer.id },
+                                    })}
+                                >
+                                    New invoice
+                                </Link>
+                            </Button>
+                        </div>
+                    ) : undefined
+                }
             />
+            <p className="mb-4 text-sm text-muted-foreground">
+                {customer.kind}. Owes {money(customer.balanceMinor)} of a{' '}
+                {money(customer.creditLimitMinor)} limit.
+            </p>
             <Panel className="mb-4">
                 <PanelHeader title="Ledger" />
                 <PanelBody>
                     <ul className="text-sm">
                         {entries.map((entry) => (
-                            <li key={entry.id}>
-                                {entry.kind}: {money(entry.amountMinor)}
+                            <li key={entry.id} className="flex flex-wrap gap-2">
+                                <span className="capitalize">{entry.kind}</span>
+                                {entry.documentId &&
+                                entry.kind !== 'payment' ? (
+                                    <Link
+                                        href={showDocument(entry.documentId)}
+                                        className="underline"
+                                    >
+                                        {entry.number}
+                                    </Link>
+                                ) : (
+                                    entry.number && <span>{entry.number}</span>
+                                )}
+                                <span className="tabular-nums">
+                                    {entry.currency
+                                        ? formatMoney(
+                                              entry.amountMinor,
+                                              entry.currency,
+                                          )
+                                        : money(entry.amountMinor)}
+                                </span>
+                                {entry.kind === 'payment' && (
+                                    <a
+                                        href={receiptPrint.url(entry.id)}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="underline"
+                                    >
+                                        Receipt
+                                    </a>
+                                )}
                             </li>
                         ))}
                     </ul>
