@@ -7,7 +7,8 @@ namespace Miles\PlatformClient\Webhooks;
  * Cached access for the organization is already gone when listeners run.
  *
  * Types: entitlement.changed, access.changed, membership.revoked,
- * membership.reactivated, organization.suspended, organization.reactivated
+ * membership.reactivated, organization.suspended, organization.reactivated,
+ * organization.updated (name or logo)
  * (docs/integration.md section 3).
  */
 final readonly class PlatformEventReceived

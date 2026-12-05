@@ -7,6 +7,8 @@ use App\Modules\Identity\Http\Controllers\GoogleSignInController;
 use App\Modules\Identity\Http\Controllers\NativeGoogleSignInController;
 use App\Modules\Identity\Http\Controllers\SignOutController;
 use App\Modules\Identity\Support\Avatars;
+use App\Modules\Organizations\Http\Controllers\OrganizationLogoController;
+use App\Modules\Organizations\Support\OrganizationLogos;
 use App\Sites\Central\Http\Controllers\Account\ClaimController;
 use App\Sites\Central\Http\Controllers\Account\GetStartedController;
 use App\Sites\Central\Http\Controllers\Account\JoinController;
@@ -60,6 +62,9 @@ Route::domain(PlatformHosts::auth())->group(function () {
     // Uploaded profile pictures, shown by every app (users.avatar_url).
     Route::get('avatars/{file}', AvatarController::class)
         ->where('file', Avatars::FILE_PATTERN)->middleware('throttle:240,1')->name('avatars.show');
+    // Business logos, shown by every app (organizations.logo_url).
+    Route::get('organization-logos/{file}', OrganizationLogoController::class)
+        ->where('file', OrganizationLogos::FILE_PATTERN)->middleware('throttle:240,1')->name('organization-logos.show');
 
     // Sign in with Google (not configured: 404).
     Route::middleware(['guest:'.config('fortify.guard'), 'throttle:20,1'])->group(function () {
@@ -201,6 +206,8 @@ Route::domain('{tenant}.'.PlatformHosts::root())
                 Route::get('settings', [OrganizationSettingsController::class, 'edit'])->name('settings');
                 Route::put('details', [OrganizationSettingsController::class, 'updateDetails'])->name('details.update');
                 Route::put('billing-details', [OrganizationSettingsController::class, 'updateBilling'])->name('billing-details.update');
+                Route::post('logo', [OrganizationSettingsController::class, 'updateLogo'])->middleware('throttle:20,60')->name('logo.update');
+                Route::delete('logo', [OrganizationSettingsController::class, 'destroyLogo'])->name('logo.destroy');
                 Route::put('slug', [OrganizationSettingsController::class, 'updateSlug'])
                     ->middleware('throttle:10,60')
                     ->name('slug.update');

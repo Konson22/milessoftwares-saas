@@ -12,6 +12,7 @@ export const workspaceRoutes = {
     settings: '/manage/settings',
     details: '/manage/details',
     billingDetails: '/manage/billing-details',
+    logo: '/manage/logo',
     slug: '/manage/slug',
     subscription: '/manage/subscription',
     plans: '/manage/plans',

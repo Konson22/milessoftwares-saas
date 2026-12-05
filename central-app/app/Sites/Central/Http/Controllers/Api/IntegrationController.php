@@ -44,6 +44,7 @@ class IntegrationController extends Controller
             'default_currency' => $record->default_currency,
             'timezone' => $record->timezone,
             'organization_type' => $record->organization_type?->value,
+            'logo_url' => $record->logo_url,
         ]);
     }
 

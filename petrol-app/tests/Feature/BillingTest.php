@@ -8,6 +8,7 @@ use App\Models\FuelSale;
 use App\Models\Workspace;
 use App\Petrol\Credit;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -288,4 +289,26 @@ it('offers remembered items with their last price', function () {
             && collect($items)->contains(fn ($item) => $item['label'] === 'Petrol' && $item['kind'] === 'fuel')));
 
     $this->post(at('invoices'), documentInput('', ['customer_id' => '', 'customer_name' => '']))->assertSessionHasErrors('customer_id');
+});
+
+it('prints the business logo from the platform when petrol has no logo of its own', function () {
+    $logo = 'https://auth.example.test/organization-logos/0f8c2d0e-6a51-4a39-9a43-2b2d1a5f7e10.png';
+    $this->platform()->organization('acme', ['logo_url' => $logo]);
+
+    forecourt();
+    $customer = billingCustomer();
+    $this->post(at('quotations'), documentInput($customer))->assertSessionHasNoErrors();
+    $quotation = documentNamed('QT-00001');
+    Http::fake([$logo => Http::response(base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='), 200, ['Content-Type' => 'image/png'])]);
+
+    $this->get(at("documents/{$quotation->id}"))->assertInertia(fn (Assert $page) => $page
+        ->where('letterhead.logo', $logo));
+    $this->get(at("documents/{$quotation->id}/print"))->assertOk()->assertSee('data:image/png;base64,', false);
+    $this->get(at('settings?section=documents'))->assertInertia(fn (Assert $page) => $page
+        ->where('branding.logoUrl', null)
+        ->where('branding.businessLogoUrl', $logo));
+
+    // Downloaded once, then kept.
+    $this->get(at("documents/{$quotation->id}/print"))->assertOk();
+    expect(collect(Http::recorded())->filter(fn ($pair) => $pair[0]->url() === $logo))->toHaveCount(1);
 });

@@ -61,6 +61,7 @@ type Props = {
     branding?: {
         name: string | null;
         logoUrl: string | null;
+        businessLogoUrl: string | null;
         address: string | null;
         phone: string | null;
         email: string | null;
@@ -393,9 +394,14 @@ export default function Settings({
                                         </span>
                                         <div className="flex flex-wrap items-center gap-4">
                                             <div className="flex h-24 w-56 items-center justify-center border bg-white p-2">
-                                                {branding.logoUrl ? (
+                                                {branding.logoUrl ||
+                                                branding.businessLogoUrl ? (
                                                     <img
-                                                        src={branding.logoUrl}
+                                                        src={
+                                                            branding.logoUrl ??
+                                                            branding.businessLogoUrl ??
+                                                            ''
+                                                        }
                                                         alt="Current logo"
                                                         className="max-h-full max-w-full object-contain"
                                                     />
@@ -418,6 +424,13 @@ export default function Settings({
                                                     MB. A wide logo on a white
                                                     background prints best.
                                                 </p>
+                                                {!branding.logoUrl && (
+                                                    <p className="max-w-sm text-xs text-muted-foreground">
+                                                        {branding.businessLogoUrl
+                                                            ? 'Showing your business logo from the workspace’s general settings. Upload one here only if petrol documents need a different logo.'
+                                                            : 'No logo here: documents use your business logo once the owner sets it in the workspace’s general settings.'}
+                                                    </p>
+                                                )}
                                                 {branding.logoUrl &&
                                                     canBrand && (
                                                         <label className="flex items-center gap-2 text-sm">

@@ -18,6 +18,8 @@ final readonly class Organization
         public ?string $timezone,
         /** donor | organization, as chosen at sign-up; null when never asked */
         public ?string $organizationType = null,
+        /** The business logo set on the platform (an image URL), or null */
+        public ?string $logoUrl = null,
     ) {}
 
     /**
@@ -34,6 +36,7 @@ final readonly class Organization
             defaultCurrency: isset($data['default_currency']) ? (string) $data['default_currency'] : null,
             timezone: isset($data['timezone']) ? (string) $data['timezone'] : null,
             organizationType: isset($data['organization_type']) ? (string) $data['organization_type'] : null,
+            logoUrl: isset($data['logo_url']) && $data['logo_url'] !== '' ? (string) $data['logo_url'] : null,
         );
     }
 
@@ -51,6 +54,7 @@ final readonly class Organization
             'default_currency' => $this->defaultCurrency,
             'timezone' => $this->timezone,
             'organization_type' => $this->organizationType,
+            'logo_url' => $this->logoUrl,
         ];
     }
 

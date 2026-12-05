@@ -1,4 +1,5 @@
-import { Form, Head } from '@inertiajs/react';
+import { Form, Head, router } from '@inertiajs/react';
+import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { PageHeader } from '@miles/ui/components/page-header';
 import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
@@ -32,6 +33,7 @@ type Props = {
     billing: Billing;
     organization: {
         displayName: string;
+        logoUrl: string | null;
         slug: string | null;
         workspaceUrl: string | null;
         countryCode: string;
@@ -45,6 +47,7 @@ type Props = {
 };
 
 const sections = [
+    { id: 'logo', title: 'Logo' },
     { id: 'business', title: 'Business' },
     { id: 'contact', title: 'Contact' },
     { id: 'regional', title: 'Regional' },
@@ -132,6 +135,11 @@ export default function OrganizationSettings({
                 </aside>
 
                 <div className="max-w-3xl min-w-0 flex-1 space-y-3">
+                    <LogoSection
+                        logoUrl={organization.logoUrl}
+                        name={organization.displayName}
+                    />
+
                     <Form
                         action={workspaceRoutes.details}
                         method="put"
@@ -456,6 +464,123 @@ export default function OrganizationSettings({
             </div>
         </>
     );
+}
+
+/**
+ * The business logo: upload replaces it at once, remove clears it. Shown on
+ * the business's documents and in its applications.
+ */
+function LogoSection({
+    logoUrl,
+    name,
+}: {
+    logoUrl: string | null;
+    name: string;
+}) {
+    const input = useRef<HTMLInputElement>(null);
+    const [error, setError] = useState<string | undefined>();
+    const [busy, setBusy] = useState(false);
+
+    const upload = (file: File | undefined) => {
+        if (!file) {
+            return;
+        }
+
+        setError(undefined);
+        router.post(
+            workspaceRoutes.logo,
+            { logo: file },
+            {
+                forceFormData: true,
+                preserveScroll: true,
+                onStart: () => setBusy(true),
+                onError: (errors) => setError(errors.logo),
+                onFinish: () => {
+                    setBusy(false);
+                    if (input.current) {
+                        input.current.value = '';
+                    }
+                },
+            },
+        );
+    };
+
+    const remove = () => {
+        setError(undefined);
+        router.delete(workspaceRoutes.logo, {
+            preserveScroll: true,
+            onStart: () => setBusy(true),
+            onFinish: () => setBusy(false),
+        });
+    };
+
+    return (
+        <Section
+            id="logo"
+            title="Logo"
+            description="Your business logo, shown on your documents and in your applications."
+        >
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                <div className="flex h-24 w-48 shrink-0 items-center justify-center rounded-md border bg-white p-2">
+                    {logoUrl ? (
+                        <img
+                            src={logoUrl}
+                            alt={`${name} logo`}
+                            className="max-h-full max-w-full object-contain"
+                        />
+                    ) : (
+                        <span className="text-2xl font-bold text-muted-foreground">
+                            {initials(name)}
+                        </span>
+                    )}
+                </div>
+                <div className="space-y-2">
+                    <div className="flex flex-wrap gap-2">
+                        <Button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => input.current?.click()}
+                        >
+                            {logoUrl ? 'Change logo' : 'Upload logo'}
+                        </Button>
+                        {logoUrl && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={remove}
+                            >
+                                Remove
+                            </Button>
+                        )}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                        PNG, JPEG or WebP, up to 5 MB. A PNG with a transparent
+                        background looks best.
+                    </p>
+                    <input
+                        ref={input}
+                        id="logo-file"
+                        name="logo"
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="hidden"
+                        onChange={(event) => upload(event.target.files?.[0])}
+                    />
+                    <InputError message={error} />
+                </div>
+            </div>
+        </Section>
+    );
+}
+
+function initials(name: string): string {
+    return name
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((word) => word[0]?.toUpperCase())
+        .join('');
 }
 
 function Section({

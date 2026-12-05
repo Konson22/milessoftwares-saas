@@ -15,7 +15,11 @@ use App\Support\Money;
 use App\Support\Volume;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Miles\PlatformClient\Tenancy\CurrentTenant;
+use Throwable;
 
 /**
  * Quotations, invoices and receipts as one printable page: the same HTML is
@@ -181,11 +185,52 @@ class PrintedDocuments
     {
         $path = ($workspace ?? Workspace::current())?->logo_path;
         if (! is_string($path) || ! Storage::disk(self::LOGO_DISK)->exists($path)) {
-            return null;
+            return $this->businessLogoData();
         }
         $mime = Storage::disk(self::LOGO_DISK)->mimeType($path) ?: 'image/png';
 
         return 'data:'.$mime.';base64,'.base64_encode((string) Storage::disk(self::LOGO_DISK)->get($path));
+    }
+
+    /**
+     * The business logo the owner set on the platform (General settings),
+     * used when petrol has no logo of its own. Its URL never changes meaning
+     * (a new logo gets a new URL), so the downloaded image is kept for a
+     * month; a failed download prints no logo and is tried again next time.
+     */
+    public function businessLogoUrl(): ?string
+    {
+        return app(CurrentTenant::class)->get()?->logoUrl;
+    }
+
+    private function businessLogoData(): ?string
+    {
+        $url = $this->businessLogoUrl();
+        if ($url === null) {
+            return null;
+        }
+
+        $key = 'petrol:business-logo:'.sha1($url);
+        $cached = Cache::get($key);
+        if (is_string($cached)) {
+            return $cached;
+        }
+
+        try {
+            $response = Http::timeout(5)->get($url);
+        } catch (Throwable) {
+            return null;
+        }
+
+        $mime = strtolower(trim(explode(';', (string) $response->header('Content-Type'))[0]));
+        if (! $response->successful() || ! in_array($mime, ['image/png', 'image/jpeg', 'image/webp'], true)) {
+            return null;
+        }
+
+        $data = 'data:'.$mime.';base64,'.base64_encode($response->body());
+        Cache::put($key, $data, now()->addDays(30));
+
+        return $data;
     }
 
     /**
@@ -215,7 +260,7 @@ class PrintedDocuments
         return [
             'name' => $workspace?->display_name ?? (string) config('app.name'),
             'logo' => $forWeb
-                ? ($path === null ? null : route('branding.logo', ['v' => substr(md5((string) $path), 0, 8)]))
+                ? ($path === null ? $this->businessLogoUrl() : route('branding.logo', ['v' => substr(md5((string) $path), 0, 8)]))
                 : $this->logoData($workspace),
             'branch' => app(CurrentBranch::class)->get()?->name,
             'address' => $workspace?->address,

@@ -172,6 +172,8 @@ class SettingsController extends Controller
         return [
             'name' => $workspace?->display_name,
             'logoUrl' => $workspace?->logo_path === null ? null : route('branding.logo', ['v' => substr(md5((string) $workspace->logo_path), 0, 8)]),
+            // Printed when petrol has no logo of its own: the one set in the business's general settings.
+            'businessLogoUrl' => app(PrintedDocuments::class)->businessLogoUrl(),
             'address' => $workspace?->address,
             'phone' => $workspace?->phone,
             'email' => $workspace?->email,

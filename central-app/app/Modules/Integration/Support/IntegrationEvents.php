@@ -56,6 +56,15 @@ final class IntegrationEvents
     }
 
     /**
+     * The business's name or logo changed: products drop their cached copy
+     * of the organization and read it again.
+     */
+    public function organizationUpdated(string $organizationId): void
+    {
+        $this->emit('organization.updated', $organizationId, $this->entitledApplications($organizationId), []);
+    }
+
+    /**
      * Part of every effective-access cache key; bumping it invalidates the
      * organization's cached answers at once.
      */

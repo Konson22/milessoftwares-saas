@@ -4,7 +4,9 @@ namespace App\Sites\Central\Http\Controllers\Dashboard;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Audit\AuditLogger;
+use App\Modules\Integration\Support\IntegrationEvents;
 use App\Modules\Organizations\Actions\RenameOrganizationSlug;
+use App\Modules\Organizations\Support\OrganizationLogos;
 use App\Sites\Central\Http\Controllers\Dashboard\Concerns\ResolvesOwnedOrganization;
 use App\Support\Hosts\PlatformHosts;
 use App\Support\Tenancy\TenantContext;
@@ -46,6 +48,7 @@ class OrganizationSettingsController extends Controller
             ],
             'organization' => [
                 'displayName' => $organization->display_name,
+                'logoUrl' => $organization->logo_url,
                 'slug' => $organization->primarySlug?->slug,
                 'workspaceUrl' => $organization->workspaceUrl(),
                 'countryCode' => $organization->country_code,
@@ -96,8 +99,44 @@ class OrganizationSettingsController extends Controller
 
         $organization->forceFill([...$validated, 'default_currency' => strtoupper($validated['default_currency'])])->save();
         $audit->record('organization.updated', $organization, ['changes' => $organization->getChanges()], organizationId: $organization->id);
+        if ($organization->wasChanged('display_name')) {
+            app(IntegrationEvents::class)->organizationUpdated($organization->id);
+        }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Organization details saved.')]);
+
+        return back();
+    }
+
+    /** The business's logo: a new upload replaces the old one, whose file is removed. */
+    public function updateLogo(Request $request, TenantContext $tenant, AuditLogger $audit, IntegrationEvents $events): RedirectResponse
+    {
+        $organization = $this->ownedOrganization($request, $tenant);
+        $request->validate(['logo' => OrganizationLogos::rules()]);
+
+        $previous = $organization->logo_url;
+        $organization->forceFill(['logo_url' => OrganizationLogos::store($request->file('logo'))])->save();
+        OrganizationLogos::delete($previous);
+        $audit->record('organization.logo_updated', $organization, [], organizationId: $organization->id);
+        $events->organizationUpdated($organization->id);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Logo saved.')]);
+
+        return back();
+    }
+
+    public function destroyLogo(Request $request, TenantContext $tenant, AuditLogger $audit, IntegrationEvents $events): RedirectResponse
+    {
+        $organization = $this->ownedOrganization($request, $tenant);
+
+        if ($organization->logo_url !== null) {
+            OrganizationLogos::delete($organization->logo_url);
+            $organization->forceFill(['logo_url' => null])->save();
+            $audit->record('organization.logo_removed', $organization, [], organizationId: $organization->id);
+            $events->organizationUpdated($organization->id);
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Logo removed.')]);
 
         return back();
     }
