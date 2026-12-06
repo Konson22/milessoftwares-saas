@@ -1,5 +1,6 @@
 import { usePage } from '@inertiajs/react';
-import { ArrowLeft, LayoutGrid } from 'lucide-react';
+import { ArrowLeft, Bell, LayoutGrid } from 'lucide-react';
+import { Link } from '@inertiajs/react';
 import type { PropsWithChildren } from 'react';
 import { AppShell } from '@miles/ui/shell/app-shell';
 import { activeItem, crumbsFor } from '@miles/ui/shell/navigation';
@@ -9,6 +10,7 @@ import { UserMenu } from '@miles/ui/shell/user-menu';
 import { useCan } from '@/lib/access';
 import { visibleNavigation } from '@/lib/navigation';
 import { home } from '@/routes';
+import { index as notifications } from '@/routes/notifications';
 import { logout } from '@/routes/platform';
 
 /**
@@ -18,7 +20,7 @@ import { logout } from '@/routes/platform';
  */
 export default function ProductLayout({ children }: PropsWithChildren) {
     const { url, props } = usePage();
-    const { product, workspace, user, flash } = props;
+    const { product, workspace, user, flash, unreadNotifications } = props;
     const can = useCan();
     const groups = visibleNavigation(can);
     const active = activeItem(groups, url, home());
@@ -34,6 +36,26 @@ export default function ProductLayout({ children }: PropsWithChildren) {
             actions={
                 <>
                     <QuickSearch groups={groups} />
+                    {user && (
+                        <Link
+                            href={notifications().url}
+                            className="relative inline-flex size-9 items-center justify-center rounded-md hover:bg-muted"
+                            aria-label={
+                                unreadNotifications > 0
+                                    ? `Notifications, ${unreadNotifications} unread`
+                                    : 'Notifications'
+                            }
+                        >
+                            <Bell className="size-5" />
+                            {unreadNotifications > 0 && (
+                                <span className="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-red-600 px-1 text-center text-[10px] leading-4 font-semibold text-white">
+                                    {unreadNotifications > 99
+                                        ? '99+'
+                                        : unreadNotifications}
+                                </span>
+                            )}
+                        </Link>
+                    )}
                     {user && (
                         <UserMenu
                             user={user}

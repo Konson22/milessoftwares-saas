@@ -36,6 +36,9 @@ type Props = {
         categories: string[];
     }[];
     types: string[];
+    /** ADR-0041 D7: filter by the category served. */
+    category?: string;
+    categories?: { value: string; label: string }[];
     canManage: boolean;
 };
 
@@ -47,6 +50,8 @@ export default function Suppliers({
     search,
     suppliers,
     types,
+    category = '',
+    categories = [],
     canManage,
 }: Props) {
     const [q, setQ] = useState(search);
@@ -58,10 +63,14 @@ export default function Suppliers({
         phone: '',
         tax_number: '',
     });
-    const filter = (next: { status?: string; q?: string }) =>
+    const filter = (next: { status?: string; q?: string; category?: string }) =>
         router.get(
             index().url,
-            { status: next.status ?? status, q: next.q ?? q },
+            {
+                status: next.status ?? status,
+                q: next.q ?? q,
+                category: next.category ?? category,
+            },
             { preserveState: true, replace: true },
         );
 
@@ -84,6 +93,16 @@ export default function Suppliers({
                             ]}
                             className="w-40"
                         />
+                        {categories.length > 0 && (
+                            <SelectField
+                                label="Serves"
+                                value={category}
+                                onChange={(v) => filter({ category: v })}
+                                options={categories}
+                                empty="Any category"
+                                className="w-56"
+                            />
+                        )}
                         <form
                             className="flex gap-2"
                             onSubmit={(e) => {

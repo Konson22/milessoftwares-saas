@@ -137,7 +137,8 @@ function requisition(array $overrides = [], bool $submit = true, string $slug = 
         ...$overrides,
     ])->assertSessionHasNoErrors();
 
-    return inTenant(fn () => Requisition::query()->where('title', $title)->latest()->firstOrFail(), $slug);
+    // Newest by number: two made in the same second share a timestamp.
+    return inTenant(fn () => Requisition::query()->where('title', $title)->orderByDesc('number')->firstOrFail(), $slug);
 }
 
 function decide(string $path, string $decision = 'approve', ?string $note = null, string $slug = 'acme'): TestResponse

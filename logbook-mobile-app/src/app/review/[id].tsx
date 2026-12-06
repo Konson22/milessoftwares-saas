@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { when } from '@/components/entries';
 import { Input } from '@/components/entry-form';
-import { CalculationCard } from '@/components/recording-controls';
+import { CalculationCard, DayCard } from '@/components/recording-controls';
 import { ScreenHeader } from '@/components/screen-header';
 import { Button } from '@/components/ui/button';
 import { Banner, Card, SectionTitle } from '@/components/ui/misc';
@@ -83,6 +83,7 @@ export default function ReviewScreen() {
             </Card>
 
             {entry.calculation && <CalculationCard calculation={entry.calculation} />}
+            {entry.day && <DayCard day={entry.day} />}
 
             {entry.reviews.length > 0 && (
               <View className="gap-2">

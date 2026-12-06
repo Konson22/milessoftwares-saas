@@ -94,12 +94,27 @@ export type ServerCalculation = {
   calculated_at: string;
 };
 
+export type DaySummary = {
+  date: string;
+  trips: number;
+  km: number | null;
+  hours: number | null;
+  odometer_start: number | null;
+  odometer_end: number | null;
+  refill_l: number | null;
+  estimated_l: number | null;
+  records: { id: string; reference: string | null; sheet: string; quantity: number | null; unit: string | null }[];
+  open_issues: { id: string; reference: string; title: string; severity: string; restricts: boolean }[];
+};
+
 export type EntryDetail = ServerEntry & {
   creator: string;
   /** ADR-0030, absent from older servers. */
   shift?: string | null;
   activityEntry?: { id: string; label: string } | null;
   calculation?: ServerCalculation | null;
+  /** Brief §45 D: the asset's day kept on a daily report, absent from older servers. */
+  day?: DaySummary | null;
   canReview: boolean;
   answers: { name: string; label: string; type: string; text: string | null; unit?: string | null; outOfRange?: { direction: 'low' | 'high'; range: string } | null; files: { id: string; name: string; size: number; mime: string | null; removed: boolean }[] }[];
   reviews: { revision: number; decision: 'reviewed' | 'returned'; comment: string | null; reviewer: string; decidedAt: string | null }[];

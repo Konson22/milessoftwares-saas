@@ -8,4 +8,5 @@ export type SharedProps = {
     /** For showing and hiding UI only: the server authorizes every action. */
     access: { isOwner: boolean; permissions: string[] } | null;
     flash: { success: string | null };
+    unreadNotifications: number;
 };

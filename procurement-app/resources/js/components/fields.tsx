@@ -136,16 +136,19 @@ export function Check({
     label,
     checked,
     onChange,
+    disabled = false,
 }: {
     label: string;
     checked: boolean;
     onChange: (checked: boolean) => void;
+    disabled?: boolean;
 }) {
     return (
         <label className="flex items-center gap-2 text-sm">
             <input
                 type="checkbox"
                 checked={checked}
+                disabled={disabled}
                 onChange={(e) => onChange(e.target.checked)}
                 className="size-4"
             />

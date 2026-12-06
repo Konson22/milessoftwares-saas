@@ -1,6 +1,7 @@
 <?php
 
 use App\Procurement\Models\Document;
+use App\Procurement\Models\ProcurementCategory;
 use App\Procurement\Models\PurchaseOrder;
 use App\Procurement\Models\Supplier;
 use Illuminate\Http\UploadedFile;
@@ -71,4 +72,30 @@ it('serves documents only to members who can open the record', function () {
 
     $officer = actingAsRole('procurement_officer', slug: 'globex', name: 'Globex officer');
     $this->get(p("documents/{$this->theirDocument->id}", 'globex'))->assertOk()->assertDownload('quote.pdf');
+});
+
+it('keeps categories and sealed-bid opening inside the organization (ADR-0041)', function () {
+    // Globex's category and a sealed tender of theirs.
+    $globex = team('globex');
+    as_($globex['officer'], 'procurement_officer', 'globex');
+    $this->post(p('categories', 'globex'), ['name' => 'Globex fuel'])->assertSessionHasNoErrors();
+    $theirCategory = inTenant(fn () => ProcurementCategory::query()->sole(), 'globex');
+    as_($globex['requester'], 'procurement_requester', 'globex');
+    $requisition = requisition(slug: 'globex');
+    as_($globex['approver'], 'procurement_department_approver', 'globex');
+    decide("requisitions/{$requisition->id}/decide", slug: 'globex');
+    as_($globex['officer'], 'procurement_officer', 'globex');
+    $theirEvent = issuedRfq($requisition, [$this->theirSupplier], 'tender', 'globex');
+
+    $this->manager = actingAsRole('procurement_manager');
+    $this->put(p("categories/{$theirCategory->id}"), ['name' => 'Taken over'])->assertNotFound();
+    $this->get(p('categories'))->assertInertia(fn ($page) => $page->has('categories', 0));
+    $this->post(p("sourcing/{$theirEvent->id}/open-bids"))->assertNotFound();
+
+    $requisition = requisition();
+    $this->actingAsMember('acme', [...rolePermissions('procurement_manager')], owner: true);
+    decide("requisitions/{$requisition->id}/decide")->assertSessionHasNoErrors();
+    $this->post(p('sourcing'), ['requisition_id' => $requisition->id, 'method' => 'rfq', 'quotes_due_at' => now()->addWeek()->toDateTimeString(), 'category_id' => $theirCategory->id])
+        ->assertSessionHasErrors('category_id');
+    expect(inTenant(fn () => ProcurementCategory::query()->sole()->name, 'globex'))->toBe('Globex fuel');
 });

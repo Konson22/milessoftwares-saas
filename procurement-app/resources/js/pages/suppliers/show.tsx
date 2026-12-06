@@ -11,6 +11,8 @@ import {
     TableRow,
 } from '@miles/ui/components/ui/table';
 import { DocumentsPanel } from '@/components/actions';
+import type { ComplianceRow } from '@/components/compliance-panel';
+import { CompliancePanel } from '@/components/compliance-panel';
 import { SelectField, Status, TextArea, TextField } from '@/components/fields';
 import type { Documents } from '@/lib/procurement';
 import { formatDate, money } from '@/lib/procurement';
@@ -47,6 +49,10 @@ type Props = {
     quotations: number;
     documents: Documents;
     types: string[];
+    /** ADR-0041 D8. */
+    compliance: ComplianceRow[];
+    complianceComplete: boolean;
+    documentTypes: { value: string; label: string; expires: boolean }[];
     canManage: boolean;
 };
 
@@ -59,6 +65,9 @@ export default function ShowSupplier({
     quotations,
     documents,
     types,
+    compliance,
+    complianceComplete,
+    documentTypes,
     canManage,
 }: Props) {
     const form = useForm({
@@ -316,6 +325,13 @@ export default function ShowSupplier({
                     </Table>
                 </Panel>
 
+                <CompliancePanel
+                    supplierId={supplier.id}
+                    rows={compliance}
+                    complete={complianceComplete}
+                    types={documentTypes}
+                    canManage={canManage}
+                />
                 <DocumentsPanel documents={documents} />
             </div>
         </>

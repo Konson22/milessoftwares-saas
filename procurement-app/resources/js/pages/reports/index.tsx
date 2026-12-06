@@ -20,9 +20,35 @@ import {
 import { SelectField, Status, TextField } from '@/components/fields';
 import { formatDate, money } from '@/lib/procurement';
 import { show as order } from '@/routes/orders';
-import { exportMethod, index } from '@/routes/reports';
+import { exportEvents, exportMethod, index } from '@/routes/reports';
+
+type SourcingFigures = {
+    events: number;
+    byMethod: {
+        method: string;
+        label: string;
+        events: number;
+        awarded: number;
+        cancelled: number;
+        averageOffers: number | null;
+        belowMinimum: number;
+        deviations: number;
+    }[];
+    late: { received: number; accepted: number };
+    conflicts: { declared: number; events: number };
+    cycleDays: { issuedToClosed: number | null; closedToAward: number | null };
+    profiles: { name: string; events: number }[];
+    suppliers: {
+        active: number;
+        complete: number;
+        expired: number;
+        missing: number;
+        pending: number;
+    };
+};
 
 type Props = {
+    sourcing: SourcingFigures;
     by: string;
     from: string | null;
     to: string | null;
@@ -68,6 +94,7 @@ export default function Reports({
     rows,
     totals,
     unpaidInvoices,
+    sourcing,
 }: Props) {
     const [range, setRange] = useState({ from: from ?? '', to: to ?? '' });
     const go = (next: { by?: string; from?: string; to?: string }) =>
@@ -87,11 +114,18 @@ export default function Reports({
             <PageHeader
                 title="Reports"
                 actions={
-                    <Button variant="outline" size="sm" asChild>
-                        <a href={exportMethod().url}>
-                            <Download /> All orders (CSV)
-                        </a>
-                    </Button>
+                    <>
+                        <Button variant="outline" size="sm" asChild>
+                            <a href={exportEvents().url}>
+                                <Download /> Sourcing events (CSV)
+                            </a>
+                        </Button>
+                        <Button variant="outline" size="sm" asChild>
+                            <a href={exportMethod().url}>
+                                <Download /> All orders (CSV)
+                            </a>
+                        </Button>
+                    </>
                 }
             />
             <div className="grid gap-6">
@@ -265,7 +299,134 @@ export default function Reports({
                         </TableBody>
                     </Table>
                 </Panel>
+                <SourcingPanel figures={sourcing} />
             </div>
         </>
+    );
+}
+
+const days = (value: number | null) =>
+    value === null ? '—' : `${value} day${value === 1 ? '' : 's'}`;
+
+/**
+ * ADR-0041: how competitive sourcing was and how well the rules were kept,
+ * for events created in the chosen period. Counts only, no bid prices.
+ */
+function SourcingPanel({ figures }: { figures: SourcingFigures }) {
+    const s = figures.suppliers;
+
+    return (
+        <Panel>
+            <PanelHeader
+                title="Sourcing and compliance"
+                description={`${figures.events} sourcing event${figures.events === 1 ? '' : 's'} created in the period.`}
+            />
+            {figures.byMethod.length > 0 && (
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>Method</TableHead>
+                            <TableHead className="text-right">Events</TableHead>
+                            <TableHead className="text-right">
+                                Awarded
+                            </TableHead>
+                            <TableHead className="text-right">
+                                Cancelled
+                            </TableHead>
+                            <TableHead className="text-right">
+                                Eligible offers per award
+                            </TableHead>
+                            <TableHead className="text-right">
+                                Awarded with fewer offers than expected
+                            </TableHead>
+                            <TableHead className="text-right">
+                                Expected choice set aside
+                            </TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {figures.byMethod.map((m) => (
+                            <TableRow key={m.method}>
+                                <TableCell>{m.label}</TableCell>
+                                <TableCell className="text-right tabular-nums">
+                                    {m.events}
+                                </TableCell>
+                                <TableCell className="text-right tabular-nums">
+                                    {m.awarded}
+                                </TableCell>
+                                <TableCell className="text-right tabular-nums">
+                                    {m.cancelled}
+                                </TableCell>
+                                <TableCell className="text-right tabular-nums">
+                                    {m.averageOffers ?? '—'}
+                                </TableCell>
+                                <TableCell className="text-right tabular-nums">
+                                    {m.belowMinimum}
+                                </TableCell>
+                                <TableCell className="text-right tabular-nums">
+                                    {m.deviations}
+                                </TableCell>
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
+            )}
+            <PanelBody>
+                <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                    <div>
+                        <dt className="text-muted-foreground">
+                            Late offers (accepted by exception)
+                        </dt>
+                        <dd className="tabular-nums">
+                            {figures.late.received} ({figures.late.accepted})
+                        </dd>
+                    </div>
+                    <div>
+                        <dt className="text-muted-foreground">
+                            Conflicts of interest declared
+                        </dt>
+                        <dd className="tabular-nums">
+                            {figures.conflicts.declared} in{' '}
+                            {figures.conflicts.events} event
+                            {figures.conflicts.events === 1 ? '' : 's'}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt className="text-muted-foreground">
+                            Open for offers, on average
+                        </dt>
+                        <dd>{days(figures.cycleDays.issuedToClosed)}</dd>
+                    </div>
+                    <div>
+                        <dt className="text-muted-foreground">
+                            Closing to approved award, on average
+                        </dt>
+                        <dd>{days(figures.cycleDays.closedToAward)}</dd>
+                    </div>
+                    <div className="sm:col-span-2">
+                        <dt className="text-muted-foreground">
+                            Active suppliers' required documents (now)
+                        </dt>
+                        <dd className="tabular-nums">
+                            {s.complete} of {s.active} complete · {s.expired}{' '}
+                            expired · {s.missing} missing or rejected ·{' '}
+                            {s.pending} waiting for verification
+                        </dd>
+                    </div>
+                    <div className="sm:col-span-2">
+                        <dt className="text-muted-foreground">
+                            Events following a policy profile
+                        </dt>
+                        <dd>
+                            {figures.profiles.length === 0
+                                ? 'None'
+                                : figures.profiles
+                                      .map((p) => `${p.name}: ${p.events}`)
+                                      .join(' · ')}
+                        </dd>
+                    </div>
+                </dl>
+            </PanelBody>
+        </Panel>
     );
 }

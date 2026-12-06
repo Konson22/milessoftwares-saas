@@ -66,6 +66,12 @@ const STATUS: Record<string, { label: string; tone: Tone }> = {
     compliant: { label: 'Compliant', tone: 'success' },
     non_compliant: { label: 'Does not comply', tone: 'danger' },
     not_evaluated: { label: 'Not evaluated', tone: 'neutral' },
+    // ADR-0041: out of the competition, whatever the price.
+    below_technical_minimum: {
+        label: 'Below technical minimum',
+        tone: 'danger',
+    },
+    late: { label: 'Late, not eligible', tone: 'warning' },
 };
 
 export function status(key: string): { label: string; tone: Tone } {

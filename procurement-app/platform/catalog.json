@@ -6,7 +6,7 @@
         "kind": "standalone",
         "status": "beta"
     },
-    "version": "1.0.1",
+    "version": "1.1.0",
     "permissions": [
         {
             "key": "procurement.requisitions.create",
@@ -116,6 +116,13 @@
             "name": "View the procurement audit trail",
             "sensitivity": 2,
             "scopes": ["organization"]
+        },
+        {
+            "key": "procurement.bids.open",
+            "name": "Open sealed bids",
+            "description": "Open the sealed bids of a closed sourcing event. The opening is recorded; the event creator does not open its own bids.",
+            "sensitivity": 3,
+            "scopes": ["organization"]
         }
     ],
     "roles": [
@@ -178,7 +185,8 @@
                 "procurement.orders.approve",
                 "procurement.invoices.manage",
                 "procurement.reports.view",
-                "procurement.audit.view"
+                "procurement.audit.view",
+                "procurement.bids.open"
             ]
         },
         {
@@ -265,6 +273,14 @@
             "permissions": ["procurement.orders.manage", "procurement.receive"],
             "mode": "warn",
             "description": "Whoever places an order should not also confirm its delivery."
+        },
+        {
+            "permissions": [
+                "procurement.sourcing.manage",
+                "procurement.bids.open"
+            ],
+            "mode": "warn",
+            "description": "Procurement refuses the opening of sealed bids by whoever prepared the event (unless settings allow it)."
         }
     ]
 }

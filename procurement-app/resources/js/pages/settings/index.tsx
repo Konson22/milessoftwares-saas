@@ -39,12 +39,16 @@ type Props = {
         allow_self_approval: boolean;
         require_plan: boolean;
         min_quotations: number;
+        late_policy: string;
         invoice_tolerance_percent: number;
         delivery_address: string;
         order_terms: string;
         finance_bills_enabled: boolean;
         finance_expense_account: string;
         method_limits: Record<string, string>;
+        committee_methods: string[];
+        require_conflict_declaration: boolean;
+        sealed_methods: string[];
     };
     currency: string;
     rules: Rule[];
@@ -108,6 +112,24 @@ export default function Settings(props: Props) {
                                 error={errors.min_quotations}
                                 hint="Fewer than this needs a written reason at award."
                             />
+                            <SelectField
+                                label="Quotations after the deadline"
+                                value={form.data.late_policy}
+                                onChange={(v) => form.setData('late_policy', v)}
+                                options={[
+                                    { value: 'strict', label: 'Refused' },
+                                    {
+                                        value: 'record_late',
+                                        label: 'Kept for the record, not eligible',
+                                    },
+                                    {
+                                        value: 'exception',
+                                        label: 'Accepted with a written reason',
+                                    },
+                                ]}
+                                error={errors.late_policy}
+                                hint="Applies to events issued from now on; each event keeps the policy it was issued with."
+                            />
                             <TextField
                                 label="Invoice tolerance (%)"
                                 inputMode="numeric"
@@ -117,6 +139,99 @@ export default function Settings(props: Props) {
                                 }
                                 error={errors.invoice_tolerance_percent}
                                 hint="How far an invoice may exceed accepted goods and still match."
+                            />
+                        </PanelBody>
+                    </Panel>
+
+                    <Panel>
+                        <PanelHeader
+                            title="Committees, conflicts of interest and sealing"
+                            description="Applies to events issued from now on; each event keeps the policy it was issued with."
+                        />
+                        <PanelBody className="grid gap-3">
+                            <span className="text-sm text-muted-foreground">
+                                Methods that need an evaluation committee
+                            </span>
+                            <div className="flex flex-wrap gap-4">
+                                {methods
+                                    .filter((m) =>
+                                        [
+                                            'rfq',
+                                            'rfp',
+                                            'tender',
+                                            'single_source',
+                                        ].includes(m.value),
+                                    )
+                                    .map((m) => (
+                                        <Check
+                                            key={m.value}
+                                            label={m.label}
+                                            checked={form.data.committee_methods.includes(
+                                                m.value,
+                                            )}
+                                            onChange={(v) =>
+                                                form.setData(
+                                                    'committee_methods',
+                                                    v
+                                                        ? [
+                                                              ...form.data
+                                                                  .committee_methods,
+                                                              m.value,
+                                                          ]
+                                                        : form.data.committee_methods.filter(
+                                                              (x) =>
+                                                                  x !== m.value,
+                                                          ),
+                                                )
+                                            }
+                                        />
+                                    ))}
+                            </div>
+                            <span className="text-sm text-muted-foreground">
+                                Sealed besides requests for proposal and tenders
+                                (always sealed)
+                            </span>
+                            <div className="flex flex-wrap gap-4">
+                                {methods
+                                    .filter((m) =>
+                                        ['rfq', 'single_source'].includes(
+                                            m.value,
+                                        ),
+                                    )
+                                    .map((m) => (
+                                        <Check
+                                            key={m.value}
+                                            label={m.label}
+                                            checked={form.data.sealed_methods.includes(
+                                                m.value,
+                                            )}
+                                            onChange={(v) =>
+                                                form.setData(
+                                                    'sealed_methods',
+                                                    v
+                                                        ? [
+                                                              ...form.data
+                                                                  .sealed_methods,
+                                                              m.value,
+                                                          ]
+                                                        : form.data.sealed_methods.filter(
+                                                              (x) =>
+                                                                  x !== m.value,
+                                                          ),
+                                                )
+                                            }
+                                        />
+                                    ))}
+                            </div>
+                            <Check
+                                label="Evaluators declare any conflict of interest before scoring"
+                                checked={form.data.require_conflict_declaration}
+                                onChange={(v) =>
+                                    form.setData(
+                                        'require_conflict_declaration',
+                                        v,
+                                    )
+                                }
                             />
                         </PanelBody>
                     </Panel>

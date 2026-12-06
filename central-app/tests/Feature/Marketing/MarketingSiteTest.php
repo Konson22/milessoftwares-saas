@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Applications\Catalog\CatalogImporter;
 use App\Modules\Applications\Models\Application;
 use App\Modules\Marketing\Models\ContactMessage;
 use App\Modules\Marketing\Models\DemoRequest;
@@ -368,7 +369,7 @@ it('lists every product of the brief on the products page', function () {
             $slugs = fn (string $category) => collect($catalog)->where('category', $category)->pluck('slug')->values()->all();
 
             return $slugs('erp') === ['pharmacy', 'retail', 'restaurant', 'school', 'ngo', 'logistics']
-                && $slugs('application') === ['finance', 'petrol', 'projects', 'monitoring-evaluation', 'hr', 'payroll', 'procurement', 'assets', 'logbook', 'inventory', 'crm'];
+                && $slugs('application') === ['finance', 'petrol', 'projects', 'monitoring-evaluation', 'hr', 'payroll', 'procurement', 'assets', 'logbook', 'inventory', 'crm', 'booking'];
         }));
 });
 
@@ -399,6 +400,18 @@ it('shows the restaurant ERP as coming soon until the registry releases it', fun
         ->where('product.status', 'coming_soon')
         ->where('product.trial', null)
         ->where('plans', []));
+});
+
+it('shows Booking as early access with a free trial once its catalog is registered', function () {
+    $catalog = json_decode((string) file_get_contents(dirname(base_path()).'/booking-app/platform/catalog.json'), true, flags: JSON_THROW_ON_ERROR);
+    app(CatalogImporter::class)->import($catalog);
+
+    expect(Application::query()->where('code', 'booking')->value('trial_enabled'))->toBeTrue();
+
+    $this->get(site('apps/booking'))->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('product.name', 'Meeting Hall Booking')
+        ->where('product.status', 'early_access')
+        ->where('product.trial', 'booking'));
 });
 
 it('shows only unreleased catalog products on the coming-soon page', function () {

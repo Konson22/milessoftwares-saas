@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
+use App\Procurement\Categories;
 use App\Procurement\Models\PurchaseOrder;
 use App\Procurement\Models\Quotation;
 use App\Procurement\Models\Supplier;
+use App\Procurement\SupplierDocuments;
 use App\Procurement\Suppliers;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,12 +26,16 @@ class SupplierController extends Controller
     {
         $status = $request->string('status')->toString() ?: 'active';
         $search = trim($request->string('q')->toString());
+        // ADR-0041 D7: suppliers serving a category (or one of its subcategories).
+        $category = $request->string('category')->toString();
+        $serving = $category !== '' ? Categories::suppliersFor($category) : null;
 
         return Inertia::render('suppliers/index', [
             'status' => $status,
             'search' => $search,
             'suppliers' => Supplier::query()
                 ->when($status !== 'all', fn ($q) => $q->where('status', $status))
+                ->when($serving !== null, fn ($q) => $q->whereIn('id', $serving))
                 ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q->where('name', 'like', "%{$search}%")->orWhere('tax_number', 'like', "%{$search}%")))
                 ->orderBy('name')->limit(200)->get()
                 ->map(fn (Supplier $s) => [
@@ -37,6 +44,8 @@ class SupplierController extends Controller
                     'categories' => $s->getAttribute('categories') ?? [],
                 ]),
             'types' => Supplier::TYPES,
+            'category' => $category,
+            'categories' => Categories::all(true)->map(fn ($c) => ['value' => $c->id, 'label' => $c->path()])->all(),
             'canManage' => Gate::allows('procurement.suppliers.manage'),
         ]);
     }
@@ -63,6 +72,21 @@ class SupplierController extends Controller
             ]),
             'quotations' => Quotation::query()->where('supplier_id', $supplier->id)->count(),
             'documents' => $this->documents('supplier', $supplier),
+            // ADR-0041 D8: the compliance documents asked of this supplier and where each stands.
+            'compliance' => array_map(fn (array $row) => [
+                'typeId' => $row['type']->id, 'type' => $row['type']->name, 'required' => $row['type']->required, 'expires' => $row['type']->expires,
+                'state' => $row['state'],
+                'document' => $row['document'] === null ? null : [
+                    'id' => $row['document']->id, 'fileId' => $row['document']->document_id, 'version' => $row['document']->version,
+                    'reference' => $row['document']->reference, 'issuedOn' => $row['document']->issued_on?->toDateString(),
+                    'expiresOn' => $row['document']->expires_on?->toDateString(), 'status' => $row['document']->status,
+                    'uploadedBy' => User::query()->whereKey($row['document']->uploaded_by)->value('name'),
+                    'verifiedBy' => $row['document']->verified_by !== null ? User::query()->whereKey($row['document']->verified_by)->value('name') : null,
+                    'verificationNote' => $row['document']->verification_note,
+                ],
+            ], SupplierDocuments::compliance($supplier)),
+            'complianceComplete' => SupplierDocuments::complete($supplier),
+            'documentTypes' => SupplierDocuments::types(true)->map(fn ($t) => ['value' => $t->id, 'label' => $t->name, 'expires' => $t->expires])->all(),
             'types' => Supplier::TYPES,
             'canManage' => Gate::allows('procurement.suppliers.manage'),
         ]);

@@ -279,7 +279,7 @@ it('refuses a direct purchase above its limit', function () {
     expect(inTenant(fn () => PurchaseOrder::query()->count()))->toBe(0);
 });
 
-it('hides sealed prices until the event closes', function () {
+it('hides sealed prices until an authorized person opens them after closing', function () {
     ['requester' => $requester, 'approver' => $approver, 'officer' => $officer] = $this->team;
     as_($requester, 'procurement_requester');
     $requisition = requisition();
@@ -294,7 +294,15 @@ it('hides sealed prices until the event closes', function () {
 
     $this->get(p("sourcing/{$event->id}"))->assertInertia(fn (Assert $page) => $page->where('quotations.0.total', null)->where('quotations.0.lines.0.unitPrice', null));
     $this->post(p("sourcing/{$event->id}/close"));
-    $this->get(p("sourcing/{$event->id}"))->assertInertia(fn (Assert $page) => $page->where('quotations.0.total', '4400.00'));
+    // ADR-0041 D4: closing alone does not reveal sealed prices; the officer cannot open them.
+    $this->get(p("sourcing/{$event->id}"))->assertInertia(fn (Assert $page) => $page->where('quotations.0.total', null)->where('event.canOpenBids', false));
+    $this->post(p("sourcing/{$event->id}/open-bids"))->assertForbidden();
+
+    as_($this->team['manager'], 'procurement_manager');
+    $this->get(p("sourcing/{$event->id}"))->assertInertia(fn (Assert $page) => $page->where('event.canOpenBids', true));
+    $this->post(p("sourcing/{$event->id}/open-bids"))->assertSessionHasNoErrors()->assertRedirect();
+    $this->get(p("sourcing/{$event->id}"))->assertInertia(fn (Assert $page) => $page->where('quotations.0.total', '4400.00')->where('event.bidsOpenedBy', $this->team['manager']->name));
+    $this->post(p("sourcing/{$event->id}/open-bids"))->assertSessionHasErrors('event');
 });
 
 it('asks for a reason when fewer quotations than required were received', function () {

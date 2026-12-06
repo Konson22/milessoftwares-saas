@@ -2,15 +2,20 @@
 
 use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\AuditController;
+use App\Http\Controllers\CategoryController;
+use App\Http\Controllers\CommitteeController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PlanController;
+use App\Http\Controllers\PolicyController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\RequisitionController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SourcingController;
 use App\Http\Controllers\SupplierController;
+use App\Http\Controllers\SupplierDocumentController;
 use App\Http\Middleware\RememberMember;
 use Illuminate\Support\Facades\Route;
 use Miles\PlatformClient\Money\EntryCurrencyController;
@@ -39,6 +44,11 @@ Route::prefix(app(PlatformConfig::class)->path())
     ->group(function () {
         Route::get('/', HomeController::class)->name('home');
         Route::get('approvals', ApprovalController::class)->name('approvals.index');
+        // ADR-0041: the member's own notifications.
+        Route::get('notifications', [NotificationController::class, 'index'])->name('notifications.index');
+        Route::get('notifications/{notification}/open', [NotificationController::class, 'open'])->whereUuid('notification')->name('notifications.open');
+        Route::post('notifications/read', [NotificationController::class, 'readAll'])->name('notifications.read-all');
+        Route::put('notifications/settings', [NotificationController::class, 'settings'])->name('notifications.settings');
 
         // Requisitions: requesters reach their own (App\Procurement\Access).
         Route::get('requisitions', [RequisitionController::class, 'index'])->name('requisitions.index');
@@ -73,10 +83,21 @@ Route::prefix(app(PlatformConfig::class)->path())
         // Suppliers
         Route::middleware('can:procurement.view')->group(function () {
             Route::get('suppliers', [SupplierController::class, 'index'])->name('suppliers.index');
+            // ADR-0041 D7: the organization's category tree.
+            Route::get('categories', [CategoryController::class, 'index'])->name('categories.index');
+            // ADR-0041 D8: compliance documents asked of suppliers, and what is expiring.
+            Route::get('supplier-documents', [SupplierDocumentController::class, 'index'])->name('supplier-documents.index');
             Route::get('suppliers/{supplier}', [SupplierController::class, 'show'])->name('suppliers.show');
         });
         Route::middleware('can:procurement.suppliers.manage')->group(function () {
             Route::post('suppliers', [SupplierController::class, 'store'])->name('suppliers.store');
+            Route::post('categories', [CategoryController::class, 'store'])->name('categories.store');
+            Route::put('categories/{category}', [CategoryController::class, 'update'])->name('categories.update');
+            Route::post('supplier-documents/types', [SupplierDocumentController::class, 'storeType'])->name('supplier-documents.types.store');
+            Route::put('supplier-documents/types/{type}', [SupplierDocumentController::class, 'updateType'])->name('supplier-documents.types.update');
+            Route::post('supplier-documents/standard', [SupplierDocumentController::class, 'standard'])->name('supplier-documents.standard');
+            Route::post('suppliers/{supplier}/compliance', [SupplierDocumentController::class, 'upload'])->middleware('throttle:30,1')->name('suppliers.compliance.store');
+            Route::post('supplier-documents/{document}/verify', [SupplierDocumentController::class, 'verify'])->name('supplier-documents.verify');
             Route::put('suppliers/{supplier}', [SupplierController::class, 'update'])->name('suppliers.update');
             Route::post('suppliers/{supplier}/status', [SupplierController::class, 'status'])->name('suppliers.status');
         });
@@ -85,6 +106,13 @@ Route::prefix(app(PlatformConfig::class)->path())
         Route::middleware('can:procurement.view')->group(function () {
             Route::get('sourcing', [SourcingController::class, 'index'])->name('sourcing.index');
             Route::get('sourcing/{event}', [SourcingController::class, 'show'])->name('sourcing.show');
+            // ADR-0041 D6: evaluation committees, and declarations of conflicts of interest (checked in App\Procurement\Committees).
+            Route::get('committees', [CommitteeController::class, 'index'])->name('committees.index');
+            // ADR-0041 D10: the procurement policy, readable by everyone working in Procurement.
+            Route::get('policy', [PolicyController::class, 'index'])->name('policy.index');
+            Route::post('sourcing/{event}/declaration', [SourcingController::class, 'declare'])->name('sourcing.declare');
+            // ADR-0041: the procurement file, for sourcing managers and auditors (checked in the controller).
+            Route::get('sourcing/{event}/package', [SourcingController::class, 'package'])->middleware('throttle:10,1')->name('sourcing.package');
             // Approval of a sourcing event: the rule's step decides who (App\Procurement\Approvals).
             Route::post('sourcing/{event}/decide', [SourcingController::class, 'decide'])->name('sourcing.decide');
         });
@@ -94,6 +122,11 @@ Route::prefix(app(PlatformConfig::class)->path())
             Route::post('sourcing/{event}/invitations', [SourcingController::class, 'invite'])->name('sourcing.invite');
             Route::delete('sourcing/{event}/invitations/{supplier}', [SourcingController::class, 'uninvite'])->name('sourcing.uninvite');
             Route::put('sourcing/{event}/criteria', [SourcingController::class, 'criteria'])->name('sourcing.criteria');
+            Route::put('sourcing/{event}/committee', [SourcingController::class, 'committeeUpdate'])->name('sourcing.committee');
+            Route::post('committees', [CommitteeController::class, 'store'])->name('committees.store');
+            Route::put('committees/{committee}', [CommitteeController::class, 'update'])->name('committees.update');
+            Route::post('committees/{committee}/members', [CommitteeController::class, 'setMember'])->name('committees.members.store');
+            Route::delete('committees/{committee}/members/{member}', [CommitteeController::class, 'removeMember'])->name('committees.members.destroy');
             Route::post('sourcing/{event}/issue', [SourcingController::class, 'issue'])->name('sourcing.issue');
             Route::post('sourcing/{event}/quotations', [SourcingController::class, 'storeQuotation'])->name('sourcing.quotations.store');
             Route::post('sourcing/{event}/quotations/{quotation}/withdraw', [SourcingController::class, 'withdrawQuotation'])->name('sourcing.quotations.withdraw');
@@ -105,6 +138,8 @@ Route::prefix(app(PlatformConfig::class)->path())
         });
         Route::post('sourcing/{event}/quotations/{quotation}/evaluate', [SourcingController::class, 'evaluate'])->middleware('can:procurement.evaluate')->name('sourcing.quotations.evaluate');
         Route::post('sourcing/{event}/awards/{award}/decide', [SourcingController::class, 'decideAward'])->middleware('can:procurement.awards.approve')->name('sourcing.awards.decide');
+        // ADR-0041 D4: sealed bids are opened by someone authorized for it, and recorded.
+        Route::post('sourcing/{event}/open-bids', [SourcingController::class, 'openBids'])->middleware('can:procurement.bids.open')->name('sourcing.open-bids');
 
         // Purchase orders, receiving and supplier invoices
         Route::middleware('can:procurement.view')->group(function () {
@@ -139,6 +174,7 @@ Route::prefix(app(PlatformConfig::class)->path())
         Route::middleware('can:procurement.reports.view')->group(function () {
             Route::get('reports', [ReportController::class, 'index'])->name('reports.index');
             Route::get('reports/orders.csv', [ReportController::class, 'export'])->name('reports.export');
+            Route::get('reports/sourcing.csv', [ReportController::class, 'exportEvents'])->name('reports.export-events');
         });
         Route::middleware('can:procurement.settings.manage')->prefix('settings')->name('settings.')->group(function () {
             Route::get('/', [SettingsController::class, 'show'])->name('show');
@@ -146,6 +182,10 @@ Route::prefix(app(PlatformConfig::class)->path())
             Route::post('rules/{rule?}', [SettingsController::class, 'saveRule'])->name('rules.save');
             Route::post('currencies', [EntryCurrencyController::class, 'store'])->name('currencies.store');
             Route::delete('currencies/{code}', [EntryCurrencyController::class, 'destroy'])->where('code', '[A-Za-z]{3}')->name('currencies.destroy');
+        });
+        Route::middleware('can:procurement.settings.manage')->group(function () {
+            Route::post('policy/profiles', [PolicyController::class, 'store'])->name('policy.profiles.store');
+            Route::put('policy/profiles/{profile}', [PolicyController::class, 'update'])->name('policy.profiles.update');
         });
         Route::get('audit', AuditController::class)->middleware('can:procurement.audit.view')->name('audit.index');
     });

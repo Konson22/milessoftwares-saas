@@ -43,3 +43,6 @@ example
 # generated native folders
 /ios
 /android
+
+# Firebase config for Android (Google sign-in); kept out of git, uploaded by EAS
+google-services.json

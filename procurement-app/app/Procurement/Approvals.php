@@ -93,6 +93,8 @@ final class Approvals
                 'status' => 'pending',
             ]);
         }
+        // ADR-0041: whoever the first step waits for is told, once this commits.
+        Notifications::later(Notices::class, 'approvalWaiting', [$type, (string) $document->getKey(), $submitter->id]);
 
         return true;
     }
@@ -206,11 +208,15 @@ final class Approvals
 
         if ($decision !== 'approve') {
             self::closeRound($type, $document, 'skipped');
-
-            return $decision === 'reject' ? 'rejected' : 'returned';
+            $outcome = $decision === 'reject' ? 'rejected' : 'returned';
+        } else {
+            $outcome = self::current($type, $document) === null ? 'complete' : 'pending';
         }
+        // ADR-0041: the next step's approvers, or the submitter with the outcome.
+        Notifications::later(Notices::class, $outcome === 'pending' ? 'approvalWaiting' : 'approvalDecided',
+            $outcome === 'pending' ? [$type, (string) $document->getKey(), $user->id] : [$type, (string) $document->getKey(), $outcome, $user->id]);
 
-        return self::current($type, $document) === null ? 'complete' : 'pending';
+        return $outcome;
     }
 
     /** Steps still waiting are no longer needed (withdrawn, cancelled). */
@@ -292,7 +298,7 @@ final class Approvals
     /**
      * @return array{id: string, number: string, title: string, amount: string|null}
      */
-    private static function summary(Model $document): array
+    public static function summary(Model $document): array
     {
         return match (true) {
             $document instanceof Requisition => ['id' => $document->id, 'number' => $document->number, 'title' => $document->title, 'amount' => Money::format($document->total_minor, $document->currency)],

@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $id
  * @property string $sourcing_event_id
  * @property string $name
+ * @property numeric-string|null $weight share of the evaluation, percent (ADR-0041 D5)
  * @property string $kind pass_fail or score
  * @property bool $mandatory
  * @property int|null $max_score

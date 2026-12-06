@@ -3,10 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Procurement\Figures;
+use App\Procurement\Models\Committee;
 use App\Procurement\Models\PurchaseOrder;
+use App\Procurement\Models\SourcingEvent;
 use App\Procurement\Models\SupplierInvoice;
 use App\Procurement\Money;
 use App\Procurement\Sourcing;
+use App\Procurement\SourcingReports;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -45,6 +48,8 @@ class ReportController extends Controller
                 'paidExternally' => self::major($row['paidExternallyMinor'], $base),
             ], Figures::by($by, $data['from'] ?? null, $data['to'] ?? null)),
             'totals' => array_map(fn (int $minor) => self::major($minor, $base), Figures::amounts()),
+            // ADR-0041: competition, deviations, late offers, conflicts, cycle times, supplier compliance.
+            'sourcing' => SourcingReports::summary($data['from'] ?? null, $data['to'] ?? null),
             'unpaidInvoices' => SupplierInvoice::query()->with(['supplier:id,name', 'order:id,number'])
                 ->where('status', 'recorded')->where('payment_status', 'unpaid')->where('finance_status', 'none')
                 ->orderByRaw('due_date is null')->orderBy('due_date')->limit(100)->get()
@@ -54,6 +59,41 @@ class ReportController extends Controller
                     'dueDate' => self::date($i->getAttribute('due_date')), 'matchStatus' => $i->match_status,
                 ]),
         ]);
+    }
+
+    /**
+     * Every sourcing event as CSV (ADR-0041): method, policy, offers,
+     * award and its deviation, committee and conflicts. No bid prices.
+     */
+    public function exportEvents(): StreamedResponse
+    {
+        return response()->streamDownload(function () {
+            $out = fopen('php://output', 'w');
+            assert($out !== false);
+            fputcsv($out, ['Event', 'Title', 'Method', 'Status', 'Policy profile', 'Sealed', 'Bids opened', 'Requisition', 'Offers received', 'Eligible offers', 'Late offers', 'Expected', 'Evaluation method', 'Committee', 'Conflicts declared', 'Awarded to', 'Award status', 'Deviation', 'Issued', 'Closed'], escape: '');
+            SourcingEvent::query()->with(['requisition:id,number', 'awards.supplier:id,name'])->withCount([
+                'quotations as received_count' => fn ($q) => $q->where('status', 'received'),
+                'quotations as eligible_count' => fn ($q) => $q->where('status', 'received')->where('eligible', true),
+                'quotations as late_count' => fn ($q) => $q->where('status', 'received')->where('late', true),
+                'declarations as conflicts_count' => fn ($q) => $q->where('has_conflict', true),
+            ])->orderBy('number')->chunk(500, function ($events) use ($out) {
+                $committees = Committee::query()->pluck('name', 'id');
+                foreach ($events as $e) {
+                    /** @var SourcingEvent $e */
+                    $policy = $e->policy();
+                    $award = $e->awards->first();
+                    fputcsv($out, [
+                        $e->number, $e->title, Sourcing::LABELS[$e->method] ?? $e->method, $e->status, $policy['profile'] ?? '', $e->sealed ? 'yes' : 'no',
+                        self::date($e->bids_opened_at), $e->requisition->number,
+                        $e->getAttribute('received_count'), $e->getAttribute('eligible_count'), $e->getAttribute('late_count'), $policy['min_quotations'],
+                        Sourcing::EVALUATION_METHODS[$e->evaluation_method ?? 'lowest_compliant'], $e->committee_id !== null ? ($committees[$e->committee_id] ?? '') : '',
+                        $e->getAttribute('conflicts_count'), $award?->supplier->name, $award?->status, trim((string) $award?->deviation_reason) !== '' ? 'yes' : 'no',
+                        self::date($e->getAttribute('issued_at')), self::date($e->getAttribute('closed_at')),
+                    ], escape: '');
+                }
+            });
+            fclose($out);
+        }, 'sourcing-events-'.now()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv']);
     }
 
     /**

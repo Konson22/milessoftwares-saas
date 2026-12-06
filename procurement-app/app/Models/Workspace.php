@@ -18,6 +18,7 @@ use Miles\PlatformClient\Tenancy\CurrentTenant;
  * @property string $currency
  * @property string $timezone
  * @property bool $allow_self_approval
+ * @property string $late_policy strict, record_late or exception (ADR-0041 D3)
  * @property bool $require_plan
  * @property int $min_quotations
  * @property array<string, int>|null $method_limits
@@ -26,6 +27,9 @@ use Miles\PlatformClient\Tenancy\CurrentTenant;
  * @property string|null $order_terms
  * @property bool $finance_bills_enabled
  * @property string|null $finance_expense_account
+ * @property list<string>|null $committee_methods methods that need an evaluation committee (ADR-0041 D6)
+ * @property list<string>|null $sealed_methods methods sealed besides RFP and tender (ADR-0041 D10)
+ * @property bool $require_conflict_declaration evaluators declare conflicts of interest before scoring (ADR-0041 D6)
  */
 class Workspace extends Model
 {
@@ -34,7 +38,8 @@ class Workspace extends Model
 
     protected $fillable = [
         'display_name', 'currency', 'timezone',
-        'allow_self_approval', 'require_plan', 'min_quotations', 'method_limits', 'invoice_tolerance_percent',
+        'allow_self_approval', 'require_plan', 'min_quotations', 'method_limits', 'invoice_tolerance_percent', 'late_policy',
+        'committee_methods', 'require_conflict_declaration', 'sealed_methods',
         'delivery_address', 'order_terms', 'finance_bills_enabled', 'finance_expense_account',
     ];
 
@@ -44,6 +49,7 @@ class Workspace extends Model
         'min_quotations' => 3,
         'invoice_tolerance_percent' => 0,
         'finance_bills_enabled' => false,
+        'require_conflict_declaration' => false,
     ];
 
     protected function casts(): array
@@ -55,6 +61,9 @@ class Workspace extends Model
             'method_limits' => 'array',
             'invoice_tolerance_percent' => 'integer',
             'finance_bills_enabled' => 'boolean',
+            'committee_methods' => 'array',
+            'sealed_methods' => 'array',
+            'require_conflict_declaration' => 'boolean',
         ];
     }
 

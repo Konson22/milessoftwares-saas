@@ -19,7 +19,7 @@
   "submit": {
     "production": {
       "android": {
-        "serviceAccountKeyPath": "C:/Users/konak/Downloads/milesoftwares-798ef97caa67.json",
+        "serviceAccountKeyPath": "C:/Users/konak/.keys/google-play/milesoftwares-7abd416fc36b.json",
         "track": "internal"
       }
     }

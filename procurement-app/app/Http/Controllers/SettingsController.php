@@ -8,6 +8,7 @@ use App\Procurement\Approvals;
 use App\Procurement\AuditTrail;
 use App\Procurement\Departments;
 use App\Procurement\Models\ApprovalRule;
+use App\Procurement\Models\SourcingEvent;
 use App\Procurement\Money;
 use App\Procurement\Sourcing;
 use Illuminate\Http\RedirectResponse;
@@ -36,6 +37,12 @@ class SettingsController extends Controller
                 'allow_self_approval' => $settings->allow_self_approval,
                 'require_plan' => $settings->require_plan,
                 'min_quotations' => $settings->min_quotations,
+                'late_policy' => $settings->late_policy,
+                // ADR-0041 D6.
+                'committee_methods' => $settings->committee_methods ?? [],
+                'require_conflict_declaration' => $settings->require_conflict_declaration,
+                // ADR-0041 D10: methods sealed besides RFP and tender.
+                'sealed_methods' => $settings->sealed_methods ?? [],
                 'invoice_tolerance_percent' => $settings->invoice_tolerance_percent,
                 'delivery_address' => $settings->delivery_address ?? '',
                 'order_terms' => $settings->order_terms ?? '',
@@ -67,6 +74,12 @@ class SettingsController extends Controller
             'allow_self_approval' => ['required', 'boolean'],
             'require_plan' => ['required', 'boolean'],
             'min_quotations' => ['required', 'integer', 'min:1', 'max:20'],
+            'late_policy' => ['sometimes', 'in:strict,record_late,exception'],
+            'committee_methods' => ['sometimes', 'nullable', 'array'],
+            'committee_methods.*' => [Rule::in(SourcingEvent::METHODS)],
+            'require_conflict_declaration' => ['sometimes', 'boolean'],
+            'sealed_methods' => ['sometimes', 'nullable', 'array'],
+            'sealed_methods.*' => [Rule::in(['rfq', 'single_source'])],
             'invoice_tolerance_percent' => ['required', 'integer', 'min:0', 'max:25'],
             'delivery_address' => ['nullable', 'string', 'max:2000'],
             'order_terms' => ['nullable', 'string', 'max:5000'],
@@ -89,6 +102,12 @@ class SettingsController extends Controller
 
         DB::transaction(function () use ($settings, $data, $limits) {
             $settings->fill([...$data, 'method_limits' => $limits ?: null]);
+            if (array_key_exists('sealed_methods', $data)) {
+                $settings->sealed_methods = array_values(array_unique((array) $data['sealed_methods'])) ?: null;
+            }
+            if (array_key_exists('committee_methods', $data)) {
+                $settings->committee_methods = array_values(array_unique((array) $data['committee_methods'])) ?: null;
+            }
             $changes = array_keys($settings->getDirty());
             $settings->save();
             AuditTrail::record('settings.updated', $settings, $this->user(), ['changed' => $changes]);

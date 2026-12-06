@@ -3,6 +3,7 @@
 namespace App\Procurement\Models;
 
 use App\Procurement\Models\Concerns\TenantModel;
+use App\Procurement\PolicyProfiles;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -24,6 +25,17 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $status
  * @property string $created_by
  * @property CarbonImmutable $quotes_due_at
+ * @property array<string, mixed>|null $policy_snapshot the policy when issued (ADR-0041 D2)
+ * @property string|null $late_policy
+ * @property string|null $category_id what the event buys (ADR-0041 D7)
+ * @property string|null $evaluation_method lowest_compliant, weighted or technical_then_financial (ADR-0041 D5)
+ * @property int|null $financial_weight
+ * @property numeric-string|null $min_technical_score
+ * @property CarbonImmutable|null $bids_opened_at
+ * @property string|null $bids_opened_by
+ * @property string|null $committee_id the evaluation committee (ADR-0041 D6)
+ * @property string|null $policy_profile_id the policy profile it follows (ADR-0041 D10)
+ * @property list<array{user_id: string, name: string, role: string}>|null $committee_snapshot its members when issued
  * @property-read Requisition $requisition
  */
 class SourcingEvent extends Model
@@ -43,6 +55,9 @@ class SourcingEvent extends Model
     protected function casts(): array
     {
         return [
+            'policy_snapshot' => 'array',
+            'committee_snapshot' => 'array',
+            'bids_opened_at' => 'immutable_datetime',
             'quotes_due_at' => 'immutable_datetime',
             'required_by' => 'immutable_date',
             'issued_at' => 'immutable_datetime',
@@ -52,9 +67,39 @@ class SourcingEvent extends Model
     }
 
     /** Prices may be shown: unsealed, or no longer taking quotations. */
+    /**
+     * Prices are readable when the event is not sealed, or (ADR-0041 D4) once
+     * its sealed bids have been opened, which only happens after closing.
+     */
     public function pricesOpen(): bool
     {
-        return ! $this->sealed || ! in_array($this->status, ['draft', 'pending_approval', 'issued'], true);
+        return ! $this->sealed || $this->bids_opened_at !== null;
+    }
+
+    /**
+     * The policy in force when the event was issued (ADR-0041 D2); before
+     * issue, or for events issued before snapshots existed, today's rules:
+     * the organization's, with its policy profile's changes (D10).
+     *
+     * @return array{min_quotations: int, method_limits: array<string, mixed>, allow_self_approval: bool, late_policy: string, committee_required: bool, conflict_declaration: bool, profile: string|null}
+     */
+    public function policy(): array
+    {
+        $rules = PolicyProfiles::effective(PolicyProfiles::of($this));
+        $now = [...$rules, 'committee_required' => in_array($this->method, $rules['committee_methods'], true)];
+
+        $fixed = (array) ($this->policy_snapshot ?? []);
+
+        return [
+            'min_quotations' => (int) ($fixed['min_quotations'] ?? $now['min_quotations']),
+            'method_limits' => (array) ($fixed['method_limits'] ?? $now['method_limits']),
+            'allow_self_approval' => (bool) ($fixed['allow_self_approval'] ?? $now['allow_self_approval']),
+            'late_policy' => (string) ($fixed['late_policy'] ?? $now['late_policy']),
+            // ADR-0041 D6; events issued before committees existed needed neither.
+            'committee_required' => (bool) ($fixed === [] ? $now['committee_required'] : ($fixed['committee_required'] ?? false)),
+            'conflict_declaration' => (bool) ($fixed === [] ? $now['conflict_declaration'] : ($fixed['conflict_declaration'] ?? false)),
+            'profile' => $fixed === [] ? $now['profile'] : (isset($fixed['profile']) ? (string) $fixed['profile'] : null),
+        ];
     }
 
     /** @return BelongsTo<Requisition, $this> */
@@ -85,6 +130,37 @@ class SourcingEvent extends Model
     public function quotations(): HasMany
     {
         return $this->hasMany(Quotation::class);
+    }
+
+    /** @return BelongsTo<Committee, $this> */
+    public function committee(): BelongsTo
+    {
+        return $this->belongsTo(Committee::class);
+    }
+
+    /** @return HasMany<ConflictDeclaration, $this> */
+    public function declarations(): HasMany
+    {
+        return $this->hasMany(ConflictDeclaration::class)->orderBy('user_name');
+    }
+
+    /**
+     * Who evaluates (ADR-0041 D6): the members copied at issue, or, before
+     * issue, the committee's current members; empty without a committee.
+     *
+     * @return list<array{user_id: string, name: string, role: string}>
+     */
+    public function committeeMembers(): array
+    {
+        if ($this->committee_snapshot !== null) {
+            return $this->committee_snapshot;
+        }
+        if ($this->committee_id === null) {
+            return [];
+        }
+
+        return array_values(CommitteeMember::query()->where('committee_id', $this->committee_id)->orderBy('user_name')->get()
+            ->map(fn (CommitteeMember $m) => ['user_id' => $m->user_id, 'name' => $m->user_name, 'role' => $m->role])->all());
     }
 
     /** @return HasMany<Award, $this> */

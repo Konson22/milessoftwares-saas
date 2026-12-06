@@ -10,3 +10,6 @@ Artisan::command('inspire', function () {
 
 // Retry events for shared modules (Finance, HR, Payroll) that are due.
 Schedule::command('platform:outbox')->everyMinute()->withoutOverlapping();
+
+// ADR-0041: supplier documents expiring or expired, told to the supplier managers.
+Schedule::command('procurement:reminders')->dailyAt('06:00')->withoutOverlapping();

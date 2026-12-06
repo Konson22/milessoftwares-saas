@@ -21,6 +21,12 @@ One AES-256 encrypted ZIP per organization (`logbook-backups/{organization}/BK-Y
 Not included, on purpose: Central's integration queues (`platform_*`), phone push tokens
 (devices register again) and the backup list itself.
 
+## Server requirement
+
+The restoration check builds its isolated database with SQLite: the server needs the PHP SQLite
+extension (`apt-get install php8.5-sqlite3`, then reload php-fpm). Installed on production 2026-12-03;
+before that the first check failed with "could not find driver".
+
 ## Configuration (`logbook-app/.env`)
 
 | Setting | Default | Notes |
@@ -78,4 +84,4 @@ a full drill (new server + `logbook:restore-backup`) has been done and dated her
 
 | Drill date | Backup | Restore time | Result | By |
 | --- | --- | --- | --- | --- |
-| — | — | — | not yet run on production | — |
+| 2026-12-03 | BK-20261203-0002 (Miles Global demo workspace) | 6 s | restore check **passed** in an isolated database on the production server (not yet a full new-server drill) | Claude, at the owner's request |

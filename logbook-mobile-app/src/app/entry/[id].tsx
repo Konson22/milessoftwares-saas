@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EntryBadges, when } from '@/components/entries';
 import { EntryForm } from '@/components/entry-form';
 import { LocationControl } from '@/components/location-control';
-import { ActivityEnd, CalculationCard, EstimateCard, ReadingPicker, ShiftPicker } from '@/components/recording-controls';
+import { ActivityEnd, CalculationCard, DayCard, EstimateCard, ReadingPicker, ShiftPicker } from '@/components/recording-controls';
 import { ScreenHeader } from '@/components/screen-header';
 import { SessionCard } from '@/components/session-card';
 import { TripStops } from '@/components/trip-stops';
@@ -533,6 +533,7 @@ function ReadEntry({ item, version }: { item: Item; version: StoredVersion | nul
         </Card>
 
         {server?.calculation && <CalculationCard calculation={server.calculation} />}
+        {server?.day && <DayCard day={server.day} />}
 
         {(item.stops ?? []).length > 0 && <StopsRead stops={item.stops ?? []} />}
 

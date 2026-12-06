@@ -1,0 +1,244 @@
+{
+    "application": {
+        "code": "booking",
+        "name": "Miles Booking",
+        "category": "products",
+        "kind": "standalone",
+        "status": "beta"
+    },
+    "version": "1.1.0",
+    "permissions": [
+        {
+            "key": "booking.dashboard.view",
+            "name": "View the dashboard",
+            "sensitivity": 1,
+            "scopes": [
+                "organization"
+            ]
+        },
+        {
+            "key": "booking.calendar.view",
+            "name": "View the booking calendar",
+            "description": "Hall occupancy; meeting details follow each booking's visibility.",
+            "sensitivity": 1,
+            "scopes": [
+                "organization"
+            ]
+        },
+        {
+            "key": "booking.bookings.create",
+            "name": "Create booking requests",
+            "sensitivity": 1,
+            "scopes": [
+                "organization"
+            ]
+        },
+        {
+            "key": "booking.bookings.view_all",
+            "name": "See every booking in full",
+            "description": "Including confidential meeting details.",
+            "sensitivity": 3,
+            "scopes": [
+                "organization"
+            ]
+        },
+        {
+            "key": "booking.bookings.manage_all",
+            "name": "Modify, cancel and complete any booking",
+            "sensitivity": 3,
+            "scopes": [
+                "organization"
+            ]
+        },
+        {
+            "key": "booking.bookings.auto_approve",
+            "name": "Bookings approved automatically",
+            "description": "In halls that approve authorized users on their own.",
+            "sensitivity": 2,
+            "scopes": [
+                "organization"
+            ]
+        },
+        {
+            "key": "booking.approvals.manage",
+            "name": "Approve and reject requests for the halls they manage",
+            "sensitivity": 2,
+            "scopes": [
+                "organization"
+            ]
+        },
+        {
+            "key": "booking.approvals.manage_all",
+            "name": "Approve and reject requests for every hall",
+            "sensitivity": 3,
+            "scopes": [
+                "organization"
+            ]
+        },
+        {
+            "key": "booking.halls.manage",
+            "name": "Create and configure every meeting hall",
+            "sensitivity": 3,
+            "scopes": [
+                "organization"
+            ]
+        },
+        {
+            "key": "booking.halls.manage_assigned",
+            "name": "Configure the halls they manage",
+            "description": "Details, opening hours and equipment.",
+            "sensitivity": 2,
+            "scopes": [
+                "organization"
+            ]
+        },
+        {
+            "key": "booking.blocks.manage",
+            "name": "Block halls for maintenance or events",
+            "description": "Halls they manage, or every hall with Create and configure every meeting hall.",
+            "sensitivity": 2,
+            "scopes": [
+                "organization"
+            ]
+        },
+        {
+            "key": "booking.departments.manage",
+            "name": "Manage departments and units",
+            "sensitivity": 3,
+            "scopes": [
+                "organization"
+            ]
+        },
+        {
+            "key": "booking.people.manage",
+            "name": "Set people's department, phone and job title",
+            "description": "In Booking only; accounts and roles are managed on the workspace's access page.",
+            "sensitivity": 2,
+            "scopes": [
+                "organization"
+            ]
+        },
+        {
+            "key": "booking.reports.view_own",
+            "name": "Reports on their own bookings",
+            "sensitivity": 1,
+            "scopes": [
+                "organization"
+            ]
+        },
+        {
+            "key": "booking.reports.view",
+            "name": "Reports for the halls they manage",
+            "sensitivity": 2,
+            "scopes": [
+                "organization"
+            ]
+        },
+        {
+            "key": "booking.reports.view_all",
+            "name": "Reports for every hall, department and user",
+            "sensitivity": 3,
+            "scopes": [
+                "organization"
+            ]
+        },
+        {
+            "key": "booking.audit.view",
+            "name": "Review the audit trail",
+            "sensitivity": 3,
+            "scopes": [
+                "organization"
+            ]
+        },
+        {
+            "key": "booking.settings.manage",
+            "name": "Configure system settings",
+            "sensitivity": 4,
+            "scopes": [
+                "organization"
+            ]
+        }
+    ],
+    "roles": [
+        {
+            "key": "booking_administrator",
+            "name": "System Administrator",
+            "description": "Full control of halls, bookings, users, reports and settings.",
+            "sensitivity": 4,
+            "delegable": false,
+            "scopes": [
+                "organization"
+            ],
+            "permissions": [
+                "booking.dashboard.view",
+                "booking.calendar.view",
+                "booking.bookings.create",
+                "booking.bookings.view_all",
+                "booking.bookings.manage_all",
+                "booking.bookings.auto_approve",
+                "booking.approvals.manage",
+                "booking.approvals.manage_all",
+                "booking.halls.manage",
+                "booking.halls.manage_assigned",
+                "booking.blocks.manage",
+                "booking.departments.manage",
+                "booking.people.manage",
+                "booking.reports.view_own",
+                "booking.reports.view",
+                "booking.reports.view_all",
+                "booking.audit.view",
+                "booking.settings.manage"
+            ]
+        },
+        {
+            "key": "booking_hall_manager",
+            "name": "Hall Manager",
+            "description": "Runs the halls assigned to them: approvals, schedules, maintenance blocks and reports.",
+            "sensitivity": 2,
+            "delegable": true,
+            "scopes": [
+                "organization"
+            ],
+            "permissions": [
+                "booking.dashboard.view",
+                "booking.calendar.view",
+                "booking.bookings.create",
+                "booking.bookings.auto_approve",
+                "booking.approvals.manage",
+                "booking.halls.manage_assigned",
+                "booking.blocks.manage",
+                "booking.reports.view_own",
+                "booking.reports.view"
+            ]
+        },
+        {
+            "key": "booking_staff",
+            "name": "Staff",
+            "description": "Checks availability, requests bookings and manages their own.",
+            "sensitivity": 1,
+            "delegable": true,
+            "scopes": [
+                "organization"
+            ],
+            "permissions": [
+                "booking.dashboard.view",
+                "booking.calendar.view",
+                "booking.bookings.create",
+                "booking.reports.view_own"
+            ]
+        },
+        {
+            "key": "booking_guest",
+            "name": "Visitor / Guest",
+            "description": "Read-only view of hall occupancy.",
+            "sensitivity": 1,
+            "delegable": true,
+            "scopes": [
+                "organization"
+            ],
+            "permissions": [
+                "booking.calendar.view"
+            ]
+        }
+    ]
+}

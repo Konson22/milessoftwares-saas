@@ -55,6 +55,10 @@ final class Suppliers
             ]);
             $changes = $model->exists ? array_keys($model->getDirty()) : null;
             $model->save();
+            // ADR-0041 D7: the categories it serves, structured (names still accepted).
+            if (array_key_exists('categories', $data)) {
+                Categories::syncSupplier($model, array_map('strval', (array) ($data['categories'] ?? [])));
+            }
 
             AuditTrail::record($supplier === null ? 'supplier.created' : 'supplier.updated', $model, $by, ['changed' => $changes]);
 

@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { DateTimeField, friendly } from '@/components/ui/date-time';
 import { Card, Row } from '@/components/ui/misc';
 import type { Estimate } from '@/logbook/activity';
-import type { ServerCalculation } from '@/logbook/transport';
+import type { DaySummary, ServerCalculation } from '@/logbook/transport';
 import type { KitShift } from '@/logbook/types';
 import type { Occurrence } from '@/logbook/work';
 
@@ -139,6 +139,33 @@ const FLAG_TEXT: Record<string, string> = {
  * The fuel calculation the server kept at submission (ADR-0030 §4.7), as
  * the web entry page shows it. A difference is not a finding.
  */
+/** Brief §45 D: the asset's day as it stood when the daily report was sent. */
+export function DayCard({ day: d }: { day: DaySummary }) {
+  const n = (v: number | null, unit: string) => (v === null ? '—' : `${v} ${unit}`);
+  return (
+    <Card className="gap-1">
+      <Text className="text-base font-semibold text-slate-900">{`The asset's day, ${d.date}`}</Text>
+      <Text className="text-sm text-slate-500">Read from the trips and fuel already recorded when the report was sent.</Text>
+      <Row label="Trips" value={String(d.trips)} />
+      <Row label="Distance" value={n(d.km, 'km')} strong />
+      {d.odometer_start !== null && <Row label="Odometer" value={`${d.odometer_start} → ${d.odometer_end ?? '…'}`} />}
+      {d.hours !== null && <Row label="Running time" value={n(d.hours, 'h')} />}
+      <Row label="Fuel added" value={n(d.refill_l, 'L')} />
+      <Row label="Fuel estimated" value={n(d.estimated_l, 'L')} />
+      {d.records.map((r) => (
+        <Text key={r.id} className="text-sm text-slate-600">
+          {`${r.reference ?? 'Draft'} · ${r.sheet}${r.quantity !== null ? ` · ${r.quantity} ${r.unit ?? ''}` : ''}`}
+        </Text>
+      ))}
+      {d.open_issues.map((i) => (
+        <Text key={i.id} className={`mt-1 rounded-lg px-3 py-2 text-sm ${i.restricts ? 'bg-red-50 text-red-900' : 'bg-amber-50 text-amber-900'}`}>
+          {`${i.reference} ${i.title} · ${i.severity}${i.restricts ? ' · restricts use' : ''}`}
+        </Text>
+      ))}
+    </Card>
+  );
+}
+
 export function CalculationCard({ calculation: c }: { calculation: ServerCalculation }) {
   const l = (n: number | null) => (n === null ? '—' : litres(n));
   const reading = c.measure === 'odometer' ? 'Odometer' : c.measure === 'hour_meter' ? 'Hour meter' : null;

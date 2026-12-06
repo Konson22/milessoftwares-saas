@@ -2,10 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
 use App\Procurement\Access;
+use App\Procurement\Categories;
+use App\Procurement\Committees;
 use App\Procurement\Models\Award;
+use App\Procurement\Models\Committee;
+use App\Procurement\Models\ConflictDeclaration;
 use App\Procurement\Models\EvaluationCriterion;
 use App\Procurement\Models\EvaluationScore;
+use App\Procurement\Models\PolicyProfile;
+use App\Procurement\Models\ProcurementCategory;
 use App\Procurement\Models\PurchaseOrder;
 use App\Procurement\Models\Quotation;
 use App\Procurement\Models\QuotationLine;
@@ -13,6 +20,8 @@ use App\Procurement\Models\SourcingEvent;
 use App\Procurement\Models\SourcingItem;
 use App\Procurement\Models\Supplier;
 use App\Procurement\Money;
+use App\Procurement\Packages;
+use App\Procurement\PolicyProfiles;
 use App\Procurement\Sourcing;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -21,6 +30,7 @@ use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Miles\PlatformClient\Money\EntryCurrencies;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
  * Sourcing events, their quotations, evaluation and award.
@@ -53,6 +63,8 @@ class SourcingController extends Controller
             'title' => ['nullable', 'string', 'max:255'],
             'quotes_due_at' => ['required', 'date', 'after:now'],
             'method_reason' => ['nullable', 'string', 'max:2000'],
+            'category_id' => ['nullable', 'uuid'],
+            'policy_profile_id' => ['nullable', 'uuid'],
         ]);
         $event = Sourcing::create(Access::requisition($data['requisition_id']), $data, $this->user());
 
@@ -73,6 +85,25 @@ class SourcingController extends Controller
                 'id' => $event->id, 'number' => $event->number, 'title' => $event->title, 'description' => $event->getAttribute('description'),
                 'method' => $event->method, 'methodLabel' => Sourcing::LABELS[$event->method], 'methodReason' => $event->getAttribute('method_reason'),
                 'status' => $event->status, 'statusReason' => $event->getAttribute('status_reason'), 'sealed' => $event->sealed, 'pricesOpen' => $pricesOpen,
+                // ADR-0041: the deadline policy fixed at issue, and the recorded opening of sealed bids.
+                'latePolicy' => $event->late_policy ?? $event->policy()['late_policy'],
+                // ADR-0041 D10: the policy profile it follows, and whether sealing is required.
+                'policyProfileId' => $event->policy_profile_id,
+                'policyProfile' => $event->policy()['profile'],
+                'sealedRequired' => PolicyProfiles::sealedFor($event->method, PolicyProfiles::of($event)),
+                // ADR-0041 D5: how offers are compared.
+                'evaluationMethod' => $event->evaluation_method ?? 'lowest_compliant',
+                // ADR-0041 D7: what it buys, and which suppliers serve that.
+                'categoryId' => $event->category_id,
+                'category' => $event->category_id !== null ? ProcurementCategory::query()->with('parent')->find($event->category_id)?->path() : null,
+                'servingSupplierIds' => $event->category_id !== null ? Categories::suppliersFor($event->category_id) : [],
+                'evaluationMethodLabel' => Sourcing::EVALUATION_METHODS[$event->evaluation_method ?? 'lowest_compliant'],
+                'financialWeight' => $event->financial_weight,
+                'minTechnicalScore' => $event->min_technical_score !== null ? (float) $event->min_technical_score : null,
+                'bidsOpenedAt' => self::time($event->bids_opened_at),
+                'bidsOpenedBy' => $event->bids_opened_by !== null ? User::query()->whereKey($event->bids_opened_by)->value('name') : null,
+                'canOpenBids' => $event->sealed && $event->bids_opened_at === null && in_array($event->status, ['closed', 'evaluation'], true)
+                    && Gate::allows('procurement.bids.open'),
                 'deliveryLocation' => $event->getAttribute('delivery_location'),
                 'quotesDueAt' => self::time($event->quotes_due_at), 'requiredBy' => self::date($event->getAttribute('required_by')),
                 'requisition' => ['id' => $event->requisition_id, 'number' => $event->requisition->number, 'title' => $event->requisition->title],
@@ -83,6 +114,7 @@ class SourcingController extends Controller
                 'invited' => $event->invited->map(fn (Supplier $s) => ['id' => $s->id, 'name' => $s->name, 'status' => $s->status]),
                 'criteria' => $event->criteria->map(fn (EvaluationCriterion $c) => [
                     'id' => $c->id, 'name' => $c->name, 'kind' => $c->kind, 'mandatory' => $c->mandatory, 'maxScore' => $c->max_score,
+                    'weight' => $c->weight !== null ? (float) $c->weight : null,
                 ]),
             ],
             'baseCurrency' => $base,
@@ -95,7 +127,7 @@ class SourcingController extends Controller
                     'supplier' => $q->supplier->name,
                     'supplierId' => $q->supplier_id,
                     'reference' => $q->getAttribute('reference'),
-                    'late' => $q->late,
+                    'late' => $q->late, 'eligible' => $q->eligible, 'lateReason' => $q->late_reason,
                     'currency' => $q->currency,
                     'rate' => $q->rate_minor === null ? null : Money::major($q->rate_minor, Money::base()),
                     'total' => $pricesOpen ? self::major($q->total_minor, $q->currency) : null,
@@ -112,6 +144,9 @@ class SourcingController extends Controller
                     'compliance' => $row['compliance'],
                     'scores' => $row['scores'],
                     'technical' => $row['technical'],
+                    'technicalPercent' => $row['technical_percent'],
+                    'financialPoints' => $pricesOpen ? $row['financial_points'] : null,
+                    'totalPoints' => $pricesOpen ? $row['total_points'] : null,
                     'rank' => $pricesOpen ? $row['rank'] : null,
                     'myScores' => $mine->where('quotation_id', $q->id)->mapWithKeys(fn (EvaluationScore $s) => [$s->criterion_id => ['passed' => $s->passed, 'score' => $s->score, 'note' => $s->getAttribute('note')]]),
                 ];
@@ -127,13 +162,93 @@ class SourcingController extends Controller
             'approval' => $this->approval('sourcing', $event),
             'documents' => $this->documents('sourcing', $event),
             'suppliers' => Supplier::query()->where('status', 'active')->orderBy('name')->get(['id', 'name'])->map(fn ($s) => ['value' => $s->id, 'label' => $s->name]),
+            'categories' => Categories::all(true)->map(fn (ProcurementCategory $c) => ['value' => $c->id, 'label' => $c->path()])->all(),
+            'committee' => $this->committee($event),
+            'policyProfiles' => PolicyProfiles::all(true)->map(fn (PolicyProfile $p) => ['value' => $p->id, 'label' => $p->name])->values()->all(),
             'currencies' => array_column(app(EntryCurrencies::class)->forPage()['currencies'], 'code'),
             'can' => [
                 'manage' => Gate::allows('procurement.sourcing.manage'),
                 'evaluate' => Gate::allows('procurement.evaluate'),
                 'order' => Gate::allows('procurement.orders.manage'),
+                'package' => Gate::any(['procurement.sourcing.manage', 'procurement.audit.view']),
             ],
         ]);
+    }
+
+    /**
+     * ADR-0041 D6: the event's committee, its members and their declarations,
+     * and what the signed-in person may do about them.
+     *
+     * @return array<string, mixed>
+     */
+    private function committee(SourcingEvent $event): array
+    {
+        $user = $this->user();
+        $declarations = $event->declarations()->get()->keyBy('user_id');
+        $mine = $declarations->get($user->id);
+        $members = collect($event->committeeMembers());
+        $policy = $event->policy();
+        $evaluating = in_array($event->status, ['closed', 'evaluation'], true);
+
+        return [
+            'id' => $event->committee_id,
+            'name' => $event->committee_id !== null ? Committee::query()->whereKey($event->committee_id)->value('name') : null,
+            'fixed' => $event->committee_snapshot !== null,
+            'required' => $policy['committee_required'],
+            'declarationRequired' => $policy['conflict_declaration'],
+            'members' => $members->map(fn (array $m) => [
+                'userId' => $m['user_id'], 'name' => $m['name'], 'role' => $m['role'], 'roleLabel' => Committee::ROLES[$m['role']] ?? $m['role'],
+                'scores' => in_array($m['role'], Committee::SCORING, true),
+                // Whether someone declared, and whether they declared a conflict, is shown; the details only to managers.
+                'declaration' => ($d = $declarations->get($m['user_id'])) === null ? null : ['hasConflict' => $d->has_conflict, 'declaredAt' => self::time($d->declared_at)],
+            ])->values()->all(),
+            // Without a committee: declarations by evaluators.
+            'declarations' => Gate::allows('procurement.sourcing.manage') || $members->isEmpty()
+                ? $declarations->values()->map(fn (ConflictDeclaration $d) => [
+                    'name' => $d->user_name, 'hasConflict' => $d->has_conflict, 'declaredAt' => self::time($d->declared_at),
+                    'details' => Gate::allows('procurement.sourcing.manage') ? $d->details : null,
+                ])->all()
+                : [],
+            'options' => $event->status === 'draft' && Gate::allows('procurement.sourcing.manage')
+                ? Committees::all(true)->map(fn (Committee $c) => ['value' => $c->id, 'label' => $c->name.' ('.$c->members->count().')'])->values()->all()
+                : [],
+            'mine' => [
+                'role' => Committees::roleOf($event, $user->id),
+                'mayDeclare' => Committees::mayDeclare($event, $user) && ! ($mine->has_conflict ?? false),
+                'declaration' => $mine === null ? null : ['hasConflict' => $mine->has_conflict, 'details' => $mine->details, 'declaredAt' => self::time($mine->declared_at)],
+                'scoringRefusal' => $evaluating ? Committees::scoringRefusal($event, $user) : null,
+            ],
+        ];
+    }
+
+    /**
+     * The procurement file (ADR-0041): a ZIP of the summary and every
+     * attached file, for sourcing managers and auditors. Recorded.
+     */
+    public function package(SourcingEvent $event): BinaryFileResponse
+    {
+        abort_unless(Gate::any(['procurement.sourcing.manage', 'procurement.audit.view']), 403);
+
+        return response()->download(Packages::build($event, $this->user()), Packages::downloadName($event), ['Content-Type' => 'application/zip'])
+            ->deleteFileAfterSend();
+    }
+
+    public function committeeUpdate(Request $request, SourcingEvent $event): RedirectResponse
+    {
+        $data = $request->validate(['committee_id' => ['nullable', 'uuid']]);
+        Committees::assign($event, $data['committee_id'] ?? null, $this->user());
+
+        return back()->with('success', ($data['committee_id'] ?? null) ? 'Committee chosen. Its members are fixed when the event is issued.' : 'Committee removed.');
+    }
+
+    public function declare(Request $request, SourcingEvent $event): RedirectResponse
+    {
+        $data = $request->validate(['has_conflict' => ['required', 'boolean'], 'details' => ['nullable', 'string', 'max:5000']]);
+        $declaration = Committees::declare($event, (bool) $data['has_conflict'], $data['details'] ?? null, $this->user());
+
+        return back()->with('success', $declaration->has_conflict
+            ? 'Conflict declared. You will not evaluate this event, and any scores you gave no longer count.'
+            : 'Declared: no conflict of interest.');
     }
 
     public function update(Request $request, SourcingEvent $event): RedirectResponse
@@ -145,6 +260,8 @@ class SourcingController extends Controller
             'quotes_due_at' => ['required', 'date'],
             'required_by' => ['nullable', 'date'],
             'sealed' => ['boolean'],
+            'category_id' => ['nullable', 'uuid'],
+            'policy_profile_id' => ['sometimes', 'nullable', 'uuid'],
             'specifications' => ['nullable', 'array'],
             'specifications.*' => ['nullable', 'string', 'max:5000'],
         ]);
@@ -176,8 +293,13 @@ class SourcingController extends Controller
             'criteria.*.kind' => ['required', Rule::in(['pass_fail', 'score'])],
             'criteria.*.mandatory' => ['boolean'],
             'criteria.*.max_score' => ['nullable', 'integer', 'min:1', 'max:1000'],
+            'criteria.*.weight' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            // ADR-0041 D5.
+            'evaluation_method' => ['nullable', Rule::in(array_keys(Sourcing::EVALUATION_METHODS))],
+            'financial_weight' => ['nullable', 'integer', 'min:0', 'max:100'],
+            'min_technical_score' => ['nullable', 'numeric', 'min:0', 'max:100'],
         ]);
-        Sourcing::setCriteria($event, $data['criteria'], $this->user());
+        Sourcing::setCriteria($event, $data['criteria'], $this->user(), $data);
 
         return back()->with('success', 'Evaluation criteria saved.');
     }
@@ -216,6 +338,8 @@ class SourcingController extends Controller
             'lines.*.unit_price' => ['required'],
             'lines.*.compliant' => ['boolean'],
             'lines.*.note' => ['nullable', 'string', 'max:255'],
+            // ADR-0041 D3: why a late quotation is accepted, when the event's policy allows exceptions.
+            'late_reason' => ['nullable', 'string', 'max:2000'],
         ]);
         Sourcing::recordQuotation($event, $data, $this->user());
 
@@ -236,6 +360,13 @@ class SourcingController extends Controller
         Sourcing::close($event, $this->user());
 
         return back()->with('success', 'Closed: quotations are now fixed.');
+    }
+
+    public function openBids(SourcingEvent $event): RedirectResponse
+    {
+        Sourcing::openBids($event, $this->user());
+
+        return back()->with('success', 'Sealed bids opened. The opening is recorded.');
     }
 
     public function startEvaluation(SourcingEvent $event): RedirectResponse

@@ -28,6 +28,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $status
  * @property-read Supplier $supplier
  * @property-read SourcingEvent $event
+ * @property bool $eligible false for a late offer kept for the record (ADR-0041 D3)
+ * @property string|null $late_reason
+ * @property string|null $late_accepted_by
  * @property-read Collection<int, QuotationLine> $lines
  * @property-read Collection<int, EvaluationScore> $scores
  */
@@ -40,6 +43,7 @@ class Quotation extends Model
     protected function casts(): array
     {
         return [
+            'eligible' => 'boolean',
             'quoted_on' => 'immutable_date',
             'valid_until' => 'immutable_date',
             'received_at' => 'immutable_datetime',

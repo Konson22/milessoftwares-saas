@@ -1478,6 +1478,85 @@
                     "answer": "It is planned. Join the waitlist and we will tell you first."
                 }
             ]
+        },
+        {
+            "slug": "booking",
+            "category": "application",
+            "name": "Meeting Hall Booking",
+            "icon": "calendar-check",
+            "registry": {
+                "type": "application",
+                "code": "booking"
+            },
+            "offering": {
+                "platforms": ["web"],
+                "connectivity": ["online"],
+                "licensing": ["subscription", "quotation"],
+                "desktop": [],
+                "mobile": []
+            },
+            "summary": "Meeting halls and rooms: real-time availability, requests, approvals and utilization reports.",
+            "headline": "Every meeting room booked once, and only once.",
+            "subhead": "Miles Booking shows which halls are free right now, takes booking requests, routes them to hall managers and refuses double bookings in the database itself.",
+            "audience": "Offices with shared meeting halls, conference rooms or training rooms.",
+            "seoTitle": "Meeting room booking software",
+            "seoDescription": "Meeting hall booking with a live calendar, approval workflows, recurring meetings, maintenance blocks and utilization reports in PDF and Excel.",
+            "features": [
+                {
+                    "icon": "calendar-check",
+                    "title": "Live calendar",
+                    "body": "Day, week, month and an all-halls view, with free slots one click from a booking."
+                },
+                {
+                    "icon": "clipboard-check",
+                    "title": "Approvals",
+                    "body": "Manual, automatic or trusted-people approval per hall, with reasons recorded."
+                },
+                {
+                    "icon": "lock",
+                    "title": "No double bookings",
+                    "body": "Conflicts, opening hours, capacity and maintenance are checked on every request."
+                },
+                {
+                    "icon": "clipboard-list",
+                    "title": "Recurring meetings",
+                    "body": "Weekly or monthly series, with every conflicting date shown before booking."
+                },
+                {
+                    "icon": "bar-chart",
+                    "title": "Utilization reports",
+                    "body": "Hall, department and user statistics, exported to PDF and Excel."
+                },
+                {
+                    "icon": "history",
+                    "title": "Audit trail",
+                    "body": "Every booking, decision and setting change recorded and read-only."
+                }
+            ],
+            "workflow": [
+                {
+                    "title": "Check",
+                    "body": "See which halls are free and for how long."
+                },
+                {
+                    "title": "Request",
+                    "body": "Book the hall, equipment and time; every rule is checked."
+                },
+                {
+                    "title": "Approve",
+                    "body": "The hall manager confirms, or the hall approves on its own."
+                }
+            ],
+            "faqs": [
+                {
+                    "question": "Can two people book the same hall at the same time?",
+                    "answer": "No. Pending requests may overlap, but only one can be approved, and the database refuses any overlapping confirmed booking."
+                },
+                {
+                    "question": "Does it need the other Miles applications?",
+                    "answer": "No. Miles Booking runs on its own with its own sign-in."
+                }
+            ]
         }
     ]
 }

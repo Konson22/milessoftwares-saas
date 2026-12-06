@@ -1,0 +1,153 @@
+@import 'tailwindcss';
+
+@import 'tw-animate-css';
+@import '../../node_modules/@miles/ui/theme.css';
+
+@source '../views';
+@source '../../node_modules/@inertiaui/modal-react';
+@source '../../node_modules/@miles/ui';
+
+/*
+ * Miles Booking: blue, white and neutral; light by default. Solid colours
+ * only (no see-through fills, no gradients).
+ */
+
+/* Inertia UI Modal: solid panel, solid offset shadow, no fades. */
+.im-panel {
+    border-color: var(--border);
+    box-shadow: 6px 6px 0 0 #c7d2e3;
+}
+
+/* Form controls */
+.field-input {
+    @apply h-8 w-full border border-input bg-white px-2 text-sm text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary disabled:bg-muted aria-invalid:border-red-500;
+}
+textarea.field-input {
+    @apply h-auto py-1.5;
+}
+select.field-input {
+    @apply pr-6;
+}
+
+/* Status colours shared by badges, calendar and schedule. */
+:root {
+    --st-pending-bg: #fff4d6;
+    --st-pending-border: #d99a00;
+    --st-pending-text: #7a5200;
+    --st-approved-bg: #dbe8ff;
+    --st-approved-border: #0058f5;
+    --st-approved-text: #0a2a6e;
+    --st-completed-bg: #dcf3e6;
+    --st-completed-border: #1d8a4d;
+    --st-completed-text: #0f5130;
+    --st-rejected-bg: #fde2e2;
+    --st-rejected-border: #c62828;
+    --st-rejected-text: #7f1d1d;
+    --st-cancelled-bg: #eceff3;
+    --st-cancelled-border: #7b8794;
+    --st-cancelled-text: #3c4652;
+    --st-block-bg: #e9e2f7;
+    --st-block-border: #6a4bb3;
+    --st-block-text: #3d2a73;
+}
+
+/* FullCalendar in the app's look */
+.booking-calendar {
+    --fc-border-color: var(--border);
+    --fc-today-bg-color: #eef4ff;
+    --fc-button-bg-color: #ffffff;
+    --fc-button-border-color: var(--input);
+    --fc-button-text-color: #1f2a44;
+    --fc-button-hover-bg-color: #eef2f8;
+    --fc-button-hover-border-color: var(--input);
+    --fc-button-active-bg-color: #0058f5;
+    --fc-button-active-border-color: #0058f5;
+    --fc-event-border-color: transparent;
+    --fc-page-bg-color: #ffffff;
+    --fc-neutral-bg-color: #f4f6fa;
+    --fc-list-event-hover-bg-color: #eef4ff;
+    font-size: 0.8125rem;
+}
+.booking-calendar .fc .fc-button {
+    border-radius: 0;
+    font-size: 0.8125rem;
+    padding: 0.25rem 0.6rem;
+    text-transform: none;
+    box-shadow: none !important;
+}
+.booking-calendar .fc .fc-button-primary:not(:disabled).fc-button-active {
+    color: #ffffff;
+}
+.booking-calendar .fc .fc-toolbar-title {
+    font-size: 1rem;
+    font-weight: 600;
+}
+.booking-calendar .fc-event {
+    border-radius: 0;
+    border-left-width: 3px !important;
+    cursor: pointer;
+}
+.booking-calendar .fc-timegrid-event .fc-event-main,
+.booking-calendar .fc-daygrid-event .fc-event-main {
+    padding: 1px 3px;
+}
+.booking-calendar .ev-pending {
+    background: var(--st-pending-bg) !important;
+    border: 1px dashed var(--st-pending-border) !important;
+    border-left: 3px dashed var(--st-pending-border) !important;
+}
+.booking-calendar .ev-pending .fc-event-main,
+.booking-calendar .ev-pending .fc-event-title,
+.booking-calendar .ev-pending .fc-event-time {
+    color: var(--st-pending-text) !important;
+    font-style: italic;
+}
+.booking-calendar .ev-approved {
+    background: var(--st-approved-bg) !important;
+    border-left: 3px solid var(--st-approved-border) !important;
+}
+.booking-calendar .ev-approved .fc-event-main {
+    color: var(--st-approved-text) !important;
+}
+.booking-calendar .ev-completed {
+    background: var(--st-completed-bg) !important;
+    border-left: 3px solid var(--st-completed-border) !important;
+}
+.booking-calendar .ev-completed .fc-event-main {
+    color: var(--st-completed-text) !important;
+}
+.booking-calendar .ev-rejected,
+.booking-calendar .ev-cancelled {
+    background: var(--st-cancelled-bg) !important;
+    border-left: 3px solid var(--st-cancelled-border) !important;
+    text-decoration: line-through;
+}
+.booking-calendar .ev-rejected .fc-event-main,
+.booking-calendar .ev-cancelled .fc-event-main {
+    color: var(--st-cancelled-text) !important;
+}
+.booking-calendar .ev-block {
+    background: var(--st-block-bg) !important;
+    border-left: 3px solid var(--st-block-border) !important;
+}
+.booking-calendar .ev-block .fc-event-main {
+    color: var(--st-block-text) !important;
+}
+.booking-calendar .fc-daygrid-dot-event .fc-event-title {
+    font-weight: 500;
+}
+.booking-calendar .fc-list-event.ev-pending td,
+.booking-calendar .fc-list-event.ev-approved td,
+.booking-calendar .fc-list-event.ev-completed td,
+.booking-calendar .fc-list-event.ev-block td {
+    background: transparent;
+}
+
+@media print {
+    .no-print {
+        display: none !important;
+    }
+    body {
+        background: #ffffff;
+    }
+}

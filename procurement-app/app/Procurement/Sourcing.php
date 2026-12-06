@@ -7,6 +7,8 @@ use App\Models\Workspace;
 use App\Procurement\Models\Award;
 use App\Procurement\Models\EvaluationCriterion;
 use App\Procurement\Models\EvaluationScore;
+use App\Procurement\Models\PolicyProfile;
+use App\Procurement\Models\ProcurementCategory;
 use App\Procurement\Models\Quotation;
 use App\Procurement\Models\QuotationLine;
 use App\Procurement\Models\Requisition;
@@ -49,7 +51,11 @@ final class Sourcing
             Requisitions::requireBuyable($requisition);
 
             $method = (string) $data['method'];
-            self::checkMethod($method, $requisition->total_base_minor, $data['method_reason'] ?? null);
+            // ADR-0041 D10: the profile named, or the one the requisition's funding matches.
+            $profile = array_key_exists('policy_profile_id', $data) && $data['policy_profile_id'] !== null && $data['policy_profile_id'] !== ''
+                ? PolicyProfiles::active((string) $data['policy_profile_id'])
+                : PolicyProfiles::matchFor($requisition);
+            self::checkMethod($method, $requisition->total_base_minor, $data['method_reason'] ?? null, $profile);
 
             $event = SourcingEvent::query()->create([
                 'number' => Numbers::next('sourcing'),
@@ -60,8 +66,10 @@ final class Sourcing
                 'delivery_location' => $data['delivery_location'] ?? $requisition->getAttribute('delivery_location'),
                 'quotes_due_at' => $data['quotes_due_at'],
                 'required_by' => $data['required_by'] ?? $requisition->getAttribute('needed_by'),
-                'sealed' => in_array($method, ['rfp', 'tender'], true) ? true : (bool) ($data['sealed'] ?? false),
+                'sealed' => PolicyProfiles::sealedFor($method, $profile) ? true : (bool) ($data['sealed'] ?? false),
+                'policy_profile_id' => $profile?->id,
                 'method_reason' => $data['method_reason'] ?? null,
+                'category_id' => self::categoryId($data['category_id'] ?? null),
                 'status' => 'draft',
                 'created_by' => $by->id,
             ]);
@@ -85,13 +93,26 @@ final class Sourcing
         });
     }
 
-    /**
-     * Refuses a method above its limit (settings), and a single source
-     * without a reason.
-     */
-    public static function checkMethod(string $method, int $baseMinor, ?string $reason): void
+    /** ADR-0041 D7: an active category of this organization, or none. */
+    private static function categoryId(mixed $value): ?string
     {
-        $limit = Workspace::settings()->methodLimit($method);
+        if (! is_string($value) || $value === '') {
+            return null;
+        }
+        if (! ProcurementCategory::query()->whereKey($value)->where('active', true)->exists()) {
+            throw ValidationException::withMessages(['category_id' => 'Choose one of your active categories.']);
+        }
+
+        return $value;
+    }
+
+    /**
+     * Refuses a method above its limit (settings, or the policy profile's,
+     * ADR-0041 D10), and a single source without a reason.
+     */
+    public static function checkMethod(string $method, int $baseMinor, ?string $reason, ?PolicyProfile $profile = null): void
+    {
+        $limit = PolicyProfiles::methodLimit($method, $profile);
         if ($limit !== null && $baseMinor > $limit) {
             throw ValidationException::withMessages(['method' => self::LABELS[$method].' is limited to '.Money::format($limit, Money::base()).' here. Use a more competitive method.']);
         }
@@ -115,9 +136,17 @@ final class Sourcing
                 'quotes_due_at' => $data['quotes_due_at'],
                 'required_by' => $data['required_by'] ?? null,
             ]);
-            if (! in_array($event->method, ['rfp', 'tender'], true)) {
-                $event->sealed = (bool) ($data['sealed'] ?? $event->sealed);
+            if (array_key_exists('category_id', $data)) {
+                $event->category_id = self::categoryId($data['category_id']);
             }
+            // ADR-0041 D10: another policy profile (or none) while a draft; its limits and sealing apply.
+            if (array_key_exists('policy_profile_id', $data)) {
+                $profile = $data['policy_profile_id'] === null || $data['policy_profile_id'] === '' ? null : PolicyProfiles::active((string) $data['policy_profile_id']);
+                self::checkMethod($event->method, $event->requisition->total_base_minor, $event->getAttribute('method_reason'), $profile);
+                $event->policy_profile_id = $profile?->id;
+            }
+            $profile = PolicyProfiles::of($event);
+            $event->sealed = PolicyProfiles::sealedFor($event->method, $profile) || (bool) ($data['sealed'] ?? $event->sealed);
             $event->save();
 
             foreach ((array) ($data['specifications'] ?? []) as $itemId => $specification) {
@@ -166,13 +195,22 @@ final class Sourcing
      * Replaces the evaluation criteria. Draft only: they are set before
      * any offer is seen.
      *
-     * @param  list<array{name: string, kind: string, mandatory?: bool, max_score?: int|null}>  $criteria
+     * ADR-0041 D5: with the evaluation method and, for weighted methods, the
+     * weights (scored criteria + price = 100) and the technical minimum.
+     *
+     * @param  list<array{name: string, kind: string, mandatory?: bool, max_score?: int|null, weight?: numeric-string|int|float|null}>  $criteria
+     * @param  array<string, mixed>  $method  evaluation_method, financial_weight, min_technical_score
      */
-    public static function setCriteria(SourcingEvent $event, array $criteria, User $by): void
+    public static function setCriteria(SourcingEvent $event, array $criteria, User $by, array $method = []): void
     {
         self::requireStatus($event, ['draft'], 'Criteria are fixed once the event is issued.');
+        $evaluation = (string) ($method['evaluation_method'] ?? $event->evaluation_method ?? 'lowest_compliant');
+        $financial = $evaluation === 'weighted' && is_numeric($method['financial_weight'] ?? null) ? (int) $method['financial_weight'] : ($evaluation === 'weighted' ? 0 : null);
+        $minimum = in_array($evaluation, ['weighted', 'technical_then_financial'], true) && is_numeric($method['min_technical_score'] ?? null)
+            ? round((float) $method['min_technical_score'], 2) : null;
+        self::checkWeights($evaluation, $criteria, $financial, $minimum);
 
-        DB::transaction(function () use ($event, $criteria, $by) {
+        DB::transaction(function () use ($event, $criteria, $by, $evaluation, $financial, $minimum) {
             $event->criteria()->delete();
             foreach ($criteria as $i => $criterion) {
                 $scored = $criterion['kind'] === 'score';
@@ -182,11 +220,70 @@ final class Sourcing
                     'kind' => $scored ? 'score' : 'pass_fail',
                     'mandatory' => ! $scored && (bool) ($criterion['mandatory'] ?? false),
                     'max_score' => $scored ? max(1, (int) ($criterion['max_score'] ?? 10)) : null,
+                    'weight' => $scored && $evaluation !== 'lowest_compliant' ? round((float) ($criterion['weight'] ?? 0), 2) : null,
                     'sort' => $i,
                 ]);
             }
-            AuditTrail::record('sourcing.criteria_set', $event, $by, ['criteria' => count($criteria)]);
+            $event->forceFill(['evaluation_method' => $evaluation, 'financial_weight' => $financial, 'min_technical_score' => $minimum])->save();
+            AuditTrail::record('sourcing.criteria_set', $event, $by, [
+                'criteria' => count($criteria), 'method' => $evaluation, 'financial_weight' => $financial, 'min_technical_score' => $minimum,
+            ]);
         });
+    }
+
+    public const EVALUATION_METHODS = [
+        'lowest_compliant' => 'Lowest compliant price',
+        'weighted' => 'Weighted technical and financial',
+        'technical_then_financial' => 'Technical threshold, then lowest price',
+    ];
+
+    /**
+     * Weights must describe the whole evaluation: in a weighted evaluation the
+     * scored criteria and the price add up to 100; with a technical
+     * threshold the scored criteria add up to 100.
+     *
+     * @param  array<int, array<string, mixed>>  $criteria
+     */
+    private static function checkWeights(string $evaluation, array $criteria, ?int $financial, ?float $minimum): void
+    {
+        if (! array_key_exists($evaluation, self::EVALUATION_METHODS)) {
+            throw ValidationException::withMessages(['evaluation_method' => 'Choose one of the evaluation methods.']);
+        }
+        if ($evaluation === 'lowest_compliant') {
+            return;
+        }
+        $weights = [];
+        foreach ($criteria as $i => $criterion) {
+            if ($criterion['kind'] === 'score') {
+                $weight = (float) ($criterion['weight'] ?? 0);
+                if ($weight <= 0 || $weight > 100) {
+                    throw ValidationException::withMessages(["criteria.{$i}.weight" => 'Give each scored criterion a weight above 0.']);
+                }
+                $weights[] = $weight;
+            }
+        }
+        $technical = array_sum($weights);
+        if ($evaluation === 'weighted') {
+            if ($financial === null || $financial < 0 || $financial > 100) {
+                throw ValidationException::withMessages(['financial_weight' => 'Give the price a weight between 0 and 100.']);
+            }
+            if (abs($technical + $financial - 100) > 0.01) {
+                throw ValidationException::withMessages(['financial_weight' => 'The scored criteria and the price must add up to 100 (now '.round($technical + $financial, 2).').']);
+            }
+            if ($financial < 100 && $weights === []) {
+                throw ValidationException::withMessages(['criteria' => 'Add the scored criteria that carry the technical weight.']);
+            }
+        } else {
+            if ($weights === [] || abs($technical - 100) > 0.01) {
+                throw ValidationException::withMessages(['criteria' => 'The scored criteria must add up to 100 (now '.round($technical, 2).').']);
+            }
+            if ($minimum === null) {
+                throw ValidationException::withMessages(['min_technical_score' => 'Set the minimum technical score offers must reach.']);
+            }
+        }
+        if ($minimum !== null && ($minimum < 0 || $minimum > 100)) {
+            throw ValidationException::withMessages(['min_technical_score' => 'The minimum is a percentage between 0 and 100.']);
+        }
     }
 
     public static function issue(SourcingEvent $event, User $by): void
@@ -200,9 +297,19 @@ final class Sourcing
             if ($event->quotes_due_at->isPast()) {
                 throw ValidationException::withMessages(['quotes_due_at' => 'Set a deadline in the future.']);
             }
+            // ADR-0041 D5: a weighted evaluation goes out only with complete weights.
+            self::checkWeights($event->evaluation_method ?? 'lowest_compliant', $event->criteria()->get()
+                ->map(fn (EvaluationCriterion $c) => ['kind' => $c->kind, 'weight' => $c->weight])->all(), $event->financial_weight, $event->min_technical_score !== null ? (float) $event->min_technical_score : null);
 
             $needsApproval = Approvals::start('sourcing', $event, $event->requisition->total_base_minor, $event->requisition->department_id, $event->method, $by);
-            $event->forceFill($needsApproval ? ['status' => 'pending_approval'] : ['status' => 'issued', 'issued_at' => now()])->save();
+            // ADR-0041 D2: the policy is fixed when the event goes out; later settings never change it.
+            $policy = $event->policy();
+            // ADR-0041 D6: the committee the policy asks for, with its members as they are now.
+            Committees::fixAtIssue($event, $policy);
+            $event->forceFill([
+                ...($needsApproval ? ['status' => 'pending_approval'] : ['status' => 'issued', 'issued_at' => now()]),
+                'policy_snapshot' => $policy, 'late_policy' => $policy['late_policy'],
+            ])->save();
             AuditTrail::record($needsApproval ? 'sourcing.submitted' : 'sourcing.issued', $event, $by);
         });
     }
@@ -255,11 +362,31 @@ final class Sourcing
                 ?? new Quotation(['sourcing_event_id' => $event->id, 'supplier_id' => $supplier->id, 'created_by' => $by->id]);
             $replacing = $quotation->exists;
 
+            // ADR-0041 D3: after the deadline (server time, under the event's lock) the event's policy decides.
+            $late = now()->greaterThan($event->quotes_due_at);
+            $lateReason = trim((string) ($data['late_reason'] ?? ''));
+            if ($late) {
+                if ($replacing && $quotation->status === 'received') {
+                    throw ValidationException::withMessages(['supplier_id' => 'The deadline has passed: a quotation received in time is not changed afterwards.']);
+                }
+                $policy = $event->late_policy ?? $event->policy()['late_policy'];
+                if ($policy === 'strict') {
+                    throw ValidationException::withMessages(['quoted_on' => 'The deadline has passed: this event accepts no late quotations.']);
+                }
+                if ($policy === 'exception' && $lateReason === '') {
+                    throw ValidationException::withMessages(['late_reason' => 'The deadline has passed: give the reason this late quotation is accepted.']);
+                }
+            }
+
             $quotation->fill([
                 'reference' => $data['reference'] ?? null,
                 'quoted_on' => $data['quoted_on'],
                 'received_at' => now(),
-                'late' => now()->greaterThan($event->quotes_due_at),
+                'late' => $late,
+                // record_late keeps a late offer for the record, outside the competition; an exception keeps it in.
+                'eligible' => ! $late || ($event->late_policy ?? $event->policy()['late_policy']) === 'exception',
+                'late_reason' => $late && $lateReason !== '' ? $lateReason : null,
+                'late_accepted_by' => $late && $lateReason !== '' ? $by->id : null,
                 'currency' => $currency,
                 'rate_minor' => $rate,
                 'subtotal_minor' => 0,
@@ -303,6 +430,8 @@ final class Sourcing
             AuditTrail::record($replacing ? 'quotation.replaced' : 'quotation.recorded', $quotation->load('supplier', 'event'), $by, [
                 'total' => $event->sealed ? 'sealed' : Money::format($total, $currency),
                 'late' => $quotation->late ? 'yes' : null,
+                'late_reason' => $quotation->late_reason,
+                'eligible' => $quotation->eligible ? null : 'no (late)',
             ]);
 
             return $quotation;
@@ -325,6 +454,37 @@ final class Sourcing
             self::requireStatus($event, ['issued'], 'Only an open event is closed.');
             $event->forceFill(['status' => 'closed', 'closed_at' => now()])->save();
             AuditTrail::record('sourcing.closed', $event, $by, ['quotations' => $event->quotations()->where('status', 'received')->count()]);
+            if ($event->sealed) {
+                Notifications::later(Notices::class, 'bidsReady', [$event->id, $by->id]);
+            }
+        });
+    }
+
+    /**
+     * Opens a sealed event's bids (ADR-0041 D4): after closing, by a holder
+     * of procurement.bids.open, never by the event's own creator unless
+     * the event's policy allows self-approval. Recorded; done once.
+     */
+    public static function openBids(SourcingEvent $event, User $by): void
+    {
+        DB::transaction(function () use ($event, $by) {
+            $event = SourcingEvent::query()->lockForUpdate()->findOrFail($event->id);
+            if (! $event->sealed) {
+                throw ValidationException::withMessages(['event' => 'This event is not sealed: its prices are read as they come.']);
+            }
+            self::requireStatus($event, ['closed', 'evaluation'], 'Sealed bids are opened after the event closes.');
+            if ($event->bids_opened_at !== null) {
+                throw ValidationException::withMessages(['event' => 'The bids were already opened.']);
+            }
+            if ($event->created_by === $by->id && ! $event->policy()['allow_self_approval']) {
+                throw ValidationException::withMessages(['event' => 'Whoever prepared the event does not open its sealed bids: another authorized person does.']);
+            }
+            $event->forceFill(['bids_opened_at' => now(), 'bids_opened_by' => $by->id])->save();
+            // Who and when, and how many offers: never their amounts.
+            AuditTrail::record('sourcing.bids_opened', $event, $by, [
+                'quotations' => $event->quotations()->where('status', 'received')->count(),
+                'late' => $event->quotations()->where('status', 'received')->where('eligible', false)->count(),
+            ]);
         });
     }
 
@@ -338,6 +498,7 @@ final class Sourcing
             }
             $event->forceFill(['status' => 'evaluation'])->save();
             AuditTrail::record('sourcing.evaluation_started', $event, $by);
+            Notifications::later(Notices::class, 'evaluationOpen', [$event->id, $by->id]);
         });
     }
 
@@ -352,6 +513,12 @@ final class Sourcing
         self::requireStatus($event, ['evaluation'], 'Quotations are evaluated while the event is in evaluation.');
         if ($quotation->status !== 'received') {
             throw ValidationException::withMessages(['quotation' => 'A withdrawn quotation is not evaluated.']);
+        }
+
+        // ADR-0041 D6: the committee scores, and nobody with a declared conflict does.
+        $refusal = Committees::scoringRefusal($event, $by);
+        if ($refusal !== null) {
+            throw ValidationException::withMessages(['results' => $refusal]);
         }
 
         DB::transaction(function () use ($event, $quotation, $results, $by) {
@@ -394,12 +561,20 @@ final class Sourcing
     {
         $criteria = $event->criteria()->get();
         $quotations = $event->quotations()->with(['supplier', 'lines', 'scores'])->where('status', 'received')->get();
+        $method = $event->evaluation_method ?? 'lowest_compliant';
+        $financialWeight = (float) ($event->financial_weight ?? 0);
+        $technicalWeight = $method === 'weighted' ? 100 - $financialWeight : 100.0;
+        $minimum = $event->min_technical_score !== null ? (float) $event->min_technical_score : null;
+        // ADR-0041 D6: scores by anyone who declared a conflict do not count.
+        $conflicted = Committees::conflicted($event);
 
-        $rows = $quotations->map(function (Quotation $q) use ($criteria) {
+        $rows = $quotations->map(function (Quotation $q) use ($criteria, $method, $technicalWeight, $minimum, $conflicted) {
             $compliance = $q->lines->every(fn (QuotationLine $l) => $l->compliant) ? 'compliant' : 'non_compliant';
             $scores = [];
+            $points = 0.0;
+            $complete = true;
             foreach ($criteria as $criterion) {
-                $given = $q->scores->where('criterion_id', $criterion->id);
+                $given = $q->scores->where('criterion_id', $criterion->id)->whereNotIn('evaluator_id', $conflicted);
                 if ($criterion->kind === 'pass_fail') {
                     $passes = $given->where('passed', true)->count();
                     $fails = $given->where('passed', false)->count();
@@ -409,8 +584,32 @@ final class Sourcing
                         $compliance = $outcome === null ? 'not_evaluated' : ($outcome ? 'compliant' : 'non_compliant');
                     }
                 } else {
-                    $scores[$criterion->id] = ['score' => $given->isEmpty() ? null : round((float) $given->avg('score'), 2), 'evaluations' => $given->count()];
+                    $average = $given->isEmpty() ? null : round((float) $given->avg('score'), 2);
+                    $scores[$criterion->id] = ['score' => $average, 'evaluations' => $given->count()];
+                    // ADR-0041 D5: a scored criterion contributes its weight in proportion to its maximum.
+                    if ($method !== 'lowest_compliant') {
+                        if ($average === null) {
+                            $complete = false;
+                        } else {
+                            $points += $average / max(1, (int) $criterion->max_score) * (float) $criterion->weight;
+                        }
+                    }
                 }
+            }
+            $technicalPercent = null;
+            if ($method !== 'lowest_compliant') {
+                if (! $complete && $compliance === 'compliant') {
+                    $compliance = 'not_evaluated';
+                }
+                $technicalPercent = $technicalWeight > 0 ? round($points / $technicalWeight * 100, 2) : 100.0;
+                // Below the technical threshold an offer is out, whatever its price.
+                // (Still compliant here means every scored criterion was evaluated.)
+                if ($compliance === 'compliant' && $minimum !== null && $technicalPercent < $minimum) {
+                    $compliance = 'below_technical_minimum';
+                }
+            }
+            if (! $q->eligible) {
+                $compliance = 'late';
             }
 
             return [
@@ -418,12 +617,33 @@ final class Sourcing
                 'compliance' => $compliance,
                 'scores' => $scores,
                 'technical' => round(array_sum(array_map(fn ($s) => $s['score'] ?? 0, $scores)), 2),
+                'technical_points' => $method === 'lowest_compliant' ? null : round($points, 2),
+                'technical_percent' => $technicalPercent,
+                'financial_points' => null,
+                'total_points' => null,
             ];
         })->all();
 
-        $compliant = collect($rows)->where('compliance', 'compliant')->sortBy(fn ($r) => $r['quotation']->total_base_minor)->values();
+        $qualified = collect($rows)->where('compliance', 'compliant');
+        if ($method === 'weighted') {
+            // Financial points: the lowest qualified price earns the full price weight, others in proportion.
+            $lowest = $event->pricesOpen() ? $qualified->min(fn ($r) => $r['quotation']->total_base_minor) : null;
+            foreach ($rows as &$row) {
+                if ($lowest !== null && $row['compliance'] === 'compliant') {
+                    $price = max(1, (int) $row['quotation']->total_base_minor);
+                    $row['financial_points'] = round($financialWeight * $lowest / $price, 2);
+                    $row['total_points'] = round(($row['technical_points'] ?? 0) + $row['financial_points'], 2);
+                }
+            }
+            unset($row);
+            $ranked = collect($rows)->where('compliance', 'compliant')->whereNotNull('total_points')
+                ->sortBy(fn (array $r) => [-(float) $r['total_points'], (int) $r['quotation']->total_base_minor])->values();
+        } else {
+            // Lowest compliant price; with a threshold, among offers at or above it.
+            $ranked = $qualified->sortBy(fn ($r) => $r['quotation']->total_base_minor)->values();
+        }
         foreach ($rows as &$row) {
-            $position = $compliant->search(fn ($r) => $r['quotation']->id === $row['quotation']->id);
+            $position = $ranked->search(fn ($r) => $r['quotation']->id === $row['quotation']->id);
             $row['rank'] = $position === false ? null : $position + 1;
         }
 
@@ -443,6 +663,10 @@ final class Sourcing
             if ($quotation->sourcing_event_id !== $event->id || $quotation->status !== 'received') {
                 throw ValidationException::withMessages(['quotation_id' => 'Choose a quotation received on this event.']);
             }
+            // ADR-0041 D4: nobody chooses among sealed prices before they are opened.
+            if (! $event->pricesOpen()) {
+                throw ValidationException::withMessages(['quotation_id' => 'Open the sealed bids first.']);
+            }
             if ($event->awards()->whereIn('status', ['pending_approval', 'approved'])->exists()) {
                 throw ValidationException::withMessages(['quotation_id' => 'An award is already recommended. Wait for its decision or withdraw it.']);
             }
@@ -454,17 +678,21 @@ final class Sourcing
             $rows = collect(self::comparison($event));
             $row = $rows->first(fn ($r) => $r['quotation']->id === $quotation->id);
             if ($row['compliance'] !== 'compliant') {
-                throw ValidationException::withMessages(['quotation_id' => $row['compliance'] === 'not_evaluated'
-                    ? 'Evaluate this quotation against the mandatory criteria first.'
-                    : 'This quotation does not meet the requirements; it cannot be awarded.']);
+                throw ValidationException::withMessages(['quotation_id' => match ($row['compliance']) {
+                    'not_evaluated' => 'Evaluate this quotation against every criterion first.',
+                    'below_technical_minimum' => 'This quotation is below the minimum technical score; it cannot be awarded.',
+                    'late' => 'This quotation came after the deadline; it is kept for the record and cannot be awarded.',
+                    default => 'This quotation does not meet the requirements; it cannot be awarded.',
+                }]);
             }
 
             $needs = [];
             if ($row['rank'] !== 1) {
-                $needs[] = 'it is not the lowest compliant offer';
+                $needs[] = ($event->evaluation_method ?? 'lowest_compliant') === 'weighted' ? 'it is not the highest-scoring offer' : 'it is not the lowest compliant offer';
             }
-            $received = $rows->count();
-            $minimum = Workspace::settings()->min_quotations;
+            // The minimum is the event's (fixed at issue), counted on offers in the competition.
+            $received = $rows->where('compliance', '!=', 'late')->count();
+            $minimum = $event->policy()['min_quotations'];
             if (in_array($event->method, self::COMPETITIVE, true) && $received < $minimum) {
                 $needs[] = "only {$received} of the {$minimum} quotations expected were received";
             }

@@ -7,13 +7,17 @@ use App\Models\Workspace;
 use App\Procurement\Models\ApprovalRule;
 use App\Procurement\Models\AuditEvent;
 use App\Procurement\Models\Award;
+use App\Procurement\Models\Committee;
 use App\Procurement\Models\Plan;
+use App\Procurement\Models\PolicyProfile;
+use App\Procurement\Models\ProcurementCategory;
 use App\Procurement\Models\PurchaseOrder;
 use App\Procurement\Models\Quotation;
 use App\Procurement\Models\Receipt;
 use App\Procurement\Models\Requisition;
 use App\Procurement\Models\SourcingEvent;
 use App\Procurement\Models\Supplier;
+use App\Procurement\Models\SupplierDocumentType;
 use App\Procurement\Models\SupplierInvoice;
 use Illuminate\Database\Eloquent\Model;
 use InvalidArgumentException;
@@ -57,6 +61,10 @@ final class AuditTrail
             $subject instanceof Receipt => ['receipt', $subject->number.' · '.$subject->order->number],
             $subject instanceof SupplierInvoice => ['invoice', $subject->number.' · '.$subject->supplier->name],
             $subject instanceof Supplier => ['supplier', $subject->name],
+            $subject instanceof ProcurementCategory => ['category', $subject->path()],
+            $subject instanceof SupplierDocumentType => ['document_type', $subject->name],
+            $subject instanceof Committee => ['committee', $subject->name],
+            $subject instanceof PolicyProfile => ['policy_profile', $subject->name],
             $subject instanceof ApprovalRule => ['approval_rule', $subject->getAttribute('name')],
             $subject instanceof Workspace => ['settings', 'Procurement settings'],
             default => throw new InvalidArgumentException('Procurement does not audit '.$subject::class),
