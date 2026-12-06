@@ -157,6 +157,28 @@ export default function CreateSale({
                                     }))}
                                 />
                             </Field>
+                            <Field
+                                id="driver_name"
+                                label="Driver name (optional)"
+                            >
+                                <Input
+                                    id="driver_name"
+                                    name="driver_name"
+                                    maxLength={80}
+                                />
+                            </Field>
+                            <Field
+                                id="vehicle_plate"
+                                label="Vehicle plate (optional)"
+                            >
+                                <Input
+                                    id="vehicle_plate"
+                                    name="vehicle_plate"
+                                    maxLength={20}
+                                    autoCapitalize="characters"
+                                    placeholder="e.g. SSD 123A"
+                                />
+                            </Field>
                             <div className="md:col-span-2">
                                 <Button type="submit">Record sale</Button>
                             </div>

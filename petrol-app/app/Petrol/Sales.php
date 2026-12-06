@@ -171,6 +171,8 @@ class Sales
                     'status' => FuelSale::POSTED,
                     'idempotency_key' => $key,
                     'customer_id' => $parsed['customer']?->id,
+                    'vehicle_plate' => self::plate($input['vehicle_plate'] ?? null),
+                    'driver_name' => self::name($input['driver_name'] ?? null),
                     'sold_by' => $by->id,
                     'sold_at' => $when['at'],
                     'source' => $when['source'],
@@ -233,6 +235,22 @@ class Sales
      * tells Finance the cost became a stock loss, because invoice.voided
      * reverses the cost of sales as if the fuel had come back.
      */
+    /** A number plate as written on receipts: capitals, single spaces; null when blank. */
+    public static function plate(mixed $value): ?string
+    {
+        $plate = strtoupper(trim((string) preg_replace('/\s+/', ' ', (string) $value)));
+
+        return $plate === '' ? null : mb_substr($plate, 0, 20);
+    }
+
+    /** A person's name as typed: single spaces; null when blank. */
+    public static function name(mixed $value): ?string
+    {
+        $name = trim((string) preg_replace('/\s+/', ' ', (string) $value));
+
+        return $name === '' ? null : mb_substr($name, 0, 80);
+    }
+
     public function void(FuelSale $sale, User $by, string $reason, bool $restoresStock = true, ?string $reversalId = null): FuelSale
     {
         return DB::transaction(function () use ($sale, $by, $reason, $restoresStock, $reversalId) {

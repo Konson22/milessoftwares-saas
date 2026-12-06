@@ -139,6 +139,8 @@ class PrintedDocuments
             'facts' => array_filter([
                 'Date' => $sale->sold_at->format('d M Y H:i'),
                 'Pump' => $sale->nozzle?->code,
+                'Vehicle' => $sale->vehicle_plate,
+                'Driver' => $sale->driver_name,
                 'Attendant' => $sale->attendant?->name,
                 'Served by' => User::query()->whereKey($sale->sold_by)->value('name'),
             ]),

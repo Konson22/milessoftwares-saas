@@ -30,6 +30,8 @@ use Miles\PlatformClient\Tenancy\BelongsToTenant;
  * @property string $status
  * @property string|null $idempotency_key
  * @property string|null $customer_id
+ * @property string|null $vehicle_plate
+ * @property string|null $driver_name
  * @property string $sold_by
  * @property CarbonImmutable $sold_at
  * @property string|null $voided_by

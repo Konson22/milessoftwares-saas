@@ -30,6 +30,8 @@ type Props = {
         product: string;
         nozzle: string;
         attendant: string;
+        vehiclePlate?: string | null;
+        driverName?: string | null;
         litres: string;
         totalMinor: number;
         priceMinor: number;
@@ -125,6 +127,17 @@ export default function SaleShow({
                     >
                         {sale.status === 'posted' ? 'Posted' : 'Cancelled'}
                     </StatusBadge>
+                    {(sale.vehiclePlate || sale.driverName) && (
+                        <p>
+                            {sale.vehiclePlate && (
+                                <>
+                                    Vehicle <strong>{sale.vehiclePlate}</strong>
+                                </>
+                            )}
+                            {sale.vehiclePlate && sale.driverName && ' · '}
+                            {sale.driverName && <>Driver {sale.driverName}</>}
+                        </p>
+                    )}
                     <ul>
                         {sale.payments.map((payment, index) => (
                             <li key={`${payment.kind}-${index}`}>

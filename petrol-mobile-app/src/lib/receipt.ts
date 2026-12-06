@@ -101,7 +101,10 @@ export interface FuelSaleReceipt {
   totalMinor: number;
   currency: string;
   soldAt: string;
-  payments: { method: string; amountMinor: number; reference: string | null }[];
+  payments: { method: string; amountMinor: number; reference: string | null; customer?: string | null }[];
+  /** The vehicle filled, when written down (fleet and company bills). */
+  vehiclePlate?: string | null;
+  driverName?: string | null;
 }
 
 /** The customer's receipt for a fuel sale. */
@@ -110,7 +113,14 @@ export function printFuelSale(sale: FuelSaleReceipt, business: Business): Promis
     business: business.name,
     branch: business.branch,
     title: `Receipt ${sale.number}${sale.status === 'voided' ? ' (voided)' : ''}`,
-    details: [`Pump ${sale.nozzle}`, dateTime(sale.soldAt)],
+    details: [
+      `Pump ${sale.nozzle}`,
+      // Billed to a customer or company, and the vehicle filled.
+      ...sale.payments.filter((p) => p.customer).map((p) => `Customer: ${p.customer}`),
+      ...(sale.vehiclePlate ? [`Vehicle: ${sale.vehiclePlate}`] : []),
+      ...(sale.driverName ? [`Driver: ${sale.driverName}`] : []),
+      dateTime(sale.soldAt),
+    ],
     lines: [{ name: sale.product, quantity: litres(sale.litres), unitPriceMinor: sale.priceMinor, totalMinor: sale.totalMinor }],
     totalMinor: sale.totalMinor,
     currency: sale.currency,

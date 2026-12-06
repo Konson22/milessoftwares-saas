@@ -3,6 +3,7 @@
 use App\Models\Attendant;
 use App\Models\CashTransfer;
 use App\Models\Customer;
+use App\Models\FuelSale;
 use App\Models\Shift;
 use App\Models\ShiftAssignment;
 use App\Models\ShiftException;
@@ -144,4 +145,34 @@ it('keeps a pump attendant to their own sales', function () {
     asAttendant($amina);
     $this->get(at('sales?attendant=00000000-0000-0000-0000-000000000000'))->assertInertia(fn (AssertableInertia $page) => $page
         ->where('filters.attendant', $this->asTenant('acme', fn () => Attendant::query()->where('name', 'Amina')->value('id'))));
+});
+
+it('keeps the vehicle plate on a bill and prints it on the receipt', function () {
+    [$yard, $manager, $amina, $customer] = billsOnlyDay();
+    asAttendant($amina);
+
+    $this->post(at('sales'), [
+        'nozzle_id' => $yard['nozzle'], 'litres' => '20', 'attendant_id' => $yard['attendant'], 'collected_by' => 'attendant',
+        'vehicle_plate' => '  ssd   123a ',
+        'driver_name' => ' Lado  Wani ',
+        'payments' => [['method_id' => $yard['credit'], 'amount' => '200.00', 'customer_name' => 'Kator Builders']],
+    ])->assertSessionHasNoErrors();
+    $sale = $this->asTenant('acme', fn () => FuelSale::query()->sole());
+    expect($sale->vehicle_plate)->toBe('SSD 123A')->and($sale->driver_name)->toBe('Lado Wani');
+
+    $this->get(at("sales/{$sale->id}"))->assertInertia(fn (Assert $page) => $page
+        ->where('sale.vehiclePlate', 'SSD 123A')
+        ->where('sale.driverName', 'Lado Wani')
+        ->where('sale.payments.0.customer', 'Kator Builders'));
+
+    manager($manager);
+    $this->get(at("sales/{$sale->id}/receipt"))->assertOk()->assertSee('SSD 123A')->assertSee('Kator Builders')->assertSee('Lado Wani');
+
+    // Without a plate, nothing extra.
+    asAttendant($amina);
+    $this->post(at('sales'), [
+        'nozzle_id' => $yard['nozzle'], 'litres' => '5', 'attendant_id' => $yard['attendant'], 'collected_by' => 'attendant',
+        'payments' => [['method_id' => $yard['credit'], 'amount' => '50.00', 'customer_id' => $customer]],
+    ])->assertSessionHasNoErrors();
+    expect($this->asTenant('acme', fn () => FuelSale::query()->whereNull('vehicle_plate')->count()))->toBe(1);
 });

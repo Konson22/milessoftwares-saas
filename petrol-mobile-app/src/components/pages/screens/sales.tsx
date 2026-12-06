@@ -1,6 +1,6 @@
 import * as Crypto from 'expo-crypto';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/button';
@@ -60,7 +60,17 @@ export const totalFor = (milli: number, price: number) => Math.floor((milli * pr
 
 export interface SellProps {
   shift: { id: string; number: string } | null;
-  nozzles: { id: string; name: string; code: string; product: string; priceMinor: number | null; currency: string; attendantIds: string[] }[];
+  nozzles: {
+    id: string;
+    name: string;
+    code: string;
+    /** The pump the nozzle is on: usually two nozzles (petrol, diesel) under one attendant. */
+    pump?: { id: string; code: string; name: string } | null;
+    product: string;
+    priceMinor: number | null;
+    currency: string;
+    attendantIds: string[];
+  }[];
   collectionMode: 'attendant' | 'cashier' | 'both' | null;
   attendants: { id: string; name: string }[];
   methods: { id: string; name: string; kind: string }[];
@@ -397,6 +407,8 @@ interface SaleRow {
   totalMinor: number;
   currency: string;
   soldAt: string;
+  vehiclePlate?: string | null;
+  driverName?: string | null;
   payments?: { kind: string; customer: string | null }[];
 }
 
@@ -409,7 +421,10 @@ export function SalesScreen({ page, reload }: ScreenProps<{ sales: SaleRow[] | {
   // The station sends a page of sales (a paginator); older answers sent the list.
   const sales = Array.isArray(page.props.sales) ? page.props.sales : (page.props.sales?.data ?? []);
   const owner = scope();
-  const queued = useOutbox((s) => queuedFor(s.entries, owner).all.filter((e) => e.kind === 'sale.record'));
+  // Select the stored entries (a stable reference) and filter here: a selector
+  // that builds a new list each time makes React re-render without end.
+  const entries = useOutbox((s) => s.entries);
+  const queued = useMemo(() => queuedFor(entries, owner).all.filter((e) => e.kind === 'sale.record'), [entries, owner]);
 
   return (
     <Scroll onRefresh={reload}>
@@ -442,8 +457,8 @@ export function SalesScreen({ page, reload }: ScreenProps<{ sales: SaleRow[] | {
               title={crew && billedTo(sale) ? billedTo(sale)! : `${sale.number} · ${sale.nozzle} · ${sale.product}`}
               subtitle={
                 crew
-                  ? `${time(sale.soldAt)} · ${sale.nozzle} · ${sale.product} · ${litres(sale.litres)}`
-                  : `${time(sale.soldAt)} · ${litres(sale.litres)} · ${sale.attendant}${billedTo(sale) ? ` · ${billedTo(sale)}` : ''}`
+                  ? `${time(sale.soldAt)} · ${sale.nozzle} · ${sale.product} · ${litres(sale.litres)}${sale.vehiclePlate ? ` · ${sale.vehiclePlate}` : ''}`
+                  : `${time(sale.soldAt)} · ${litres(sale.litres)} · ${sale.attendant}${billedTo(sale) ? ` · ${billedTo(sale)}` : ''}${sale.vehiclePlate ? ` · ${sale.vehiclePlate}` : ''}`
               }
               muted={sale.status === 'voided'}
               right={
@@ -468,7 +483,7 @@ interface SaleProps {
     priceMinor: number;
     costMinor: number;
     voidReason: string | null;
-    payments: { method: string; kind: string; amountMinor: number; reference: string | null }[];
+    payments: { method: string; kind: string; amountMinor: number; reference: string | null; customer?: string | null }[];
   };
   canVoid: boolean;
 }
@@ -494,6 +509,9 @@ export function SaleScreen({ page, path, reload }: ScreenProps<SaleProps>) {
       <Panel title={`Receipt ${sale.number}`} right={sale.status === 'voided' ? <Badge label="voided" tone="red" /> : <Badge label="posted" tone="green" />}>
         <View className="px-4 py-3">
           <Detail label="Pump" value={`${sale.nozzle} · ${sale.product}`} />
+          {sale.payments.find((p) => p.customer)?.customer ? <Detail label="Customer" value={sale.payments.find((p) => p.customer)!.customer!} /> : null}
+          {sale.vehiclePlate ? <Detail label="Vehicle" value={sale.vehiclePlate} /> : null}
+          {sale.driverName ? <Detail label="Driver" value={sale.driverName} /> : null}
           <Detail label="Litres" value={litres(sale.litres)} />
           <Detail label="Price" value={`${moneyIn(sale.priceMinor, sale.currency)} / L`} />
           <Detail label="Served by" value={sale.attendant} />

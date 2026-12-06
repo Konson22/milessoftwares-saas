@@ -212,7 +212,7 @@ class SaleController extends Controller
 
         return Inertia::render('sales/create', [
             'shift' => $shift === null ? null : ['id' => $shift->id, 'number' => $shift->number],
-            'nozzles' => Nozzle::query()->with('product')->where('branch_id', $branchId)->where('status', Nozzle::ACTIVE)->orderBy('code')->get()
+            'nozzles' => Nozzle::query()->with(['product', 'pump'])->where('branch_id', $branchId)->where('status', Nozzle::ACTIVE)->orderBy('code')->get()
                 ->map(function (Nozzle $nozzle) use ($branchId, $assigned, $books) {
                     $price = FuelPrice::current($branchId, $nozzle->fuel_product_id);
 
@@ -220,6 +220,8 @@ class SaleController extends Controller
                         'id' => $nozzle->id,
                         'name' => $nozzle->name,
                         'code' => $nozzle->code,
+                        // A pump usually has two nozzles (petrol, diesel) under one attendant.
+                        'pump' => $nozzle->pump === null ? null : ['id' => $nozzle->pump->id, 'code' => $nozzle->pump->code, 'name' => $nozzle->pump->name],
                         'product' => $nozzle->product->name,
                         'priceMinor' => $price?->selling_price_minor,
                         'currency' => $price === null ? $books : ($price->currency ?: $books),
@@ -258,6 +260,7 @@ class SaleController extends Controller
                     'kind' => $payment->kind,
                     'amountMinor' => $payment->amount_minor,
                     'reference' => $payment->reference,
+                    'customer' => $payment->customer_id === null ? null : Customer::query()->whereKey($payment->customer_id)->value('name'),
                 ]),
             ],
             'recorded' => [
@@ -300,6 +303,9 @@ class SaleController extends Controller
             'payments.*.customer_id' => ['nullable', 'uuid'],
             // A customer typed in at the pump, when not picked from the list.
             'payments.*.customer_name' => ['nullable', 'string', 'max:120'],
+            // The vehicle filled, for fleet and company bills. Optional.
+            'vehicle_plate' => ['nullable', 'string', 'max:20'],
+            'driver_name' => ['nullable', 'string', 'max:80'],
         ]);
 
         $sale = $sales->record($this->station(), $this->member($request), [
@@ -308,6 +314,8 @@ class SaleController extends Controller
             'amount' => $this->text($validated['amount'] ?? null),
             'attendant_id' => $validated['attendant_id'],
             'collected_by' => $validated['collected_by'],
+            'vehicle_plate' => $validated['vehicle_plate'] ?? null,
+            'driver_name' => $validated['driver_name'] ?? null,
             'idempotency_key' => $this->text($validated['idempotency_key'] ?? null),
             'payments' => array_values(array_map(fn (array $row) => [
                 'method_id' => $row['method_id'],
@@ -373,6 +381,8 @@ class SaleController extends Controller
             'totalMinor' => $sale->total_minor,
             'currency' => $sale->currency ?: Money::currency(),
             'soldAt' => $sale->sold_at->toIso8601String(),
+            'vehiclePlate' => $sale->vehicle_plate,
+            'driverName' => $sale->driver_name,
         ];
     }
 }

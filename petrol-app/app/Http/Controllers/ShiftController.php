@@ -9,6 +9,7 @@ use App\Models\FuelReceipt;
 use App\Models\FuelSale;
 use App\Models\MeterReading;
 use App\Models\Nozzle;
+use App\Models\Pump;
 use App\Models\Shift;
 use App\Models\ShiftAssignment;
 use App\Models\ShiftException;
@@ -27,6 +28,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -165,6 +167,10 @@ class ShiftController extends Controller
                 ->filter(fn (AttendantStation $row) => $row->attendant->active)
                 ->map(fn (AttendantStation $row) => ['id' => $row->attendant->id, 'name' => $row->attendant->name])->values(),
             'nozzles' => Nozzle::query()->where('branch_id', $branchId)->where('status', Nozzle::ACTIVE)->orderBy('code')->get(['id', 'name', 'code']),
+            'pumps' => Pump::query()->where('branch_id', $branchId)->where('status', Pump::ACTIVE)->orderBy('code')
+                ->withCount(['nozzles' => fn ($query) => $query->where('status', Nozzle::ACTIVE)])->get()
+                ->filter(fn (Pump $pump) => $pump->nozzles_count > 1)
+                ->map(fn (Pump $pump) => ['id' => $pump->id, 'code' => $pump->code, 'nozzles' => $pump->nozzles_count])->values(),
             'canOpen' => $this->canHere(Permissions::SHIFTS_OPEN),
             // Putting attendants on pumps is the manager's; a cashier opens and closes shifts.
             'canAssign' => $this->canHere(Permissions::ASSIGNMENTS_CREATE),
@@ -228,9 +234,27 @@ class ShiftController extends Controller
     {
         $this->ensureHere($shift->branch_id);
         $validated = $request->validate([
-            'nozzle_id' => ['required', 'uuid'],
+            // One nozzle, or a whole pump: its nozzles (usually petrol and diesel) under one attendant.
+            'nozzle_id' => ['required_without:pump_id', 'nullable', 'uuid'],
+            'pump_id' => ['required_without:nozzle_id', 'nullable', 'uuid'],
             'attendant_id' => ['required', 'uuid'],
         ]);
+        if (! empty($validated['pump_id'])) {
+            $nozzles = Nozzle::query()->where('branch_id', $shift->branch_id)->where('pump_id', $validated['pump_id'])
+                ->where('status', Nozzle::ACTIVE)->orderBy('code')->pluck('id');
+            if ($nozzles->isEmpty()) {
+                throw ValidationException::withMessages(['pump_id' => 'This pump has no active nozzle.']);
+            }
+            $taken = ShiftAssignment::query()->where('shift_id', $shift->id)->where('attendant_id', $validated['attendant_id'])
+                ->where('status', ShiftAssignment::ACTIVE)->whereNull('ended_at')->pluck('nozzle_id');
+            DB::transaction(function () use ($nozzles, $taken, $shifts, $shift, $validated, $request) {
+                foreach ($nozzles->diff($taken) as $nozzleId) {
+                    $shifts->assign($shift, $validated['attendant_id'], $nozzleId, $this->member($request));
+                }
+            });
+
+            return back()->with('success', 'Pump assigned: '.$nozzles->count().' nozzle(s).');
+        }
         $shifts->assign($shift, $validated['attendant_id'], $validated['nozzle_id'], $this->member($request));
 
         return back()->with('success', 'Nozzle assigned.');

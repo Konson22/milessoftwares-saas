@@ -81,6 +81,8 @@ class OfflineInbox
             'amount' => $this->optional($payload, 'amount'),
             'attendant_id' => $this->text($payload, 'attendant_id'),
             'collected_by' => $this->text($payload, 'collected_by'),
+            'vehicle_plate' => $this->optional($payload, 'vehicle_plate'),
+            'driver_name' => $this->optional($payload, 'driver_name'),
             'idempotency_key' => $id,
             'payments' => is_array($payments) ? array_values($payments) : [],
             // When the phone says the fuel was sold. Older phones do not send

@@ -32,22 +32,43 @@ export function BillScreen({ page, path, reload }: ScreenProps<SellProps>) {
   const enqueue = useOutbox((s) => s.enqueue);
 
   const [key, setKey] = useState(() => Crypto.randomUUID());
-  // The pumps this attendant works on the open shift.
+  // The nozzles this attendant works on the open shift, by pump: a pump
+  // usually has two (petrol and diesel) under the one attendant.
   const mine = nozzles.filter((n) => me !== null && n.attendantIds.includes(me));
+  const pumps = Array.from(
+    mine
+      .reduce((acc, n) => {
+        const id = n.pump?.id ?? n.id;
+        const row = acc.get(id) ?? { id, code: n.pump?.code ?? n.code, nozzles: [] as typeof mine };
+        row.nozzles.push(n);
+        return acc.set(id, row);
+      }, new Map<string, { id: string; code: string; nozzles: typeof mine }>())
+      .values(),
+  );
+  const [chosenPump, setPumpId] = useState<string | null>(null);
+  const pump = pumps.find((p) => p.id === chosenPump) ?? (pumps.length === 1 ? pumps[0] : null);
   const [chosen, setNozzleId] = useState<string | null>(null);
-  const nozzleId = chosen && mine.some((n) => n.id === chosen) ? chosen : mine.length === 1 ? mine[0].id : null;
+  // One nozzle on the pump: it is the one. Two (petrol, diesel): the attendant picks the fuel.
+  const nozzleId = pump === null ? null : chosen && pump.nozzles.some((n) => n.id === chosen) ? chosen : pump.nozzles.length === 1 ? pump.nozzles[0].id : null;
   const [by, setBy] = useState<'litres' | 'amount'>('litres');
   const [value, setValue] = useState('');
-  // Picked from the list, or a name typed in (the station adds it).
+  // An existing customer picked from the list, or everything typed in: the
+  // company or organisation (the station adds it), the driver, the plate.
+  const [mode, setMode] = useState<'existing' | 'typed'>('existing');
   const [customerId, setCustomerId] = useState<string | null>(null);
-  const [typedName, setTypedName] = useState<string | null>(null);
+  const [company, setCompany] = useState('');
+  const [driver, setDriver] = useState('');
+  // The vehicle filled: optional, printed on the receipt.
+  const [plate, setPlate] = useState('');
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
 
   const credit = methods.find((m) => m.kind === 'credit') ?? null;
   const nozzle = mine.find((n) => n.id === nozzleId) ?? null;
-  const picked = customers.find((c) => c.id === customerId) ?? null;
+  const picked = mode === 'existing' ? (customers.find((c) => c.id === customerId) ?? null) : null;
+  // Typed in: billed to the company, or to the driver when there is no company.
+  const typedName = mode === 'typed' ? (company.trim() || driver.trim()).replace(/\s+/g, ' ') : '';
   const customer = picked ?? (typedName ? { id: null, name: typedName } : null);
   const currency = nozzle?.currency ?? page.props.currency ?? 'USD';
   const price = nozzle?.priceMinor ?? null;
@@ -70,17 +91,21 @@ export function BillScreen({ page, path, reload }: ScreenProps<SellProps>) {
         amount: total === null ? '' : amountText(total, currency),
         reference: null,
         customer_id: picked?.id ?? null,
-        customer_name: picked ? null : typedName,
+        customer_name: picked ? null : typedName || null,
       },
     ],
+    vehicle_plate: plate.trim() === '' ? null : plate.trim().toUpperCase(),
+    driver_name: driver.trim() === '' ? null : driver.trim(),
   });
 
-  const label = () => `Bill · ${customer?.name ?? ''} · ${milli === null ? '' : litres(milli / 1000)} · ${total === null ? '' : moneyIn(total, currency)}`;
+  const label = () => `Bill · ${customer?.name ?? ''}${plate.trim() ? ` · ${plate.trim().toUpperCase()}` : ''} · ${milli === null ? '' : litres(milli / 1000)} · ${total === null ? '' : moneyIn(total, currency)}`;
 
   const reset = () => {
     setValue('');
     setCustomerId(null);
-    setTypedName(null);
+    setCompany('');
+    setDriver('');
+    setPlate('');
     setErrors({});
   };
 
@@ -95,10 +120,11 @@ export function BillScreen({ page, path, reload }: ScreenProps<SellProps>) {
 
   const check = (): string | null => {
     if (!credit) return 'This station has no bill (credit) payment method. Ask the manager to add one.';
-    if (!nozzle) return 'Choose the pump.';
+    if (!pump) return 'Choose the pump.';
+    if (!nozzle) return 'Choose the fuel: petrol or diesel.';
     if (price === null) return `${nozzle.product} has no selling price yet.`;
     if (milli === null || milli <= 0 || total === null) return by === 'litres' ? 'Enter the litres.' : 'Enter the amount.';
-    if (!customer) return 'Choose or type the customer.';
+    if (!customer) return mode === 'existing' ? 'Choose the customer.' : 'Type the company or the driver name.';
     return null;
   };
 
@@ -154,24 +180,44 @@ export function BillScreen({ page, path, reload }: ScreenProps<SellProps>) {
       <Banner tone="info">Enter only fuel billed to a customer. Fuel paid in cash is not entered: the meter counts it. Hand the cash to the cashier.</Banner>
 
       <Panel title={`Pump · shift ${shift.number}`}>
-        <View className="flex-row flex-wrap gap-2 p-4">
-          {mine.map((n) => {
-            const on = n.id === nozzleId;
-            return (
-              <Pressable
-                key={n.id}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: on }}
-                onPress={() => setNozzleId(n.id)}
-                className={`min-w-[30%] flex-1 border px-3 py-2.5 ${on ? 'border-brand-600 bg-brand-600' : 'border-slate-300 bg-white active:bg-brand-50'}`}>
-                <Text className={`text-lg font-bold ${on ? 'text-white' : 'text-slate-900'}`}>{n.code}</Text>
-                <Text className={`text-sm ${on ? 'text-brand-100' : 'text-slate-600'}`} numberOfLines={1}>
-                  {n.product}
-                </Text>
-                <Text className={`text-xs ${on ? 'text-brand-100' : 'text-slate-500'}`}>{n.priceMinor === null ? 'No price' : `${moneyIn(n.priceMinor, n.currency)} / L`}</Text>
-              </Pressable>
-            );
-          })}
+        <View className="gap-3 p-4">
+          {pumps.length > 1 ? (
+            <Chips
+              options={pumps.map((p) => ({ value: p.id, label: p.code }))}
+              value={pump?.id ?? null}
+              onChange={(id) => {
+                setPumpId(id);
+                setNozzleId(null);
+              }}
+            />
+          ) : pump ? (
+            <Text className="text-lg font-bold text-slate-900">{pump.code}</Text>
+          ) : null}
+          {pump ? (
+            <View className="flex-row flex-wrap gap-2">
+              {pump.nozzles.map((n) => {
+                const on = n.id === nozzleId;
+                return (
+                  <Pressable
+                    key={n.id}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: on }}
+                    accessibilityLabel={`${n.product} on ${n.code}`}
+                    onPress={() => setNozzleId(n.id)}
+                    className={`min-w-[40%] flex-1 border px-3 py-3 ${on ? 'border-brand-600 bg-brand-600' : 'border-slate-300 bg-white active:bg-brand-50'}`}>
+                    <Text className={`text-lg font-bold ${on ? 'text-white' : 'text-slate-900'}`} numberOfLines={1}>
+                      {n.product}
+                    </Text>
+                    <Text className={`text-sm ${on ? 'text-brand-100' : 'text-slate-600'}`}>Nozzle {n.code}</Text>
+                    <Text className={`text-xs ${on ? 'text-brand-100' : 'text-slate-500'}`}>{n.priceMinor === null ? 'No price' : `${moneyIn(n.priceMinor, n.currency)} / L`}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : (
+            <Text className="text-sm text-slate-500">Choose the pump.</Text>
+          )}
+          {pump && pump.nozzles.length > 1 && !nozzle ? <Text className="text-sm text-slate-500">Which fuel did the customer take?</Text> : null}
         </View>
         {errors.nozzle_id ? <Text className="px-4 pb-3 text-sm text-red-700">{errors.nozzle_id}</Text> : null}
       </Panel>
@@ -209,10 +255,64 @@ export function BillScreen({ page, path, reload }: ScreenProps<SellProps>) {
       </Panel>
 
       <Panel title="Bill to">
-        <View className="gap-2 p-4">
-          <Button title={customer ? `${customer.name}${picked ? '' : ' (new)'}` : 'Choose or type the customer'} icon="person-outline" variant={customer ? 'secondary' : 'outline'} size="lg" onPress={() => setPicking(true)} />
+        <View className="gap-3 p-4">
+          <Chips
+            options={[
+              { value: 'existing', label: 'Existing customer' },
+              { value: 'typed', label: 'Type in details' },
+            ]}
+            value={mode}
+            onChange={(next) => {
+              setMode(next);
+              setErrors({});
+            }}
+          />
+          {mode === 'existing' ? (
+            <>
+              <Button
+                title={picked ? picked.name : 'Choose the customer'}
+                icon="people-outline"
+                variant={picked ? 'secondary' : 'outline'}
+                size="lg"
+                onPress={() => setPicking(true)}
+              />
+              <Text className="text-sm text-slate-500">Not on the list? Use Type in details.</Text>
+            </>
+          ) : (
+            <>
+              <Field
+                label="Company or organisation"
+                value={company}
+                onChangeText={setCompany}
+                placeholder="e.g. Kator Builders"
+                autoCapitalize="words"
+                icon="business-outline"
+              />
+              <Text className="text-sm text-slate-500">Saved as a new customer; the manager sets their credit limit. No company: the driver is billed.</Text>
+            </>
+          )}
           {errors.payments ? <Text className="text-sm text-red-700">{errors.payments}</Text> : null}
-          <Text className="text-sm text-slate-500">Not on the list? Type the name: the bill is saved and the manager sets their credit limit.</Text>
+          <Field
+            label="Driver name (optional)"
+            value={driver}
+            onChangeText={setDriver}
+            placeholder="Who drove in"
+            autoCapitalize="words"
+            maxLength={80}
+            icon="person-outline"
+            error={errors.driver_name}
+          />
+          <Field
+            label="Number plate (optional)"
+            value={plate}
+            onChangeText={setPlate}
+            placeholder="e.g. SSD 123A"
+            autoCapitalize="characters"
+            autoCorrect={false}
+            maxLength={20}
+            icon="car-outline"
+            error={errors.vehicle_plate}
+          />
         </View>
       </Panel>
 
@@ -230,12 +330,11 @@ export function BillScreen({ page, path, reload }: ScreenProps<SellProps>) {
           customers={customers}
           onPick={(id) => {
             setCustomerId(id);
-            setTypedName(null);
             setPicking(false);
           }}
           onType={(name) => {
-            setCustomerId(null);
-            setTypedName(name);
+            setMode('typed');
+            setCompany(name);
             setPicking(false);
           }}
         />
@@ -253,9 +352,9 @@ function BillToPicker({ customers, onPick, onType }: { customers: { id: string; 
   const exact = customers.find((c) => c.name.toLowerCase() === query);
   return (
     <>
-      <Field value={search} onChangeText={setSearch} placeholder="Search or type a name" icon="search" autoCapitalize="words" accessibilityLabel="Customer name" />
+      <Field value={search} onChangeText={setSearch} placeholder="Search or type a customer or company" icon="search" autoCapitalize="words" accessibilityLabel="Customer name" />
       {typed.length > 1 && !exact ? (
-        <Button title={`Bill to "${typed}" (new customer)`} icon="person-add-outline" variant="outline" onPress={() => onType(typed)} />
+        <Button title={`Type in "${typed}" as a new customer`} icon="person-add-outline" variant="outline" onPress={() => onType(typed)} />
       ) : null}
       {shown.length === 0 && typed.length <= 1 ? <Text className="text-base text-slate-500">No customers yet. Type a name.</Text> : null}
       {shown.map((c) => (

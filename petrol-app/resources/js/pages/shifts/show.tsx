@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Form, Head, Link, usePage } from '@inertiajs/react';
 import { PageHeader } from '@miles/ui/components/page-header';
 import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
@@ -65,6 +66,8 @@ type Props = {
     attendantCash: Parameters<typeof AttendantCashTable>[0]['rows'];
     attendants: { id: string; name: string }[];
     nozzles: { id: string; name: string; code: string }[];
+    /** Pumps with more than one nozzle: assigned whole (petrol and diesel under one attendant). */
+    pumps?: { id: string; code: string; nozzles: number }[];
     canOpen: boolean;
     canAssign?: boolean;
     canClose: boolean;
@@ -89,6 +92,7 @@ export default function ShiftShow({
     detail,
     attendants,
     nozzles,
+    pumps = [],
     canOpen,
     canAssign = false,
     canClose,
@@ -289,16 +293,7 @@ export default function ShiftShow({
                                     label: row.name,
                                 }))}
                             />
-                            <Select
-                                name="nozzle_id"
-                                aria-label="Nozzle"
-                                required
-                                placeholder="Nozzle"
-                                options={nozzles.map((row) => ({
-                                    value: row.id,
-                                    label: row.code,
-                                }))}
-                            />
+                            <PumpOrNozzle pumps={pumps} nozzles={nozzles} />
                             <Button type="submit">Assign</Button>
                         </Form>
                     )}
@@ -424,6 +419,57 @@ export default function ShiftShow({
                         Reopen
                     </Button>
                 </Form>
+            )}
+        </>
+    );
+}
+
+/**
+ * Where the attendant goes: a whole pump (its nozzles, usually petrol and
+ * diesel, under one attendant) or one nozzle.
+ */
+function PumpOrNozzle({
+    pumps,
+    nozzles,
+}: {
+    pumps: { id: string; code: string; nozzles: number }[];
+    nozzles: { id: string; code: string }[];
+}) {
+    const [target, setTarget] = useState('');
+    const [kind, id] = target.split(':');
+
+    return (
+        <>
+            <select
+                aria-label="Pump or nozzle"
+                required
+                value={target}
+                onChange={(event) => setTarget(event.target.value)}
+                className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm"
+            >
+                <option value="">Pump or nozzle</option>
+                {pumps.length > 0 && (
+                    <optgroup label="Whole pump">
+                        {pumps.map((pump) => (
+                            <option key={pump.id} value={`pump:${pump.id}`}>
+                                {pump.code}: all {pump.nozzles} nozzles
+                            </option>
+                        ))}
+                    </optgroup>
+                )}
+                <optgroup label="One nozzle">
+                    {nozzles.map((nozzle) => (
+                        <option key={nozzle.id} value={`nozzle:${nozzle.id}`}>
+                            {nozzle.code}
+                        </option>
+                    ))}
+                </optgroup>
+            </select>
+            {kind === 'pump' && (
+                <input type="hidden" name="pump_id" value={id} />
+            )}
+            {kind === 'nozzle' && (
+                <input type="hidden" name="nozzle_id" value={id} />
             )}
         </>
     );

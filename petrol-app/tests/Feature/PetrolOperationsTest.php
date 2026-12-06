@@ -2964,3 +2964,24 @@ it('takes the last known meter when a pump reading is left blank, and flags it',
     expect($this->asTenant('acme', fn () => ShiftAssignment::query()->findOrFail($back->id)->closing_milli))->toBe(1015000)
         ->and(exceptionsOf('reading_estimated'))->toHaveCount(3);
 });
+
+it('puts one attendant on a whole pump: both its nozzles', function () {
+    $yard = forecourt();
+    $pump = $this->asTenant('acme', fn () => Nozzle::query()->findOrFail($yard['nozzle'])->pump_id);
+    $diesel = $this->asTenant('acme', fn () => FuelProduct::query()->create(['name' => 'Diesel', 'code' => 'AGO', 'active' => true])->id);
+    $this->post(at("pumps/{$pump}/nozzles"), ['fuel_product_id' => $diesel, 'name' => 'Nozzle 2', 'code' => 'N2'])->assertSessionHasNoErrors();
+    $this->post(at('attendants'), ['name' => 'Deng', 'employee_code' => 'A2', 'active' => 1, 'at_station' => 1])->assertSessionHasNoErrors();
+    $deng = $this->asTenant('acme', fn () => Attendant::query()->where('employee_code', 'A2')->sole()->id);
+
+    $this->get(at("shifts/{$yard['shift']}"))->assertInertia(fn (Assert $page) => $page->where('pumps.0.nozzles', 2));
+
+    // Deng already holds N1 (moved over from Amina); taking the pump adds N2 only.
+    $this->asTenant('acme', fn () => ShiftAssignment::query()->update(['attendant_id' => $deng]));
+    $this->post(at("shifts/{$yard['shift']}/assignments"), ['attendant_id' => $deng, 'pump_id' => $pump])->assertSessionHasNoErrors();
+    $nozzles = $this->asTenant('acme', fn () => ShiftAssignment::query()->where('attendant_id', $deng)->where('status', 'active')->pluck('nozzle_id')->sort()->values());
+    expect($nozzles)->toHaveCount(2);
+
+    // Again: nothing doubled.
+    $this->post(at("shifts/{$yard['shift']}/assignments"), ['attendant_id' => $deng, 'pump_id' => $pump])->assertSessionHasNoErrors();
+    expect($this->asTenant('acme', fn () => ShiftAssignment::query()->where('attendant_id', $deng)->count()))->toBe(2);
+});

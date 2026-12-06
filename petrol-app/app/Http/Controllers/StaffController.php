@@ -145,6 +145,7 @@ class StaffController extends Controller
                     'id' => $nozzle->id,
                     'code' => $nozzle->code,
                     'pump' => $nozzle->pump?->code,
+                    'pumpId' => $nozzle->pump_id,
                     'product' => $nozzle->product?->name,
                     'on' => $on->get($nozzle->id, collect())->map(fn (ShiftAssignment $row) => [
                         'attendantId' => $row->attendant_id,
