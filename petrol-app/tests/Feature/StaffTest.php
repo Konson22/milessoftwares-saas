@@ -5,8 +5,7 @@ use App\Models\CashMovement;
 use App\Models\StaffAdvance;
 use App\Models\StaffAttendance;
 use App\Models\StaffPayment;
-use App\Models\User;
-use App\Petrol\Cashbook;
+use Inertia\Testing\AssertableInertia;
 use Inertia\Testing\AssertableInertia as Assert;
 
 /*
@@ -17,26 +16,6 @@ use Inertia\Testing\AssertableInertia as Assert;
 beforeEach(fn () => petrolWorkspace());
 
 /** @return list<string> */
-function rolePermissions(string $role): array
-{
-    $catalog = json_decode((string) file_get_contents(base_path('platform/catalog.json')), true);
-
-    return collect($catalog['roles'])->firstWhere('key', $role)['permissions'];
-}
-
-function asCashier(?User $user = null): User
-{
-    $member = test()->actingAsMember('acme', rolePermissions('cashier'), branch: test()->juba, user: $user);
-    test()->put(at('branch'), ['branch_id' => test()->juba]);
-
-    return $member;
-}
-
-function drawerNow(string $shiftId): int
-{
-    return test()->asTenant('acme', fn () => app(Cashbook::class)->drawer($shiftId));
-}
-
 it('keeps one attendance mark per person per day and counts pump days', function () {
     $yard = forecourt();
     asCashier();
@@ -153,4 +132,31 @@ it('reports what the station spent per currency and leaves refused claims and ad
         ->where('period.costs.currencies.0.staffPayMinor', 0)
         ->has('period.attendantCash', 1)
         ->where('period.staffPayMinor', 0));
+});
+
+it('gives the staff page the open shift\'s pumps, for assigning from the edit modal', function () {
+    $yard = forecourt();
+
+    $this->get(at('staff'))->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('pumps.shift.id', $yard['shift'])
+        ->where('pumps.nozzles.0.id', $yard['nozzle'])
+        ->where('pumps.nozzles.0.on.0.attendantId', $yard['attendant'])
+        ->where('attendants.0.onDuty.0.shiftId', $yard['shift']));
+});
+
+it('lets only admins and branch managers add pump attendants', function () {
+    $catalog = json_decode((string) file_get_contents(base_path('platform/catalog.json')), true);
+    $holders = collect($catalog['roles'])
+        ->filter(fn (array $role) => $role['permissions'] === '*' || in_array('petrol.attendants.manage', $role['permissions'], true))
+        ->pluck('key')->values()->all();
+    expect($holders)->toBe(['admin', 'manager']);
+
+    forecourt();
+    $cashier = $this->platformUser(['name' => 'Deng Cashier']);
+    $role = collect($catalog['roles'])->firstWhere('key', 'cashier');
+    $this->actingAsMember('acme', $role['permissions'], user: $cashier, branch: $this->juba);
+    $this->put(at('branch'), ['branch_id' => $this->juba]);
+
+    $this->get(at('staff'))->assertInertia(fn (Assert $page) => $page->where('canManage', false));
+    $this->post(at('staff'), ['name' => 'Garang', 'employee_code' => 'A9', 'active' => 1, 'stations' => [$this->juba]])->assertForbidden();
 });

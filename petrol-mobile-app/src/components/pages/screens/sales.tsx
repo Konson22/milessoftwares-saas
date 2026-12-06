@@ -19,6 +19,7 @@ import { scope } from '@/offline/cache';
 import { queuedFor, useOutbox } from '@/offline/outbox';
 import { toast } from '@/store/toast';
 
+import { BillScreen } from './bill';
 import type { BagLine } from './cash';
 import { Chips, Detail, ListRow, Panel, Scroll } from '../kit';
 import type { ScreenProps } from '../types';
@@ -57,7 +58,7 @@ export const totalFor = (milli: number, price: number) => Math.floor((milli * pr
 
 /* ---------------------------------------------------------------- sell */
 
-interface SellProps {
+export interface SellProps {
   shift: { id: string; number: string } | null;
   nozzles: { id: string; name: string; code: string; product: string; priceMinor: number | null; currency: string; attendantIds: string[] }[];
   collectionMode: 'attendant' | 'cashier' | 'both' | null;
@@ -65,6 +66,8 @@ interface SellProps {
   methods: { id: string; name: string; kind: string }[];
   customers: { id: string; name: string }[];
   canCollectForOthers: boolean;
+  /** every_sale, or bills_only: attendants enter only fuel billed to a customer (the meter gives the cash). */
+  salesEntry?: 'every_sale' | 'bills_only';
   /** The seller's own bag (petrol-app AttendantCash), when they are an attendant on this shift. */
   bag?: BagLine[] | null;
 }
@@ -83,7 +86,13 @@ const blankPayment = (methodId: string | null): PaymentRow => ({ methodId, amoun
  * was paid. Without a connection it waits on the phone and is sent when it
  * can, under the same key, so it is never posted twice.
  */
-export function SellScreen({ page, path, reload }: ScreenProps<SellProps>) {
+export function SellScreen(props: ScreenProps<SellProps>) {
+  // An attendant at a bills-only station enters bills, nothing else.
+  if (props.page.props.crew && props.page.props.salesEntry === 'bills_only') return <BillScreen {...props} />;
+  return <SaleForm {...props} />;
+}
+
+function SaleForm({ page, path, reload }: ScreenProps<SellProps>) {
   const { shift, nozzles, attendants, methods, customers, collectionMode } = page.props;
   const owner = scope();
   const enqueue = useOutbox((s) => s.enqueue);
@@ -361,7 +370,7 @@ export function SellScreen({ page, path, reload }: ScreenProps<SellProps>) {
   );
 }
 
-function CustomerPicker({ customers, onPick }: { customers: { id: string; name: string }[]; onPick: (id: string) => void }) {
+export function CustomerPicker({ customers, onPick }: { customers: { id: string; name: string }[]; onPick: (id: string) => void }) {
   const [search, setSearch] = useState('');
   const shown = customers.filter((c) => c.name.toLowerCase().includes(search.trim().toLowerCase())).slice(0, 50);
   return (
@@ -388,17 +397,34 @@ interface SaleRow {
   totalMinor: number;
   currency: string;
   soldAt: string;
+  payments?: { kind: string; customer: string | null }[];
 }
 
+/** Who a sale was billed to, when it went on a customer's account. */
+const billedTo = (sale: SaleRow) => sale.payments?.find((p) => p.kind === 'credit' && p.customer)?.customer ?? null;
+
 /** The latest sales at this branch, with what waits on this phone above them. */
-export function SalesScreen({ page, reload }: ScreenProps<{ sales: SaleRow[]; canSell: boolean }>) {
-  const { sales, canSell } = page.props;
+export function SalesScreen({ page, reload }: ScreenProps<{ sales: SaleRow[] | { data: SaleRow[] }; canSell: boolean; summary?: { count: number; totalMinor: number; litres: string } }>) {
+  const { canSell, crew, summary } = page.props;
+  // The station sends a page of sales (a paginator); older answers sent the list.
+  const sales = Array.isArray(page.props.sales) ? page.props.sales : (page.props.sales?.data ?? []);
   const owner = scope();
   const queued = useOutbox((s) => queuedFor(s.entries, owner).all.filter((e) => e.kind === 'sale.record'));
 
   return (
     <Scroll onRefresh={reload}>
-      {canSell ? <Button title="Sell fuel" icon="add-circle-outline" size="lg" onPress={() => router.navigate('/sell' as never)} /> : null}
+      {canSell ? (
+        <Button title={crew?.billsOnly ? 'Bill to customer' : 'Sell fuel'} icon={crew?.billsOnly ? 'document-text-outline' : 'add-circle-outline'} size="lg" onPress={() => router.navigate('/sell' as never)} />
+      ) : null}
+      {crew && summary ? (
+        <Panel title="Today">
+          <View className="px-4 py-3">
+            <Detail label={crew.billsOnly ? 'Bills' : 'Sales'} value={String(summary.count)} />
+            <Detail label="Litres" value={litres(summary.litres)} />
+            <Detail label="Total" value={moneyIn(summary.totalMinor, page.props.currency ?? 'USD')} strong />
+          </View>
+        </Panel>
+      ) : null}
       {queued.length > 0 ? (
         <Panel title="On this phone" right={<Button title="Outbox" variant="ghost" onPress={() => router.push('/outbox')} />}>
           {queued.map((e) => (
@@ -408,13 +434,17 @@ export function SalesScreen({ page, reload }: ScreenProps<{ sales: SaleRow[]; ca
       ) : null}
       <Panel>
         {sales.length === 0 ? (
-          <EmptyState icon="receipt-outline" title="No sales yet" />
+          <EmptyState icon="receipt-outline" title={crew?.billsOnly ? 'No bills yet' : 'No sales yet'} />
         ) : (
           sales.map((sale) => (
             <ListRow
               key={sale.id}
-              title={`${sale.number} · ${sale.nozzle} · ${sale.product}`}
-              subtitle={`${time(sale.soldAt)} · ${litres(sale.litres)} · ${sale.attendant}`}
+              title={crew && billedTo(sale) ? billedTo(sale)! : `${sale.number} · ${sale.nozzle} · ${sale.product}`}
+              subtitle={
+                crew
+                  ? `${time(sale.soldAt)} · ${sale.nozzle} · ${sale.product} · ${litres(sale.litres)}`
+                  : `${time(sale.soldAt)} · ${litres(sale.litres)} · ${sale.attendant}${billedTo(sale) ? ` · ${billedTo(sale)}` : ''}`
+              }
               muted={sale.status === 'voided'}
               right={
                 <>
@@ -434,7 +464,7 @@ export function SalesScreen({ page, reload }: ScreenProps<{ sales: SaleRow[]; ca
 /* ---------------------------------------------------------------- one sale */
 
 interface SaleProps {
-  sale: SaleRow & {
+  sale: Omit<SaleRow, 'payments'> & {
     priceMinor: number;
     costMinor: number;
     voidReason: string | null;

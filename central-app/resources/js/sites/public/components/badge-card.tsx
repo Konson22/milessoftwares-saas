@@ -133,7 +133,7 @@ export default function BadgeCard({
                 className="group relative flex h-full flex-col items-center rounded-2xl border border-site-line bg-white px-6 pt-9 pb-7 text-center shadow-xs transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-1 hover:border-site-accent hover:shadow-lg focus-visible:border-site-accent"
             >
                 {status && status !== 'available' && (
-                    <span className="absolute top-4 right-4 rounded-full bg-site-navy px-2.5 py-1 text-xs font-semibold text-white">
+                    <span className="absolute top-4 right-4 rounded-full bg-site-accent px-2.5 py-1 text-xs font-semibold text-white">
                         {statusLabels[status]}
                     </span>
                 )}
@@ -151,7 +151,7 @@ export default function BadgeCard({
                                 key={point}
                                 className="flex items-center gap-3 py-3 text-sm font-medium text-site-body"
                             >
-                                <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-site-navy text-white">
+                                <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-site-accent text-white">
                                     <Check
                                         className="size-3.5"
                                         strokeWidth={3}

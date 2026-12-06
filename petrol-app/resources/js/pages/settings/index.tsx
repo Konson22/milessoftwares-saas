@@ -21,6 +21,7 @@ type Props = {
     station: {
         code: string;
         collectionMode: string;
+        salesEntry: 'every_sale' | 'bills_only';
         lowStockPercent: number;
         hours: string | null;
         notes: string | null;
@@ -597,6 +598,30 @@ export default function Settings({
                                         },
                                         { value: 'cashier', label: 'Cashier' },
                                         { value: 'both', label: 'Either' },
+                                    ]}
+                                />
+                            </Field>
+                            <Field
+                                id="sales_entry"
+                                label="Sales recorded"
+                                hint="Bills only: attendants record only fuel billed to a customer. The meters give the rest, and it is counted as cash the attendant on the nozzle collected."
+                                error={errors.sales_entry}
+                            >
+                                <Select
+                                    id="sales_entry"
+                                    name="sales_entry"
+                                    defaultValue={
+                                        current?.salesEntry ?? 'bills_only'
+                                    }
+                                    options={[
+                                        {
+                                            value: 'every_sale',
+                                            label: 'Every sale',
+                                        },
+                                        {
+                                            value: 'bills_only',
+                                            label: 'Bills only (cash from the meters)',
+                                        },
                                     ]}
                                 />
                             </Field>

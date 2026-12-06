@@ -157,7 +157,7 @@ export default function ProductPage({
                             Try {product.name} free for{' '}
                             {trialDuration(trialDays)}
                         </h2>
-                        <p className="max-w-xl text-slate-300">
+                        <p className="max-w-xl text-white">
                             Create your workspace and start today. No payment
                             details are needed.
                         </p>

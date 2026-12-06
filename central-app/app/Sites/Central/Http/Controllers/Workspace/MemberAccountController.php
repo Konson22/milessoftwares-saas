@@ -51,6 +51,7 @@ class MemberAccountController extends Controller
         ]);
 
         $proposed = ProposedAccess::fromInput($validated);
+        ProposedAccess::assertInvitable($proposed);
         $field = filled($validated['email'] ?? null) ? 'email' : 'username';
 
         try {

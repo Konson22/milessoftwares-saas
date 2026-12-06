@@ -16,6 +16,7 @@ use Miles\PlatformClient\Tenancy\BelongsToTenant;
  * @property string $branch_id
  * @property string $code
  * @property string $collection_mode
+ * @property string $sales_entry
  * @property int $low_stock_percent
  * @property string|null $hours
  * @property string|null $notes
@@ -34,6 +35,17 @@ class Station extends Model
     public const CASHIER = 'cashier';
 
     public const BOTH = 'both';
+
+    /** Every sale is recorded on a phone or till. */
+    public const EVERY_SALE = 'every_sale';
+
+    /**
+     * Only sales billed to a customer are recorded; the meters give the rest,
+     * which is cash the attendant on the nozzle collected.
+     */
+    public const BILLS_ONLY = 'bills_only';
+
+    public const SALES_ENTRIES = [self::EVERY_SALE, self::BILLS_ONLY];
 
     protected $guarded = ['organization_id'];
 
@@ -55,6 +67,18 @@ class Station extends Model
     public function tolerances(): Tolerances
     {
         return Tolerances::from($this->tolerances);
+    }
+
+    /** Whether unrecorded metered litres are cash sales by the attendant. */
+    public function billsOnly(): bool
+    {
+        return $this->sales_entry === self::BILLS_ONLY;
+    }
+
+    /** The same, for a branch's station. */
+    public static function billsOnlyAt(?string $branchId): bool
+    {
+        return $branchId !== null && self::query()->where('branch_id', $branchId)->value('sales_entry') === self::BILLS_ONLY;
     }
 
     public function runs(string $area): bool

@@ -15,6 +15,7 @@ type Customer = {
     creditLimitMinor: number;
     balanceMinor: number;
     active: boolean;
+    needsReview: boolean;
 };
 
 export default function Customers({
@@ -48,6 +49,11 @@ export default function Customers({
                                 </Link>{' '}
                                 owes {money(customer.balanceMinor)} of{' '}
                                 {money(customer.creditLimitMinor)}
+                                {customer.needsReview && (
+                                    <span className="ml-2 border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-xs text-amber-800">
+                                        Added at the pump: set a limit
+                                    </span>
+                                )}
                             </li>
                         ))}
                     </ul>

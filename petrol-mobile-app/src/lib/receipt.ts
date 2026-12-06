@@ -2,7 +2,7 @@ import * as Print from 'expo-print';
 
 import { dateTime, litres, moneyIn } from './format';
 import { TerminalDocument } from './terminal-printer/builder';
-import { printOnTerminal, printsOnTerminal } from './terminal-printer/service';
+import { hasDirectPrinter, printOnTerminal } from './terminal-printer/service';
 import type { PrintDocument } from './terminal-printer/types';
 
 /**
@@ -76,9 +76,9 @@ export function billDocument(bill: PrintedBill): PrintDocument {
   return d.build();
 }
 
-/** The terminal's printer, or the system print dialog (a Wi-Fi or Bluetooth printer the phone knows, or a PDF). */
+/** The terminal's printer or a chosen Bluetooth one (Printer settings); the system print dialog on a phone with neither, or by choice. */
 export async function printBill(bill: PrintedBill): Promise<void> {
-  if (printsOnTerminal()) return printOnTerminal(billDocument(bill), 'receipt');
+  if (await hasDirectPrinter()) return printOnTerminal(billDocument(bill), 'receipt');
   await Print.printAsync({ html: billHtml(bill) });
 }
 

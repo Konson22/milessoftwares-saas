@@ -8,10 +8,10 @@ const buttonBase =
 export const onBlue = `${buttonBase} bg-white text-site-navy hover:bg-site-tint`;
 
 /** A white outline, the second action on a blue picture or band. */
-export const outlineOnBlue = `${buttonBase} border border-white text-white hover:bg-site-navy-light`;
+export const outlineOnBlue = `${buttonBase} border border-white text-white hover:bg-site-navy`;
 
 /** Body type on the blue pictures and bands (over 8:1 on them). */
-export const onBlueSoft = 'text-[#dce8ff]';
+export const onBlueSoft = 'text-white';
 
 export type HeroPicture = {
     /** The full-size picture (2172 × 724, devices on the right). */

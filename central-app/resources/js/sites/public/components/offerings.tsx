@@ -219,11 +219,11 @@ function DeploymentSeal({ option }: { option: Deployment }) {
             {/* Tails, behind the seal. */}
             <span
                 aria-hidden
-                className="absolute bottom-0 left-1/2 -z-10 h-16 w-10 -translate-x-[95%] translate-y-6 rotate-[18deg] bg-site-accent-deep [clip-path:polygon(0_0,100%_0,100%_100%,50%_78%,0_100%)]"
+                className="absolute bottom-0 left-1/2 -z-10 h-16 w-10 -translate-x-[95%] translate-y-6 rotate-[18deg] bg-site-accent [clip-path:polygon(0_0,100%_0,100%_100%,50%_78%,0_100%)]"
             />
             <span
                 aria-hidden
-                className="absolute bottom-0 left-1/2 -z-10 h-16 w-10 -translate-x-[5%] translate-y-6 -rotate-[18deg] bg-site-accent-deep [clip-path:polygon(0_0,100%_0,100%_100%,50%_78%,0_100%)]"
+                className="absolute bottom-0 left-1/2 -z-10 h-16 w-10 -translate-x-[5%] translate-y-6 -rotate-[18deg] bg-site-accent [clip-path:polygon(0_0,100%_0,100%_100%,50%_78%,0_100%)]"
             />
 
             <svg
@@ -233,8 +233,8 @@ function DeploymentSeal({ option }: { option: Deployment }) {
             >
                 <path
                     d={seal}
-                    fill="#001a54"
-                    stroke="#00a8f0"
+                    fill="#0068c8"
+                    stroke="#ffffff"
                     strokeWidth="3"
                     strokeLinejoin="round"
                 />
@@ -243,7 +243,7 @@ function DeploymentSeal({ option }: { option: Deployment }) {
                     cy="100"
                     r="78"
                     fill="none"
-                    stroke="#1d3d80"
+                    stroke="#00a8f0"
                     strokeWidth="2"
                     strokeDasharray="1 6"
                     strokeLinecap="round"
@@ -253,7 +253,7 @@ function DeploymentSeal({ option }: { option: Deployment }) {
                     cy="100"
                     r="70"
                     fill="none"
-                    stroke="#0a2a6e"
+                    stroke="#00a8f0"
                     strokeWidth="1"
                 />
             </svg>
@@ -321,7 +321,7 @@ export function DeploymentOptions({
                         />
 
                         {/* The badge on a deep blue stage. */}
-                        <div className="relative isolate overflow-hidden bg-site-accent-deep px-6 pt-8 pb-14">
+                        <div className="relative isolate overflow-hidden bg-site-accent px-6 pt-8 pb-14">
                             <DeploymentSeal option={option} />
 
                             {/* A soft wave into the card body. */}
@@ -397,7 +397,7 @@ export function DeploymentOptions({
                                                 <li key={entry.slug}>
                                                     <Link
                                                         href={`/${entry.url}`}
-                                                        className="inline-flex items-center gap-1 rounded-full bg-site-accent-ink px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-site-accent-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-site-accent-ink"
+                                                        className="inline-flex items-center gap-1 rounded-full bg-site-accent-ink px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-site-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-site-accent-ink"
                                                     >
                                                         {entry.name}
                                                         <ArrowRight

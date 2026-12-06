@@ -36,7 +36,7 @@ export function ProductTile({
 
     return (
         <span
-            className={`inline-flex shrink-0 items-center justify-center bg-site-tint text-site-accent-ink in-[.site-dark]:bg-site-navy-light in-[.site-dark]:text-white ${box}`}
+            className={`inline-flex shrink-0 items-center justify-center bg-site-tint text-site-accent-ink in-[.site-dark]:bg-site-accent in-[.site-dark]:text-white ${box}`}
         >
             <Icon className={glyph} aria-hidden />
         </span>

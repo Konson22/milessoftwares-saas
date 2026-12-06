@@ -156,6 +156,16 @@ final class Permissions
 
     public const STAFF_APPROVE = 'petrol.staff.approve';
 
+    public const ORDERS_VIEW = 'petrol.orders.view';
+
+    public const ORDERS_CREATE = 'petrol.orders.create';
+
+    public const ORDERS_DISPATCH = 'petrol.orders.dispatch';
+
+    public const ORDERS_COLLECT = 'petrol.orders.collect';
+
+    public const FLEET_MANAGE = 'petrol.fleet.manage';
+
     public const STATIONS_FEATURE = 'petrol.stations';
 
     public const ATTENDANTS_FEATURE = 'petrol.attendants';

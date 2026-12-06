@@ -204,7 +204,7 @@ export default function MarketingHome({
               and phone on the right from `lg`. On smaller screens the image
               comes first and the copy sits centred under it.
             */}
-            <section className="site-dark relative overflow-hidden bg-site-navy text-slate-200">
+            <section className="site-dark relative overflow-hidden bg-site-accent text-white">
                 <div
                     className={`${container} grid items-center gap-8 pt-24 pb-14 sm:gap-10 sm:pt-28 lg:grid-cols-[1fr_1.2fr] lg:gap-6 lg:pt-32 lg:pb-16`}
                 >
@@ -217,18 +217,18 @@ export default function MarketingHome({
                                 Modern Organizations
                             </span>
                         </h1>
-                        <p className="mx-auto mt-5 max-w-xl lg:mx-0 text-base leading-relaxed text-pretty text-slate-100 sm:text-lg">
+                        <p className="mx-auto mt-5 max-w-xl lg:mx-0 text-base leading-relaxed text-pretty text-white sm:text-lg">
                             Manage finance, inventory, projects, people and
                             daily operations with connected applications for
                             businesses, NGOs, government institutions and
                             service organizations.
                         </p>
                         <div className="mt-8 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
-                            <a href="#products" className={button.light}>
+                            <a href="#products" className={button.yellow}>
                                 Explore Products
                                 <ArrowRight className="size-4" aria-hidden />
                             </a>
-                            <Link href={demoUrl} className={button.outlineDark}>
+                            <Link href={demoUrl} className={button.outlineYellow}>
                                 <CalendarDays className="size-4" aria-hidden />
                                 Request a Demo
                             </Link>
@@ -319,7 +319,7 @@ export default function MarketingHome({
             <section
                 id="erp"
                 aria-labelledby="erp-heading"
-                className="site-dark scroll-mt-24 bg-site-night text-slate-200"
+                className="site-dark scroll-mt-24 bg-site-accent text-white"
             >
                 <div className={`${container} ${section}`}>
                     <div className="flex flex-wrap items-end justify-between gap-6">
@@ -542,7 +542,7 @@ export default function MarketingHome({
             <section
                 id="how-it-works"
                 aria-labelledby="how-heading"
-                className="site-dark relative isolate scroll-mt-24 overflow-hidden bg-site-navy text-slate-300"
+                className="site-dark relative isolate scroll-mt-24 overflow-hidden bg-site-accent text-white"
             >
                 <div className={`${container} ${section}`}>
                     <SectionHeading
@@ -558,7 +558,7 @@ export default function MarketingHome({
                         {howItWorks.map((step, i) => (
                             <li
                                 key={step.title}
-                                className="rounded-xl bg-site-navy-light p-6 ring-1 ring-site-navy-line"
+                                className="rounded-xl bg-site-accent p-6 ring-1 ring-site-navy-line"
                             >
                                 <span className="inline-flex size-10 items-center justify-center rounded-full bg-site-accent text-sm font-semibold text-white">
                                     {ordinal(i)}
@@ -566,7 +566,7 @@ export default function MarketingHome({
                                 <h3 className="mt-5 text-lg font-semibold text-white">
                                     {step.title}
                                 </h3>
-                                <p className="mt-2 text-sm leading-relaxed text-slate-300">
+                                <p className="mt-2 text-sm leading-relaxed text-white">
                                     {step.body}
                                 </p>
                             </li>

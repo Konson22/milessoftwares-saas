@@ -59,6 +59,7 @@ use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia;
 use Inertia\Testing\AssertableInertia as Assert;
 use Miles\SharedModuleKit\Envelope;
 
@@ -2902,4 +2903,64 @@ it('adds no attendant when the platform refuses the sign-in', function () {
     ])->assertSessionHasErrors('password');
 
     expect($this->asTenant('acme', fn () => Attendant::query()->count()))->toBe(0);
+});
+
+it('shows who handed which pump to whom, and breaks, on the handovers page', function () {
+    $yard = forecourt();
+    $this->post(at('attendants'), ['name' => 'Deng', 'employee_code' => 'A2', 'active' => 1, 'at_station' => 1])->assertSessionHasNoErrors();
+    $deng = $this->asTenant('acme', fn () => Attendant::query()->where('employee_code', 'A2')->sole());
+    $assignment = $this->asTenant('acme', fn () => ShiftAssignment::query()->sole());
+
+    $this->post(at('handovers'), [
+        'assignment_id' => $assignment->id, 'incoming_attendant_id' => $deng->id, 'closing' => '1020', 'opening' => '1020',
+    ])->assertSessionHasNoErrors();
+
+    $this->get(at('handovers'))->assertInertia(fn (AssertableInertia $page) => $page
+        ->component('handovers/index')
+        ->where('handovers.0.outgoing', 'Amina')
+        ->where('handovers.0.incoming', 'Deng')
+        ->where('handovers.0.status', 'requested')
+        ->has('handovers.0.at')
+        ->where('breaks', []));
+});
+
+it('removes an assignment without sales, and sends one with sales to End dispensing', function () {
+    $yard = forecourt();
+    $this->get(at("shifts/{$yard['shift']}"))->assertInertia(fn (Assert $page) => $page
+        ->where('detail.assignments.0.has_sales', false)
+        ->where('detail.assignments.0.status', 'active'));
+
+    sell($yard, '5', '50.00');
+    $assignment = $this->asTenant('acme', fn () => ShiftAssignment::query()->sole());
+    $this->get(at("shifts/{$yard['shift']}"))->assertInertia(fn (Assert $page) => $page->where('detail.assignments.0.has_sales', true));
+    $this->delete(at("shifts/{$yard['shift']}/assignments/{$assignment->id}"))->assertSessionHasErrors('assignment');
+});
+
+it('takes the last known meter when a pump reading is left blank, and flags it', function () {
+    $yard = forecourt();
+    sell($yard, '12', '120.00');
+    $this->post(at('attendants'), ['name' => 'Deng', 'employee_code' => 'A2', 'active' => 1, 'at_station' => 1])->assertSessionHasNoErrors();
+    $deng = $this->asTenant('acme', fn () => Attendant::query()->where('employee_code', 'A2')->sole()->id);
+    $first = $this->asTenant('acme', fn () => ShiftAssignment::query()->sole());
+
+    // No reading typed: opening 1000 L + 12 L sold = 1012 L.
+    $this->post(at('handovers/reassign'), ['assignment_id' => $first->id, 'incoming_attendant_id' => $deng])->assertSessionHasNoErrors();
+    $rows = $this->asTenant('acme', fn () => ShiftAssignment::query()->orderBy('started_at')->orderBy('id')->get());
+    $closed = $rows->firstWhere('id', $first->id);
+    $next = $rows->firstWhere('attendant_id', $deng);
+    expect($closed->closing_milli)->toBe(1012000)->and($next->opening_milli)->toBe(1012000);
+    expect(exceptionsOf('reading_estimated'))->toHaveCount(1);
+
+    // A break and the return, again without readings.
+    $this->post(at('handovers/breaks'), ['assignment_id' => $next->id, 'reason' => 'Lunch'])->assertSessionHasNoErrors();
+    $break = $this->asTenant('acme', fn () => ShiftBreak::query()->sole());
+    expect($break->reading_milli)->toBe(1012000);
+    $this->post(at("handovers/breaks/{$break->id}/end"))->assertSessionHasNoErrors();
+    $back = $this->asTenant('acme', fn () => ShiftAssignment::query()->where('attendant_id', $deng)->where('status', 'active')->sole());
+    expect($back->opening_milli)->toBe(1012000)->and(exceptionsOf('reading_estimated'))->toHaveCount(3);
+
+    // A typed reading is used as given, and not flagged.
+    $this->post(at('handovers/depart'), ['assignment_id' => $back->id, 'closing' => '1015'])->assertSessionHasNoErrors();
+    expect($this->asTenant('acme', fn () => ShiftAssignment::query()->findOrFail($back->id)->closing_milli))->toBe(1015000)
+        ->and(exceptionsOf('reading_estimated'))->toHaveCount(3);
 });

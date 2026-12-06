@@ -153,6 +153,7 @@ final class CatalogImporter
                 'name' => $role['name'],
                 'description' => $role['description'] ?? null,
                 'is_delegable' => $role['delegable'],
+                'is_invitable' => $role['invitable'] ?? true,
                 'sensitivity' => $role['sensitivity'],
                 'created_at' => now(),
                 'updated_at' => now(),
@@ -228,6 +229,8 @@ final class CatalogImporter
             'roles.*.description' => ['nullable', 'string'],
             'roles.*.sensitivity' => ['required', 'integer', 'between:1,5'],
             'roles.*.delegable' => ['required', 'boolean'],
+            // Optional: false keeps the role off the Invitations page (the app gives it out itself).
+            'roles.*.invitable' => ['sometimes', 'boolean'],
             'roles.*.scopes' => ['required', 'array', 'min:1'],
             'roles.*.scopes.*' => [Rule::in($scopes)],
             'roles.*.permissions' => ['required', 'array', 'min:1'],

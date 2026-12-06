@@ -17,6 +17,7 @@ use App\Models\ShiftAssignment;
 use App\Models\Station;
 use App\Models\User;
 use App\Petrol\AttendantCash;
+use App\Petrol\Crew;
 use App\Petrol\Permissions;
 use App\Petrol\SaleReversals;
 use App\Petrol\Sales;
@@ -63,6 +64,11 @@ class SaleController extends Controller
             'status' => $request->string('status')->toString(),
             'q' => trim($request->string('q')->toString()),
         ];
+        // A pump attendant sees their own sales only, whatever the address says.
+        $crew = app(Crew::class)->at($branchId, $request->user());
+        if ($crew !== null) {
+            $filters['attendant'] = $crew['attendantId'];
+        }
 
         $filtered = FuelSale::query()
             ->where('fuel_sales.branch_id', $branchId)
@@ -221,6 +227,7 @@ class SaleController extends Controller
                     ];
                 }),
             'collectionMode' => Station::query()->where('branch_id', $branchId)->value('collection_mode'),
+            'salesEntry' => Station::query()->where('branch_id', $branchId)->value('sales_entry') ?? Station::EVERY_SALE,
             'attendants' => AttendantStation::query()->where('branch_id', $branchId)->where('active', true)->with('attendant')->get()
                 ->filter(fn (AttendantStation $row) => $row->attendant->active)
                 ->map(fn (AttendantStation $row) => ['id' => $row->attendant->id, 'name' => $row->attendant->name])->values(),
@@ -233,9 +240,11 @@ class SaleController extends Controller
         ]);
     }
 
-    public function show(FuelSale $sale): Response
+    public function show(Request $request, FuelSale $sale): Response
     {
         $this->ensureHere($sale->branch_id);
+        $crew = app(Crew::class)->at($sale->branch_id, $request->user());
+        abort_if($crew !== null && $sale->attendant_id !== $crew['attendantId'], 403);
         $sale->load(['payments', 'product', 'nozzle', 'attendant']);
 
         return Inertia::render('sales/show', [
@@ -289,6 +298,8 @@ class SaleController extends Controller
             'payments.*.amount' => ['required', Money::anyRule()],
             'payments.*.reference' => ['nullable', 'string', 'max:128'],
             'payments.*.customer_id' => ['nullable', 'uuid'],
+            // A customer typed in at the pump, when not picked from the list.
+            'payments.*.customer_name' => ['nullable', 'string', 'max:120'],
         ]);
 
         $sale = $sales->record($this->station(), $this->member($request), [
@@ -303,6 +314,7 @@ class SaleController extends Controller
                 'amount' => $row['amount'],
                 'reference' => $row['reference'] ?? null,
                 'customer_id' => $row['customer_id'] ?? null,
+                'customer_name' => $row['customer_name'] ?? null,
             ], $validated['payments'])),
         ], $this->canHere(Permissions::CASH_MANAGE) || $this->canHere(Permissions::SHIFTS_APPROVE));
 

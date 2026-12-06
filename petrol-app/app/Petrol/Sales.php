@@ -18,6 +18,7 @@ use App\Models\Pump;
 use App\Models\SalePayment;
 use App\Models\Shift;
 use App\Models\ShiftAssignment;
+use App\Models\ShiftException;
 use App\Models\Station;
 use App\Models\Tank;
 use App\Models\User;
@@ -198,7 +199,12 @@ class Sales
                     }
 
                     if ($row['method']->isCredit() && $row['customer'] !== null) {
-                        $this->credit->charge($row['customer'], $station->branch_id, $sale, $row['amount'], $by);
+                        $this->credit->charge($row['customer'], $station->branch_id, $sale, $row['amount'], $by, (bool) ($input['over_limit'] ?? false));
+                        if ($row['customer']->needs_review) {
+                            app(ShiftExceptions::class)->raise($station->branch_id, $shift, 'unreviewed_credit', ShiftException::WARNING,
+                                $sale->number.': '.Money::format($row['amount'], $currency).' billed to '.$row['customer']->name.', added at the pump with no credit limit yet.',
+                                $by, 'unreviewed_credit:'.$sale->id, ['source_type' => 'customer', 'source_id' => $row['customer']->id, 'attendant_id' => $attendant->id, 'evidence' => ['sale_id' => $sale->id, 'amount_minor' => $row['amount'], 'currency' => $currency]]);
+                        }
                     }
                 }
 
@@ -410,7 +416,8 @@ class Sales
 
             $customer = null;
             if ($method->isCredit()) {
-                $customer = Customer::query()->whereKey(is_string($customerId) ? $customerId : '')->where('active', true)->first();
+                $customer = Customer::query()->whereKey(is_string($customerId) ? $customerId : '')->where('active', true)->first()
+                    ?? $this->typedCustomer($payment['customer_name'] ?? null);
                 if ($customer === null) {
                     throw ValidationException::withMessages(['payments' => 'A credit sale needs a customer.']);
                 }
@@ -434,6 +441,38 @@ class Sales
         }
 
         return ['customer' => $creditCustomer, 'rows' => $rows];
+    }
+
+    /**
+     * A customer named at the pump: the one already called that, or a new
+     * account marked for a manager to give a credit limit.
+     */
+    private function typedCustomer(mixed $name): ?Customer
+    {
+        $name = is_string($name) ? preg_replace('/\s+/', ' ', trim($name)) : '';
+        if ($name === '' || $name === null) {
+            return null;
+        }
+        if (mb_strlen($name) > 120) {
+            throw ValidationException::withMessages(['payments' => 'The customer name is too long.']);
+        }
+
+        $known = Customer::query()->whereRaw('lower(name) = ?', [mb_strtolower($name)])->orderByDesc('active')->first();
+        if ($known !== null) {
+            if (! $known->active) {
+                throw ValidationException::withMessages(['payments' => $known->name.' is no longer billed. Ask the manager.']);
+            }
+
+            return $known;
+        }
+
+        return Customer::query()->create([
+            'kind' => Customer::INDIVIDUAL,
+            'name' => $name,
+            'credit_limit_minor' => 0,
+            'active' => true,
+            'needs_review' => true,
+        ]);
     }
 
     /**

@@ -2,7 +2,9 @@
 
 namespace App\Modules\Memberships\Support;
 
+use App\Modules\Applications\Models\ApplicationRole;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * The roles proposed while inviting or adding someone: any number, all at
@@ -49,5 +51,29 @@ final class ProposedAccess
         ];
 
         return array_map(fn (string $id) => ['role_id' => $id, 'scope' => $scope], $ids);
+    }
+
+    /**
+     * Refuse roles an application gives out itself (catalog "invitable":
+     * false), such as petrol's Attendant, which a station adds from its
+     * staff page. Used by the workspace's Invitations page; apps' own APIs
+     * are not affected.
+     *
+     * @param  list<array{role_id: string, scope: array<string, mixed>}>  $proposed
+     *
+     * @throws ValidationException
+     */
+    public static function assertInvitable(array $proposed): void
+    {
+        $ids = array_column($proposed, 'role_id');
+        if ($ids === []) {
+            return;
+        }
+        $names = ApplicationRole::query()->whereIn('id', $ids)->where('is_invitable', false)->pluck('name');
+        if ($names->isNotEmpty()) {
+            throw ValidationException::withMessages([
+                'role_ids' => $names->join(', ').' is given from its own application (petrol attendants: the Staff page at the station), not here.',
+            ]);
+        }
     }
 }

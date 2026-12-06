@@ -142,7 +142,7 @@ export default function Downloads({ apps, canonical }: Props) {
                 >
                     <div className={`${container} py-16 sm:py-24`}>
                         <div className="flex items-center gap-4">
-                            <span className="inline-flex size-14 shrink-0 items-center justify-center rounded-2xl bg-site-navy text-site-highlight shadow-lg shadow-site-night/20">
+                            <span className="inline-flex size-14 shrink-0 items-center justify-center rounded-2xl bg-site-accent text-site-highlight shadow-lg shadow-site-night/20">
                                 <platform.icon className="size-7" aria-hidden />
                             </span>
                             <div>
@@ -207,10 +207,10 @@ function AppCard({ app }: { app: App }) {
         <article
             className={`${cardSurface} group flex h-full flex-col overflow-hidden`}
         >
-            <div className="site-dark relative flex items-end gap-4 overflow-hidden bg-site-navy px-6 pt-8 pb-6 sm:px-8">
+            <div className="site-dark relative flex items-end gap-4 overflow-hidden bg-site-accent px-6 pt-8 pb-6 sm:px-8">
                 <span
                     aria-hidden
-                    className="relative inline-flex size-12 shrink-0 items-center justify-center rounded-2xl bg-site-navy-light text-site-highlight ring-1 ring-site-navy-line"
+                    className="relative inline-flex size-12 shrink-0 items-center justify-center rounded-2xl bg-site-accent text-site-highlight ring-1 ring-site-navy-line"
                 >
                     <PlatformIcon className="size-6" />
                 </span>
@@ -218,7 +218,7 @@ function AppCard({ app }: { app: App }) {
                     <h3 className="text-xl leading-snug font-semibold text-white">
                         {app.name}
                     </h3>
-                    <p className="mt-1 text-sm text-slate-300">
+                    <p className="mt-1 text-sm text-white">
                         {windows ? 'Windows' : 'Android'}
                         {app.size !== null && ` · ${megabytes(app.size)}`}
                     </p>
@@ -527,7 +527,7 @@ function SetupHelp() {
                             className="scroll-mt-24 rounded-xl bg-white p-6 shadow-xs ring-1 ring-site-line sm:p-8"
                         >
                             <div className="flex items-center gap-3">
-                                <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-site-navy text-site-highlight">
+                                <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-site-accent text-site-highlight">
                                     <Icon className="size-5" aria-hidden />
                                 </span>
                                 <h3
@@ -691,7 +691,7 @@ function DevicesPicture() {
         <div aria-hidden className="relative mx-auto max-w-lg py-6">
             {/* The PC: a window with the counter. */}
             <div className="relative overflow-hidden rounded-lg bg-white shadow-2xl ring-1 ring-site-navy-line">
-                <div className="flex items-center gap-2 bg-site-night px-4 py-2.5">
+                <div className="flex items-center gap-2 bg-site-accent px-4 py-2.5">
                     <span className="aspect-square w-3 bg-site-lime [clip-path:polygon(0_0,100%_0,58%_50%,58%_100%,26%_100%,26%_50%,0_50%)]" />
                     <span className="text-xs font-semibold text-white">
                         Counter
@@ -700,7 +700,7 @@ function DevicesPicture() {
                         {[0, 1, 2].map((i) => (
                             <i
                                 key={i}
-                                className="size-2 rounded-full bg-site-navy-line"
+                                className="size-2 rounded-full bg-site-accent-line"
                             />
                         ))}
                     </span>
@@ -735,8 +735,8 @@ function DevicesPicture() {
             {/* The phone, in front. */}
             <div className="absolute -right-2 -bottom-4 w-32 rotate-[6deg] rounded-[1.75rem] bg-site-ink p-1.5 shadow-2xl ring-1 ring-site-navy-line xl:-right-6">
                 <div className="overflow-hidden rounded-[1.4rem] bg-site-soft">
-                    <div className="bg-site-night px-3 pt-3 pb-2">
-                        <i className="mx-auto block h-1 w-8 rounded-full bg-site-navy-line" />
+                    <div className="bg-site-accent px-3 pt-3 pb-2">
+                        <i className="mx-auto block h-1 w-8 rounded-full bg-site-accent-line" />
                         <i className="mt-2 block h-1.5 w-12 rounded-full bg-slate-300" />
                     </div>
                     <div className="space-y-1.5 p-2.5">

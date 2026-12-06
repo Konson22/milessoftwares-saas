@@ -5,7 +5,7 @@ import { Pressable, Text, View } from 'react-native';
 import type { IconName } from '@/components/ui/button';
 import { Banner, Hero } from '@/components/ui/misc';
 import { openPage, useAccess } from '@/hooks/use-page';
-import { litres, money, plural } from '@/lib/format';
+import { litres, money, moneyIn, plural } from '@/lib/format';
 import { allowed, navItem } from '@/lib/navigation';
 import { colors } from '@/lib/theme';
 import { useAuth, useBranch } from '@/store/auth';
@@ -20,33 +20,54 @@ interface Props {
   lowTanks: number | null;
   pendingApprovals: number | null;
   creditMinor: number | null;
+  /** For whoever receives the attendants' cash. */
+  cashDesk?: { waiting: number; waitingByCurrency: Record<string, number>; receivedToday: Record<string, number> } | null;
+  orders?: { requested: number; scheduled: number; loaded: number; dueOnDelivery: number } | null;
   canSetup: boolean;
 }
 
-const SHORTCUTS: { path: string; title: string; icon: IconName; text: string }[] = [
+const byCurrency = (amounts: Record<string, number>) =>
+  Object.entries(amounts)
+    .map(([code, minor]) => moneyIn(minor, code))
+    .join(' · ');
+
+const SHORTCUTS: { path: string; title: string; icon: IconName; text: string; tab?: string }[] = [
+  { path: 'cash/desk', title: 'Cash desk', icon: 'cash-outline', text: "Count and receive the attendants' cash.", tab: '/cash' },
   { path: 'sales/create', title: 'Sell fuel', icon: 'add-circle-outline', text: 'Pick the nozzle, the litres or the amount, and the payment.' },
   { path: 'shifts', title: 'Shifts', icon: 'time-outline', text: 'Open the shift with meter readings; close it with the count.' },
   { path: 'tanks', title: 'Tanks', icon: 'water-outline', text: 'What each tank holds; dips and water checks.' },
   { path: 'deliveries', title: 'Deliveries', icon: 'bus-outline', text: 'Receive a tanker into a tank.' },
-  { path: 'cash', title: 'Cash', icon: 'wallet-outline', text: 'Hand in cash, count the drawer, bank it.' },
+  { path: 'orders', title: 'Fuel orders', icon: 'car-outline', text: "Customers' deliveries: take, send, load, collect." },
+  { path: 'cash', title: 'Cash', icon: 'wallet-outline', text: 'Safes, payouts and banking.' },
+];
+
+/** An attendant's way in: their bills and their cash, nothing of the back office. */
+const CREW_SHORTCUTS = (billsOnly: boolean): { path: string; title: string; icon: IconName; text: string; tab?: string }[] => [
+  billsOnly
+    ? { path: 'sales/create', title: 'Bill to customer', icon: 'document-text-outline', text: 'Fuel put on a customer account: the pump, the litres, the customer.' }
+    : { path: 'sales/create', title: 'Sell fuel', icon: 'add-circle-outline', text: 'Pick the nozzle, the litres or the amount, and the payment.' },
+  { path: 'sales', title: billsOnly ? 'My bills' : 'My sales', icon: 'receipt-outline', text: 'What you entered today.' },
+  { path: 'cash/mine', title: 'My cash', icon: 'wallet-outline', text: 'Hand your cash in to the cashier.', tab: '/cash' },
 ];
 
 /** Go to a section: its tab, or its page. */
-export function goTo(path: string) {
+export function goTo(path: string, tab?: string) {
   const item = navItem(path);
-  if (item?.tab) router.navigate(item.tab as never);
+  const target = tab ?? item?.tab;
+  if (target) router.navigate(target as never);
   else openPage(path);
 }
 
 /** Today at this branch, for what the member may see, and the way in to the rest. */
 export function HomeScreen({ page, reload }: ScreenProps<Props>) {
-  const { station, shift, today, lowTanks, pendingApprovals, creditMinor } = page.props;
+  const { station, shift, today, lowTanks, pendingApprovals, creditMinor, cashDesk, orders } = page.props;
   const user = useAuth((s) => s.me?.user);
   const organization = useAuth((s) => s.me?.organization.name);
   const reachable = useAuth((s) => s.reachable);
   const branch = useBranch();
   const shared = useAccess((s) => s.shared);
-  const shortcuts = SHORTCUTS.filter((s) => {
+  const crew = shared?.crew ?? null;
+  const shortcuts = (crew ? CREW_SHORTCUTS(crew.billsOnly) : SHORTCUTS).filter((s) => {
     const item = navItem(s.path);
     return item !== null && allowed(item, shared);
   });
@@ -66,6 +87,11 @@ export function HomeScreen({ page, reload }: ScreenProps<Props>) {
 
       {station === null ? (
         <Banner tone="warning">This branch has no station set up yet. An owner sets it up on the web.</Banner>
+      ) : crew && shift !== null ? (
+        <View className="flex-row items-center gap-2 border border-emerald-200 bg-emerald-50 px-4 py-3">
+          <Ionicons name="time-outline" size={18} color={colors.successDark} />
+          <Text className="flex-1 text-base font-semibold text-emerald-900">Shift {shift.number} is open</Text>
+        </View>
       ) : shift === null ? (
         <Banner tone="warning">No shift is open. Sales start once a shift is opened.</Banner>
       ) : (
@@ -76,8 +102,42 @@ export function HomeScreen({ page, reload }: ScreenProps<Props>) {
         </Pressable>
       )}
 
+      {crew?.billsOnly ? (
+        <Banner tone="info">Enter only fuel billed to a customer. Cash sales are not entered: the meter counts them, and you hand the cash to the cashier.</Banner>
+      ) : null}
+
+      {cashDesk && !crew ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => goTo('cash/desk', '/cash')}
+          className={`flex-row items-center gap-3 border p-4 ${cashDesk.waiting > 0 ? 'border-amber-300 bg-amber-50 active:bg-amber-100' : 'border-slate-200 bg-white active:bg-brand-50'}`}>
+          <View className={`h-12 w-12 items-center justify-center ${cashDesk.waiting > 0 ? 'bg-amber-500' : 'bg-brand-600'}`}>
+            <Ionicons name="cash-outline" size={24} color="#ffffff" />
+          </View>
+          <View className="flex-1">
+            <Text className="text-base font-semibold text-slate-900">
+              {cashDesk.waiting > 0 ? `${plural(cashDesk.waiting, 'hand-in')} to count` : 'Cash desk'}
+            </Text>
+            <Text className="text-sm text-slate-600">
+              {cashDesk.waiting > 0 ? `Declared ${byCurrency(cashDesk.waitingByCurrency)}` : "Receive the attendants' cash here."}
+              {Object.keys(cashDesk.receivedToday).length > 0 ? ` · Today ${byCurrency(cashDesk.receivedToday)}` : ''}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.faint} />
+        </Pressable>
+      ) : null}
+
       <View className="flex-row flex-wrap gap-3">
-        {today !== null ? (
+        {orders && !crew ? (
+          <Stat
+            icon="car-outline"
+            label={`Fuel orders · ${orders.loaded} on the road`}
+            value={String(orders.requested + orders.scheduled + orders.loaded)}
+            tone={orders.requested > 0 || orders.dueOnDelivery > 0 ? 'amber' : undefined}
+            onPress={() => goTo('orders')}
+          />
+        ) : null}
+        {today !== null && !crew ? (
           <>
             <Stat icon="receipt-outline" label={`Sales today · ${plural(today.count, 'sale')}`} value={money(today.total_minor)} onPress={() => goTo('sales')} />
             <Stat icon="water-outline" label="Litres today" value={litres(today.milli / 1000)} onPress={() => goTo('sales')} />
@@ -97,7 +157,7 @@ export function HomeScreen({ page, reload }: ScreenProps<Props>) {
           <Pressable
             key={s.path}
             accessibilityRole="button"
-            onPress={() => goTo(s.path)}
+            onPress={() => goTo(s.path, s.tab)}
             className="flex-row items-center gap-3 border border-slate-200 bg-white p-4 active:bg-brand-50">
             <View className="h-11 w-11 items-center justify-center bg-brand-50">
               <Ionicons name={s.icon} size={22} color={colors.brand[700]} />

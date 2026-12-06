@@ -50,6 +50,7 @@ export const navigation: NavGroup[] = [
   {
     title: 'Operations',
     items: [
+      { title: 'Cash desk', path: 'cash/desk', icon: 'cash-outline', anyOf: ['petrol.cash.confirm'], scope: 'branch', tab: '/cash' },
       { title: 'Sell fuel', path: 'sales/create', icon: 'add-circle-outline', anyOf: ['petrol.sales.create'], scope: 'branch', tab: '/sell' },
       { title: 'Sales', path: 'sales', icon: 'receipt-outline', anyOf: ['petrol.sales.view'], scope: 'branch', tab: '/sales' },
       { title: 'Shifts', path: 'shifts', icon: 'time-outline', anyOf: ['petrol.shifts.view'], scope: 'branch', tab: '/shifts' },
@@ -76,6 +77,14 @@ export const navigation: NavGroup[] = [
     title: 'Business',
     items: [
       { title: 'Attendants', path: 'attendants', icon: 'person-outline', anyOf: ['petrol.attendants.view'], scope: 'branch' },
+      {
+        title: 'Fuel orders',
+        path: 'orders',
+        icon: 'car-outline',
+        anyOf: ['petrol.orders.view', 'petrol.orders.create', 'petrol.orders.dispatch', 'petrol.orders.collect'],
+        scope: 'branch',
+      },
+      { title: 'Delivery vehicles', path: 'fleet', icon: 'bus-outline', anyOf: ['petrol.fleet.manage'], scope: 'branch' },
       { title: 'Customers', path: 'customers', icon: 'people-circle-outline', anyOf: ['petrol.customers.view'], scope: 'branch' },
       { title: 'Suppliers', path: 'suppliers', icon: 'storefront-outline', anyOf: ['petrol.purchases.view'], scope: 'branch' },
       { title: 'Purchases', path: 'purchases', icon: 'cart-outline', anyOf: ['petrol.purchases.view'], scope: 'branch' },
@@ -87,7 +96,6 @@ export const navigation: NavGroup[] = [
     items: [
       { title: 'Expenses', path: 'expenses', icon: 'card-outline', anyOf: ['petrol.expenses.manage', 'petrol.finance.view'], scope: 'branch' },
       { title: 'My cash', path: 'cash/mine', icon: 'wallet-outline', anyOf: ['petrol.cash.submit'], scope: 'branch' },
-      { title: 'Cash desk', path: 'cash/desk', icon: 'cash-outline', anyOf: ['petrol.cash.confirm'], scope: 'branch' },
       {
         title: 'Cash',
         path: 'cash',
@@ -119,6 +127,22 @@ export const navigation: NavGroup[] = [
   },
 ];
 
+/**
+ * A pump attendant's phone: bill fuel to a customer, see their bills, hand
+ * in their cash. No readings, shifts or tanks: the supervisor does those.
+ */
+export const crewNavigation: NavGroup[] = [
+  {
+    title: 'At the pump',
+    items: [
+      { title: 'Home', path: '', icon: 'home-outline', anyOf: [], scope: 'org', tab: '/home' },
+      { title: 'Bill to customer', path: 'sales/create', icon: 'document-text-outline', anyOf: ['petrol.sales.create'], scope: 'branch', tab: '/sell' },
+      { title: 'My bills', path: 'sales', icon: 'receipt-outline', anyOf: ['petrol.sales.view'], scope: 'branch', tab: '/sales' },
+      { title: 'My cash', path: 'cash/mine', icon: 'wallet-outline', anyOf: ['petrol.cash.submit'], scope: 'branch', tab: '/cash' },
+    ],
+  },
+];
+
 /** Whether this member may open a section here. */
 export function allowed(item: NavItem, access: Pick<SharedProps, 'access' | 'branchPermissions'> | null): boolean {
   if (item.anyOf.length === 0) return true;
@@ -130,8 +154,8 @@ export function allowed(item: NavItem, access: Pick<SharedProps, 'access' | 'bra
 }
 
 /** The sections this member may use here, without empty groups; home only until the first page answers. */
-export function visibleNavigation(access: Pick<SharedProps, 'access' | 'branchPermissions'> | null): NavGroup[] {
-  return navigation
+export function visibleNavigation(access: Pick<SharedProps, 'access' | 'branchPermissions' | 'crew'> | null): NavGroup[] {
+  return (access?.crew ? crewNavigation : navigation)
     .map((group) => ({ ...group, items: group.items.filter((item) => allowed(item, access)) }))
     .filter((group) => group.items.length > 0);
 }

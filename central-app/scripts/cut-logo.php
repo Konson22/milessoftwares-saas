@@ -1,4 +1,5 @@
 <?php
+
 // Regenerate: php -d memory_limit=2G scripts/cut-logo.php public/images/logo-original.png public
 //
 // Cuts the Miles Global Softwares logo variants from the official logo
@@ -11,7 +12,7 @@
 // near-white pixel goes), with the fringe within two pixels of them softened
 // by colour-to-alpha against white. The -light variants, for dark
 // backgrounds, turn the navy ("Miles Global" and "MGS") white and the blue
-// "Softwares" cyan (#00a8f0).
+// "Softwares" yellow (#fcbc00).
 //
 // The mark (logo-icon, favicons, apple-touch) is the globe, cropped from the
 // logo: everything left of x 800.
@@ -26,7 +27,11 @@ $rgb = fn (int $c) => [($c >> 16) & 255, ($c >> 8) & 255, $c & 255];
 
 // 1. Near-white pixels: the page and the cells inside the globe.
 $white = array_fill(0, $W * $H, false);
-for ($y = 0; $y < $H; $y++) for ($x = 0; $x < $W; $x++) $white[$y * $W + $x] = min($rgb(imagecolorat($im, $x, $y))) > 232;
+for ($y = 0; $y < $H; $y++) {
+    for ($x = 0; $x < $W; $x++) {
+        $white[$y * $W + $x] = min($rgb(imagecolorat($im, $x, $y))) > 232;
+    }
+}
 
 // 2. The logo on transparency; pixels within two of a white one fade with their whiteness.
 $cut = imagecreatetruecolor($W, $H);
@@ -36,20 +41,28 @@ imagefilledrectangle($cut, 0, 0, $W, $H, imagecolorallocatealpha($cut, 0, 0, 0, 
 [$bx0, $by0, $bx1, $by1] = [$W, $H, 0, 0];
 for ($y = 0; $y < $H; $y++) {
     for ($x = 0; $x < $W; $x++) {
-        if ($white[$y * $W + $x]) continue;
+        if ($white[$y * $W + $x]) {
+            continue;
+        }
         [$r, $g, $b] = $rgb(imagecolorat($im, $x, $y));
         $edge = false;
         for ($dy = -2; $dy <= 2 && ! $edge; $dy++) {
             for ($dx = -2; $dx <= 2; $dx++) {
-                $nx = $x + $dx; $ny = $y + $dy;
-                if ($nx >= 0 && $ny >= 0 && $nx < $W && $ny < $H && $white[$ny * $W + $nx]) { $edge = true; break; }
+                $nx = $x + $dx;
+                $ny = $y + $dy;
+                if ($nx >= 0 && $ny >= 0 && $nx < $W && $ny < $H && $white[$ny * $W + $nx]) {
+                    $edge = true;
+                    break;
+                }
             }
         }
         $a = 0;
         if ($edge) {
             // Colour-to-alpha against white: the least opacity that explains the pixel.
             $op = max((255 - $r), (255 - $g), (255 - $b)) / 255;
-            if ($op < 0.04) continue;
+            if ($op < 0.04) {
+                continue;
+            }
             [$r, $g, $b] = array_map(fn ($v) => (int) round(255 - (255 - $v) / $op), [$r, $g, $b]);
             $a = (int) round(127 * (1 - $op));
         }
@@ -67,7 +80,7 @@ for ($y = 0; $y < $H; $y++) {
         $a = ($c >> 24) & 127;
         [$r, $g, $b] = [($c >> 16) & 255, ($c >> 8) & 255, $c & 255];
         if ($a < 127 && $g > $r + 40 && $g > $b + 40) {
-            imagesetpixel($cut, $x, $y, imagecolorallocatealpha($cut, 0x00, 0x68, 0xc8, $a));
+            imagesetpixel($cut, $x, $y, imagecolorallocatealpha($cut, 0x00, 0x68, 0xC8, $a));
         }
     }
 }
@@ -78,7 +91,8 @@ for ($y = 0; $y < $H; $y++) {
  */
 function lighten(GdImage $img, int $textFrom = PHP_INT_MAX): GdImage
 {
-    $w = imagesx($img); $h = imagesy($img);
+    $w = imagesx($img);
+    $h = imagesy($img);
     $out = imagecreatetruecolor($w, $h);
     imagesavealpha($out, true);
     imagealphablending($out, false);
@@ -88,9 +102,11 @@ function lighten(GdImage $img, int $textFrom = PHP_INT_MAX): GdImage
             $c = imagecolorat($img, $x, $y);
             $a = ($c >> 24) & 127;
             [$r, $g, $b] = [($c >> 16) & 255, ($c >> 8) & 255, $c & 255];
-            if ($a === 127) continue;
-            if ($x >= $textFrom && $r === 0x00 && $g === 0x68 && $b === 0xc8) {
-                imagesetpixel($out, $x, $y, imagecolorallocatealpha($out, 0x00, 0xa8, 0xf0, $a));
+            if ($a === 127) {
+                continue;
+            }
+            if ($x >= $textFrom && $r === 0x00 && $g === 0x68 && $b === 0xC8) {
+                imagesetpixel($out, $x, $y, imagecolorallocatealpha($out, 0xFC, 0xBC, 0x00, $a));
             } elseif ($r < 60 && $g < 70 && $b < 140 && $b > $r + 30) {
                 imagesetpixel($out, $x, $y, imagecolorallocatealpha($out, 255, 255, 255, $a));
             }
@@ -138,19 +154,25 @@ $fullLight = lighten($full, TEXT_FROM - ($bx0 - $pad));
 printf("full %dx%d\n", $fw, $fh);
 
 // Wide logo, 320 px high (png) and 160 px (webp, the public site header).
-$h = 320; $w = (int) round($fw * $h / $fh);
+$h = 320;
+$w = (int) round($fw * $h / $fh);
 $save(resize($full, $w, $h), "$images/logo-with-text.png");
 $save(resize($fullLight, $w, $h), "$images/logo-with-text-light.png");
 $save(resize($full, $w, $h), "$images/logo-site.png");
 $save(resize($fullLight, $w, $h), "$images/logo-site-light.png");
-$h = 160; $w = (int) round($fw * $h / $fh);
+$h = 160;
+$w = (int) round($fw * $h / $fh);
 $save(resize($full, $w, $h), "$images/logo-site.webp");
 $save(resize($fullLight, $w, $h), "$images/logo-site-light.webp");
 
 // The mark: the globe (left of x 800), cropped square around its box.
 [$mx0, $my0, $mx1, $my1] = [$W, $H, 0, 0];
-for ($y = 0; $y < $H; $y++) for ($x = 0; $x < 800; $x++) {
-    if ((imagecolorat($cut, $x, $y) >> 24 & 127) < 100) { [$mx0, $my0, $mx1, $my1] = [min($mx0, $x), min($my0, $y), max($mx1, $x), max($my1, $y)]; }
+for ($y = 0; $y < $H; $y++) {
+    for ($x = 0; $x < 800; $x++) {
+        if ((imagecolorat($cut, $x, $y) >> 24 & 127) < 100) {
+            [$mx0, $my0, $mx1, $my1] = [min($mx0, $x), min($my0, $y), max($mx1, $x), max($my1, $y)];
+        }
+    }
 }
 $side = max($mx1 - $mx0, $my1 - $my0) + 1 + 2 * $pad;
 $globe = crop($cut, (int) (($mx0 + $mx1 - $side) / 2), (int) (($my0 + $my1 - $side) / 2), $side, $side);

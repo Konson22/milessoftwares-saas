@@ -210,7 +210,7 @@ export default function Products({ catalog, trialDays, canonical }: Props) {
                     {/* A coupon: notched edges and a dashed tear line. */}
                     <div className="relative flex flex-col gap-6 overflow-hidden rounded-xl bg-site-wash p-6 ring-1 ring-site-line sm:p-8 md:flex-row md:items-center md:gap-8">
                         <div className="flex flex-1 flex-col items-start gap-5 sm:flex-row sm:items-center">
-                            <span className="inline-flex size-16 shrink-0 items-center justify-center rounded-2xl bg-site-navy text-site-highlight shadow-lg shadow-site-night/20">
+                            <span className="inline-flex size-16 shrink-0 items-center justify-center rounded-2xl bg-site-accent text-site-highlight shadow-lg shadow-site-night/20">
                                 <MonitorSmartphone
                                     className="size-8"
                                     aria-hidden
@@ -296,7 +296,7 @@ function ProductsHero({
                 picture={{
                     src: '/images/hero/products-hero-navy.webp',
                     small: '/images/hero/products-hero-navy-1280.webp',
-                    base: 'bg-site-navy',
+                    base: 'bg-site-accent',
                 }}
                 title={
                     <>

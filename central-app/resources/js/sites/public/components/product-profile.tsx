@@ -127,7 +127,7 @@ export default function ProductProfile({
                     </a>
                 </ImageHero>
             ) : (
-                <section className="site-dark bg-site-night">
+                <section className="site-dark bg-site-accent">
                     <div
                         className={`${container} pt-24 pb-10 sm:pt-28 sm:pb-14`}
                     >
@@ -148,7 +148,7 @@ export default function ProductProfile({
                                 <p className="mt-2 text-lg font-semibold text-white">
                                     {product.headline}
                                 </p>
-                                <p className="mt-3 max-w-3xl leading-relaxed text-pretty text-slate-300">
+                                <p className="mt-3 max-w-3xl leading-relaxed text-pretty text-white">
                                     {product.subhead}
                                 </p>
                                 <div className="mt-6 flex flex-wrap gap-3">

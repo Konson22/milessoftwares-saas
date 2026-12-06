@@ -73,7 +73,7 @@ export default function PlanCard({
                 </p>
             )}
             {plan.description && (
-                <p className="mt-2 text-sm text-slate-600 in-[.site-dark]:text-slate-300">
+                <p className="mt-2 text-sm text-slate-600 in-[.site-dark]:text-white">
                     {plan.description}
                 </p>
             )}
@@ -82,7 +82,7 @@ export default function PlanCard({
                     {plan.price}
                 </span>
                 {plan.price !== 'Free' && (
-                    <span className="text-sm text-slate-600 in-[.site-dark]:text-slate-300">
+                    <span className="text-sm text-slate-600 in-[.site-dark]:text-white">
                         {per[plan.interval]}
                     </span>
                 )}

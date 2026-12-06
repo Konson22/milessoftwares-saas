@@ -36,7 +36,7 @@ export function FeatureGrid({
                         <Heading className="text-base font-semibold sm:mt-5 sm:text-lg">
                             {title}
                         </Heading>
-                        <p className="mt-1.5 text-sm leading-relaxed text-slate-600 in-[.site-dark]:text-slate-300 sm:mt-2">
+                        <p className="mt-1.5 text-sm leading-relaxed text-slate-600 in-[.site-dark]:text-white sm:mt-2">
                             {body}
                         </p>
                     </div>
@@ -74,7 +74,7 @@ export function FeatureCards({
                     key={title}
                     className={`${cardSurface} group p-6 sm:p-7 ${bento ? (i < 2 ? 'lg:col-span-3' : 'lg:col-span-2') : ''}`}
                 >
-                    <span className="inline-flex size-12 items-center justify-center rounded-2xl bg-site-navy text-site-highlight shadow-md shadow-site-night/20 motion-safe:transition-transform motion-safe:duration-300 group-hover:-rotate-6">
+                    <span className="inline-flex size-12 items-center justify-center rounded-2xl bg-site-accent text-site-highlight shadow-md shadow-site-night/20 motion-safe:transition-transform motion-safe:duration-300 group-hover:-rotate-6">
                         <Icon className="size-6" aria-hidden />
                     </span>
                     <Heading className="mt-5 text-lg font-semibold text-site-ink">
@@ -118,7 +118,7 @@ export function StepBand({
     return (
         <section
             aria-labelledby={`${id}-heading`}
-            className={`site-dark relative isolate overflow-hidden bg-site-navy text-slate-300 ${className}`}
+            className={`site-dark relative isolate overflow-hidden bg-site-accent text-white ${className}`}
         >
             <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
                 <SectionHeading
@@ -135,7 +135,7 @@ export function StepBand({
                     {steps.map((step, i) => (
                         <li
                             key={step.title}
-                            className="relative rounded-xl bg-site-navy-light p-6 ring-1 ring-site-navy-line transition-colors hover:bg-site-navy-line sm:p-7"
+                            className="relative rounded-xl bg-site-accent p-6 ring-1 ring-site-navy-line transition-colors hover:bg-site-navy sm:p-7"
                         >
                             <span className="inline-flex size-10 items-center justify-center rounded-full bg-site-accent text-sm font-semibold text-white ring-4 ring-site-navy-line">
                                 {ordinal(i)}
@@ -143,7 +143,7 @@ export function StepBand({
                             <h3 className="mt-5 text-lg font-semibold text-white">
                                 {step.title}
                             </h3>
-                            <p className="mt-2 text-sm leading-relaxed text-slate-300">
+                            <p className="mt-2 text-sm leading-relaxed text-white">
                                 {step.body}
                             </p>
                         </li>
@@ -187,7 +187,7 @@ export function CtaBand({
                     >
                         {title}
                     </h2>
-                    <p className="mt-4 max-w-xl text-slate-300 lg:max-w-2xl">
+                    <p className="mt-4 max-w-xl text-white lg:max-w-2xl">
                         {body}
                     </p>
                 </div>

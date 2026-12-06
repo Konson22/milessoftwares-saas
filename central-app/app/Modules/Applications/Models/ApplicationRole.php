@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\DB;
  * @property string $name
  * @property string|null $description
  * @property bool $is_delegable
+ * @property bool $is_invitable
  * @property int $sensitivity
  * @property-read Application $application
  * @property-read ApplicationCatalogVersion $catalogVersion
@@ -32,6 +33,7 @@ class ApplicationRole extends Model
     {
         return [
             'is_delegable' => 'boolean',
+            'is_invitable' => 'boolean',
             'sensitivity' => 'integer',
         ];
     }

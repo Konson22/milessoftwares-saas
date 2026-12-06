@@ -138,12 +138,12 @@ function ReachTile({
     children: ReactNode;
 }) {
     return (
-        <li className="flex items-center gap-3 rounded-xl bg-site-navy-light px-4 py-3 ring-1 ring-site-navy-line">
-            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-site-navy text-site-highlight ring-1 ring-site-navy-line">
+        <li className="flex items-center gap-3 rounded-xl bg-site-accent px-4 py-3 ring-1 ring-site-navy-line">
+            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-site-accent text-site-highlight ring-1 ring-site-navy-line">
                 <Icon className="size-5" aria-hidden />
             </span>
             <span className="min-w-0">
-                <span className="block text-xs text-slate-300">{title}</span>
+                <span className="block text-xs text-white">{title}</span>
                 <span className="block truncate text-sm font-semibold text-white">
                     {children}
                 </span>
@@ -174,7 +174,7 @@ export default function Contact({ formToken, subject, canonical }: Props) {
                 canonical={canonical}
             />
 
-            <section className="site-dark bg-site-navy text-slate-200">
+            <section className="site-dark bg-site-accent text-white">
                 <div className={`${container} pt-24 pb-8 sm:pt-28 sm:pb-10`}>
                     <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
                         <div>
@@ -183,7 +183,7 @@ export default function Contact({ formToken, subject, canonical }: Props) {
                             >
                                 Get in <Accent>touch</Accent>
                             </h1>
-                            <p className="mt-2 max-w-xl text-base text-pretty text-slate-200">
+                            <p className="mt-2 max-w-xl text-base text-pretty text-white">
                                 Questions about a product, pricing or a
                                 partnership? We reply within one working day.
                             </p>
@@ -256,7 +256,7 @@ export default function Contact({ formToken, subject, canonical }: Props) {
                                         type="button"
                                         aria-pressed={topic === value}
                                         onClick={() => setTopic(value)}
-                                        className="inline-flex h-10 items-center gap-2 rounded-full border border-site-line bg-white px-4 text-sm font-semibold text-site-ink transition-colors hover:border-site-accent hover:text-site-accent aria-pressed:border-site-navy aria-pressed:bg-site-navy aria-pressed:text-white"
+                                        className="inline-flex h-10 items-center gap-2 rounded-full border border-site-line bg-white px-4 text-sm font-semibold text-site-ink transition-colors hover:border-site-accent hover:text-site-accent aria-pressed:border-site-navy aria-pressed:bg-site-accent aria-pressed:text-white"
                                     >
                                         <Icon className="size-4" aria-hidden />
                                         {label}
@@ -286,8 +286,8 @@ export default function Contact({ formToken, subject, canonical }: Props) {
                 </div>
 
                 <aside className="flex flex-col gap-6">
-                    <div className="site-dark rounded-2xl bg-site-navy p-6 text-slate-200 sm:p-8">
-                        <span className="inline-flex size-12 items-center justify-center rounded-xl bg-site-navy-light text-site-highlight ring-1 ring-site-navy-line">
+                    <div className="site-dark rounded-2xl bg-site-accent p-6 text-white sm:p-8">
+                        <span className="inline-flex size-12 items-center justify-center rounded-xl bg-site-accent text-site-highlight ring-1 ring-site-navy-line">
                             <Clock className="size-5" aria-hidden />
                         </span>
                         <p className="mt-5 text-xl font-semibold text-white">
@@ -319,7 +319,7 @@ export default function Contact({ formToken, subject, canonical }: Props) {
                                 <SocialIcon
                                     key={social.name}
                                     link={social}
-                                    className="bg-site-navy text-white hover:bg-site-accent"
+                                    className="bg-site-accent text-white hover:bg-site-accent"
                                 />
                             ))}
                         </div>

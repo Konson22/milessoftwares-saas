@@ -203,7 +203,7 @@ class Shifts
                 ->when($assignment->started_at !== null, fn ($query) => $query->where('sold_at', '>=', $assignment->started_at))
                 ->exists();
             if ($sold) {
-                throw ValidationException::withMessages(['assignment' => 'This nozzle already has sales on the shift.']);
+                throw ValidationException::withMessages(['assignment' => 'This attendant has already sold on this pump. Take them off with End dispensing on Handovers (a closing reading), so their sales and cash stay with them.']);
             }
 
             $this->audit->record($by, 'shift.unassigned', $assignment, [

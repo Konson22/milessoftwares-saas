@@ -6,7 +6,7 @@
         "kind": "standalone",
         "status": "beta"
     },
-    "version": "1.7.0",
+    "version": "1.9.1",
     "permissions": [
         {
             "key": "petrol.sales.view",
@@ -451,6 +451,36 @@
             "name": "Approve staff pay and advances",
             "sensitivity": 3,
             "scopes": ["organization", "branch"]
+        },
+        {
+            "key": "petrol.orders.view",
+            "name": "View customer fuel orders",
+            "sensitivity": 1,
+            "scopes": ["organization", "branch"]
+        },
+        {
+            "key": "petrol.orders.create",
+            "name": "Take customer fuel orders",
+            "sensitivity": 2,
+            "scopes": ["organization", "branch"]
+        },
+        {
+            "key": "petrol.orders.dispatch",
+            "name": "Dispatch fuel orders (vehicle, driver, loading)",
+            "sensitivity": 2,
+            "scopes": ["organization", "branch"]
+        },
+        {
+            "key": "petrol.orders.collect",
+            "name": "Collect payment for delivered orders",
+            "sensitivity": 3,
+            "scopes": ["organization", "branch"]
+        },
+        {
+            "key": "petrol.fleet.manage",
+            "name": "Manage delivery vehicles",
+            "sensitivity": 2,
+            "scopes": ["organization", "branch"]
         }
     ],
     "roles": [
@@ -535,7 +565,12 @@
                 "petrol.staff.view",
                 "petrol.staff.attendance",
                 "petrol.staff.pay",
-                "petrol.staff.approve"
+                "petrol.staff.approve",
+                "petrol.orders.view",
+                "petrol.orders.create",
+                "petrol.orders.dispatch",
+                "petrol.orders.collect",
+                "petrol.fleet.manage"
             ]
         },
         {
@@ -617,7 +652,12 @@
                 "petrol.staff.view",
                 "petrol.staff.attendance",
                 "petrol.staff.pay",
-                "petrol.staff.approve"
+                "petrol.staff.approve",
+                "petrol.orders.view",
+                "petrol.orders.create",
+                "petrol.orders.dispatch",
+                "petrol.orders.collect",
+                "petrol.fleet.manage"
             ]
         },
         {
@@ -650,15 +690,19 @@
                 "petrol.reconciliation.view",
                 "petrol.staff.view",
                 "petrol.staff.attendance",
-                "petrol.staff.pay"
+                "petrol.staff.pay",
+                "petrol.orders.view",
+                "petrol.orders.create",
+                "petrol.orders.collect"
             ]
         },
         {
             "key": "attendant",
             "name": "Attendant",
-            "description": "Works the pumps from the mobile app only.",
+            "description": "Works the pumps from the mobile app only: bills fuel to customers and hands cash in. No meter readings.",
             "sensitivity": 1,
             "delegable": true,
+            "invitable": false,
             "scopes": ["organization", "branch"],
             "permissions": [
                 "petrol.sales.view",
@@ -667,11 +711,7 @@
                 "petrol.cash.view",
                 "petrol.cash.submit",
                 "petrol.currencies.view",
-                "petrol.assignments.view",
-                "petrol.handovers.initiate",
-                "petrol.handovers.confirm",
-                "petrol.meters.record",
-                "petrol.measurements.record"
+                "petrol.assignments.view"
             ]
         }
     ],

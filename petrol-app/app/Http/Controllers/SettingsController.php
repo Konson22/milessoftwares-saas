@@ -39,6 +39,7 @@ class SettingsController extends Controller
             'station' => $station === null ? null : [
                 'code' => $station->code,
                 'collectionMode' => $station->collection_mode,
+                'salesEntry' => $station->sales_entry,
                 'lowStockPercent' => $station->low_stock_percent,
                 'hours' => $station->hours,
                 'notes' => $station->notes,
@@ -221,6 +222,7 @@ class SettingsController extends Controller
             'active' => ['boolean'],
             'water_alert_mm' => ['nullable', 'integer', 'min:1', 'max:5000'],
             'calibration_interval_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
+            'sales_entry' => ['sometimes', Rule::in(Station::SALES_ENTRIES)],
         ]);
 
         $station = $setup->saveStation($this->branchId(), [
@@ -230,6 +232,7 @@ class SettingsController extends Controller
             'hours' => $this->text($validated['hours'] ?? null),
             'notes' => $this->text($validated['notes'] ?? null),
             'active' => (bool) ($validated['active'] ?? true),
+            ...(isset($validated['sales_entry']) ? ['sales_entry' => $validated['sales_entry']] : []),
             ...($request->has('shared_pumps') ? ['shared_pumps' => $request->boolean('shared_pumps')] : []),
             ...($request->has('dispense_during_receiving') ? ['dispense_during_receiving' => $request->boolean('dispense_during_receiving')] : []),
             ...($request->has('water_alert_mm') ? ['water_alert_mm' => isset($validated['water_alert_mm']) ? (int) $validated['water_alert_mm'] : null] : []),

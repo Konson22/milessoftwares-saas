@@ -7,14 +7,17 @@ use App\Http\Controllers\Concerns\SeesAcrossBranches;
 use App\Models\Attendant;
 use App\Models\AttendantStation;
 use App\Models\FuelSale;
+use App\Models\Nozzle;
 use App\Models\Shift;
 use App\Models\ShiftAssignment;
+use App\Models\Station;
 use App\Models\User;
 use App\Petrol\AttendantSignIn;
 use App\Petrol\Permissions;
 use App\Petrol\StationSetup;
 use App\Support\Branches;
 use App\Support\BusinessDate;
+use App\Support\CurrentBranch;
 use App\Support\Volume;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,6 +25,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Miles\PlatformClient\Access\CurrentAccess;
 use Miles\PlatformClient\Api\Branch;
 
 /**
@@ -78,6 +82,9 @@ class StaffController extends Controller
                     'active' => $attendant->active,
                     'stations' => $stations->get($attendant->id, collect())->pluck('branch_id')->values(),
                     'onDuty' => $on->map(fn (ShiftAssignment $row) => [
+                        'assignmentId' => $row->id,
+                        'shiftId' => $row->shift_id,
+                        'branchId' => $open[$row->shift_id]->branch_id,
                         'station' => $names[$open[$row->shift_id]->branch_id] ?? 'Station',
                         'shift' => $open[$row->shift_id]->number,
                         'pump' => $row->nozzle->code,
@@ -99,7 +106,52 @@ class StaffController extends Controller
             ], $allowed),
             'users' => $users,
             'canManage' => $manage !== [],
+            'pumps' => $this->pumps(),
         ]);
+    }
+
+    /**
+     * The pumps of the station being worked in, for putting an attendant on
+     * one: its open shift, each active nozzle and who is on it. Assigning
+     * goes through the shift (ShiftController::assign), so only here.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function pumps(): ?array
+    {
+        $branch = app(CurrentBranch::class)->get();
+        $access = app(CurrentAccess::class)->get();
+        if ($branch === null || $access === null) {
+            return null;
+        }
+        $can = fn (string $permission) => $access->allowsIn($permission, branchId: $branch->id);
+        if (! $can(Permissions::ASSIGNMENTS_CREATE)) {
+            return null;
+        }
+
+        $shift = Shift::query()->where('branch_id', $branch->id)->where('status', Shift::OPEN)->first(['id', 'number']);
+        $on = $shift === null ? collect() : ShiftAssignment::query()->with('attendant')->where('shift_id', $shift->id)
+            ->whereNull('ended_at')->where('status', ShiftAssignment::ACTIVE)->get()->groupBy('nozzle_id');
+
+        return [
+            'branchId' => $branch->id,
+            'station' => $branch->name,
+            'shift' => $shift === null ? null : ['id' => $shift->id, 'number' => $shift->number],
+            'canRemove' => $can(Permissions::ASSIGNMENTS_CREATE),
+            'sharedPumps' => (bool) Station::query()->where('branch_id', $branch->id)->value('shared_pumps'),
+            'nozzles' => $shift === null ? [] : Nozzle::query()->with(['product', 'pump'])->where('branch_id', $branch->id)
+                ->where('status', Nozzle::ACTIVE)->orderBy('code')->get()
+                ->map(fn (Nozzle $nozzle) => [
+                    'id' => $nozzle->id,
+                    'code' => $nozzle->code,
+                    'pump' => $nozzle->pump?->code,
+                    'product' => $nozzle->product?->name,
+                    'on' => $on->get($nozzle->id, collect())->map(fn (ShiftAssignment $row) => [
+                        'attendantId' => $row->attendant_id,
+                        'name' => $row->attendant?->name,
+                    ])->values(),
+                ])->values(),
+        ];
     }
 
     public function store(Request $request, Branches $branches, StationSetup $setup, AttendantSignIn $signIns): RedirectResponse

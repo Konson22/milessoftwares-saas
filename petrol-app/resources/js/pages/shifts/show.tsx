@@ -1,4 +1,4 @@
-import { Form, Head, usePage } from '@inertiajs/react';
+import { Form, Head, Link, usePage } from '@inertiajs/react';
 import { PageHeader } from '@miles/ui/components/page-header';
 import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
 import { Button } from '@miles/ui/components/ui/button';
@@ -14,6 +14,7 @@ import {
 } from '@/routes/shifts/assignments';
 
 type Detail = {
+    billsOnly: boolean;
     nozzles: {
         nozzle_id: string;
         name: string;
@@ -34,6 +35,8 @@ type Detail = {
         nozzle: string;
         expected_minor: number;
         counted_minor: number | null;
+        status?: string;
+        has_sales?: boolean;
     }[];
 };
 
@@ -63,6 +66,7 @@ type Props = {
     attendants: { id: string; name: string }[];
     nozzles: { id: string; name: string; code: string }[];
     canOpen: boolean;
+    canAssign?: boolean;
     canClose: boolean;
     canApprove: boolean;
     canCorrect: boolean;
@@ -86,6 +90,7 @@ export default function ShiftShow({
     attendants,
     nozzles,
     canOpen,
+    canAssign = false,
     canClose,
     canApprove,
     currencies = [],
@@ -175,10 +180,21 @@ export default function ShiftShow({
                                 {row.closingLitres
                                     ? `, closing ${row.closingLitres} L, dispensed ${row.dispensedLitres} L`
                                     : ''}
-                                , sold {row.soldLitres} L
+                                , {detail.billsOnly ? 'billed' : 'sold'}{' '}
+                                {row.soldLitres} L
+                                {detail.billsOnly && row.varianceLitres
+                                    ? `, cash ${row.varianceLitres} L`
+                                    : ''}
                             </li>
                         ))}
                     </ul>
+                    {detail.billsOnly && (
+                        <p className="mt-2 text-sm text-muted-foreground">
+                            This station records only bills. Litres beyond the
+                            bills are counted as cash the attendant on the
+                            nozzle collected.
+                        </p>
+                    )}
                     <ul className="mt-3 text-sm">
                         {detail.methods.map((row) => (
                             <li key={`${row.kind}-${row.currency ?? ''}`}>
@@ -206,6 +222,20 @@ export default function ShiftShow({
             <Panel className="mb-4">
                 <PanelHeader title="Assignments" />
                 <PanelBody className="grid gap-3">
+                    {errors.assignment && (
+                        <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+                            {errors.assignment}
+                        </p>
+                    )}
+                    {canAssign &&
+                        open &&
+                        detail.assignments.some((row) => row.has_sales) && (
+                            <p className="text-xs text-muted-foreground">
+                                Someone who has already sold is taken off with
+                                End dispensing (a closing reading on their
+                                pump), so their sales and cash stay with them.
+                            </p>
+                        )}
                     {detail.assignments.map((row) => (
                         <div
                             key={row.id}
@@ -215,8 +245,24 @@ export default function ShiftShow({
                                 {row.attendant} on {row.nozzle} · expected{' '}
                                 {money(row.expected_minor)}
                             </span>
-                            {canOpen && open && (
-                                <Form {...unassign.form([shift.id, row.id])}>
+                            {row.status && row.status !== 'active' ? (
+                                <span className="text-xs text-muted-foreground">
+                                    {row.status === 'break'
+                                        ? 'On break'
+                                        : 'Ended'}
+                                </span>
+                            ) : canAssign && open && row.has_sales ? (
+                                // Sold already: take them off with a closing reading, keeping their sales and cash.
+                                <Button size="sm" variant="outline" asChild>
+                                    <Link href="/petrol/handovers">
+                                        End dispensing
+                                    </Link>
+                                </Button>
+                            ) : canAssign && open ? (
+                                <Form
+                                    {...unassign.form([shift.id, row.id])}
+                                    options={{ preserveScroll: true }}
+                                >
                                     <Button
                                         type="submit"
                                         size="sm"
@@ -225,10 +271,10 @@ export default function ShiftShow({
                                         Remove
                                     </Button>
                                 </Form>
-                            )}
+                            ) : null}
                         </div>
                     ))}
-                    {canOpen && open && (
+                    {canAssign && open && (
                         <Form
                             {...assign.form(shift.id)}
                             className="grid gap-3 md:grid-cols-3"

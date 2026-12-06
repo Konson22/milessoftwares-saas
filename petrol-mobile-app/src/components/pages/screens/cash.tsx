@@ -10,7 +10,7 @@ import { useAction } from '@/hooks/use-page';
 import { decimalsFor } from '@/lib/currencies';
 import { moneyIn, time } from '@/lib/format';
 
-import { ListRow, Panel, Scroll } from '../kit';
+import { Chips, ListRow, Panel, Scroll } from '../kit';
 import type { ScreenProps } from '../types';
 
 /* Figures from petrol-app App\Petrol\AttendantCash. */
@@ -27,6 +27,8 @@ export interface BagLine {
   limitMinor: number;
   overLimit: boolean;
   handIns: number;
+  /** Bills-only station, meter not read yet: the bag is known at handover or closing. */
+  meterOpen?: boolean;
 }
 
 interface AttendantRow {
@@ -38,6 +40,7 @@ interface AttendantRow {
   currencies: BagLine[];
   overLimit: boolean;
   holding: boolean;
+  meterOpen?: boolean;
 }
 
 interface HandIn {
@@ -60,6 +63,20 @@ const plain = (minor: number, code: string) => {
   const digits = decimalsFor(code);
   return (minor / 10 ** digits).toFixed(digits);
 };
+
+const emptyLine = (currency: string): BagLine => ({
+  currency,
+  cashSoldMinor: 0,
+  handedInMinor: 0,
+  countedAtCloseMinor: 0,
+  pendingMinor: 0,
+  heldMinor: 0,
+  toHandInMinor: 0,
+  shortMinor: 0,
+  limitMinor: 0,
+  overLimit: false,
+  handIns: 0,
+});
 
 /** How full the bag is, against the station's limit. */
 export function BagMeter({ line }: { line: BagLine }) {
@@ -97,6 +114,16 @@ export function MyCashScreen({ page, path, reload }: ScreenProps<MineProps>) {
   const [handing, setHanding] = useState<BagLine | null>(null);
   const [amount, setAmount] = useState('');
   const [key, setKey] = useState(() => Crypto.randomUUID());
+  const books = page.props.currency ?? 'USD';
+  // Bills-only with the meter still open: one line per currency (at least the books one), so cash can be handed in any time.
+  const known = me?.currencies ?? [];
+  const accepted = (page.props.acceptedCurrencies ?? []).map((c) => c.code);
+  const codes = Array.from(new Set([books, ...accepted, ...known.map((l) => l.currency)]));
+  const lines: BagLine[] = me?.meterOpen
+    ? codes
+        .map((code) => known.find((l) => l.currency === code) ?? emptyLine(code))
+        .filter((line, i) => i === 0 || known.some((l) => l.currency === line.currency))
+    : known;
 
   if (!shift) {
     return (
@@ -113,6 +140,37 @@ export function MyCashScreen({ page, path, reload }: ScreenProps<MineProps>) {
 
       {!me ? (
         <EmptyState icon="person-outline" title="You are not on a pump" message="Your cash shows here once you are assigned to a pump on this shift." />
+      ) : me.meterOpen ? (
+        <Panel title="Your cash">
+          <View className="gap-3 p-4">
+            <Text className="text-sm text-slate-600">
+              Hand cash to the cashier whenever your hand is full. The meter tells what you owe at handover or closing; until then only what you handed in shows.
+            </Text>
+            {lines.map((line) => (
+              <View key={line.currency} className="flex-row items-end justify-between border border-slate-200 bg-slate-50 px-3 py-2.5">
+                <View>
+                  <Text className="text-xs font-medium uppercase text-slate-500">Handed in · {line.currency}</Text>
+                  <Text className="text-2xl font-semibold text-slate-900">{moneyIn(line.handedInMinor, line.currency)}</Text>
+                </View>
+                <View className="items-end">
+                  {line.pendingMinor > 0 ? <Badge label={`${moneyIn(line.pendingMinor, line.currency)} waiting`} tone="amber" /> : null}
+                  {line.shortMinor > 0 ? <Text className="mt-1 text-xs text-red-700">counted short {moneyIn(line.shortMinor, line.currency)}</Text> : null}
+                </View>
+              </View>
+            ))}
+            {cashier ? (
+              <Button
+                title={`Hand in to ${cashier.name}`}
+                icon="arrow-up-circle-outline"
+                size="lg"
+                onPress={() => {
+                  setAmount('');
+                  setHanding(lines[0]);
+                }}
+              />
+            ) : null}
+          </View>
+        </Panel>
       ) : me.currencies.length === 0 ? (
         <EmptyState icon="wallet-outline" title="Your bag is empty" message="Cash you take at the pump shows here." />
       ) : (
@@ -166,7 +224,14 @@ export function MyCashScreen({ page, path, reload }: ScreenProps<MineProps>) {
             <Text className="text-sm text-slate-600">
               Count it with {cashier?.name ?? 'the cashier'}. What they count is what leaves your bag.
             </Text>
-            <Field label={`Amount (${handing.currency})`} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" error={errors.amount ?? errors.cashier_id} />
+            {me?.meterOpen && codes.length > 1 ? (
+              <Chips
+                options={codes.map((code) => ({ value: code, label: code }))}
+                value={handing.currency}
+                onChange={(code) => setHanding(known.find((l) => l.currency === code) ?? emptyLine(code))}
+              />
+            ) : null}
+            <Field label={`Amount (${handing.currency})`} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" error={errors.amount ?? errors.currency ?? errors.cashier_id} />
             <Button
               title="Hand in"
               size="lg"
@@ -275,11 +340,13 @@ export function CashDeskScreen({ page, path, reload }: ScreenProps<DeskProps>) {
               <Text className="text-xs text-slate-500">
                 {row.sales} sales · {row.litres} L
               </Text>
+              {row.meterOpen ? <Text className="text-xs text-slate-500">Meter not read yet: what they owe shows at handover or closing.</Text> : null}
               {row.currencies.map((line) => (
                 <Text key={line.currency} className="text-sm text-slate-700">
-                  {line.currency}: in bag {moneyIn(line.heldMinor, line.currency)} · handed in {moneyIn(line.handedInMinor, line.currency)}
+                  {row.meterOpen ? `${line.currency}: handed in ${moneyIn(line.handedInMinor, line.currency)}${line.pendingMinor > 0 ? ` · waiting ${moneyIn(line.pendingMinor, line.currency)}` : ''}` : null}
+                  {row.meterOpen ? null : <>{line.currency}: in bag {moneyIn(line.heldMinor, line.currency)} · handed in {moneyIn(line.handedInMinor, line.currency)}
                   {line.pendingMinor > 0 ? ` · waiting ${moneyIn(line.pendingMinor, line.currency)}` : ''}
-                  {line.shortMinor > 0 ? ` · short ${moneyIn(line.shortMinor, line.currency)}` : ''}
+                  {line.shortMinor > 0 ? ` · short ${moneyIn(line.shortMinor, line.currency)}` : ''}</>}
                 </Text>
               ))}
             </View>

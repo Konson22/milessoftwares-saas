@@ -96,7 +96,7 @@ export default function HeroEcosystem() {
             {/* A soft halo behind the dashboard. */}
             <div
                 aria-hidden
-                className="eco-halo pointer-events-none absolute aspect-[1.5] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#0a2a6e] shadow-[0_0_0_16px_#0a2a6e]"
+                className="eco-halo pointer-events-none absolute aspect-[1.5] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#001a54] shadow-[0_0_0_16px_#001a54]"
                 style={{
                     left: pct(C.x, W),
                     top: pct(C.y, H),
@@ -132,7 +132,7 @@ export default function HeroEcosystem() {
                                     d={`M ${r * Math.cos(a)} ${r * Math.sin(a)} L 0 0`}
                                     pathLength={1}
                                     vectorEffect="non-scaling-stroke"
-                                    stroke={on ? '#3cbf0a' : '#0068c8'}
+                                    stroke={on ? '#fcbc00' : '#00a8f0'}
                                     strokeWidth={on ? 2.5 : 1.5}
                                     strokeLinecap="round"
                                     className="eco-line"
@@ -166,7 +166,7 @@ export default function HeroEcosystem() {
                             >
                                 <span className="absolute top-1/2 left-1/2 -mt-[1.1667%] -ml-[1.1667%] w-[2.3333%]">
                                     <span
-                                        className={`grid aspect-square place-items-center rounded-full bg-[#0a2a6e] opacity-0 ${flow.direction === 'in' ? 'eco-flow-in' : 'eco-flow-out'}`}
+                                        className={`grid aspect-square place-items-center rounded-full bg-[#fcbc00] opacity-0 ${flow.direction === 'in' ? 'eco-flow-in' : 'eco-flow-out'}`}
                                         style={
                                             {
                                                 '--r': `${(FLOW_FROM / (RX * 2)) * 100}cqw`,
@@ -293,7 +293,7 @@ function ApplicationIcon({
                 fetchPriority="high"
                 className="mx-auto block h-auto w-full drop-shadow-[0_6px_10px_rgb(0_0_0/0.25)] group-hover:scale-110 group-focus-visible:scale-110 motion-safe:transition-transform motion-safe:duration-300"
             />
-            <span className="absolute top-full left-1/2 mt-[0.5cqw] block w-max -translate-x-1/2 text-center text-[clamp(0.5rem,2.6cqw,0.8125rem)] leading-tight font-semibold whitespace-nowrap text-slate-200 transition-colors group-hover:text-site-highlight group-focus-visible:text-site-highlight">
+            <span className="absolute top-full left-1/2 mt-[0.5cqw] block w-max -translate-x-1/2 text-center text-[clamp(0.5rem,2.6cqw,0.8125rem)] leading-tight font-semibold whitespace-nowrap text-white transition-colors group-hover:text-site-highlight group-focus-visible:text-site-highlight">
                 {app.name}
             </span>
         </>

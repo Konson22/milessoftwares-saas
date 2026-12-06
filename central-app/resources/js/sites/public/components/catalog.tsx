@@ -210,11 +210,11 @@ export const statusLabels: Record<CatalogEntry['status'], string | null> = {
 export function CatalogStatus({ status }: { status: CatalogEntry['status'] }) {
     const tone = {
         available:
-            'bg-site-tint text-site-navy in-[.site-dark]:bg-site-night in-[.site-dark]:text-white in-[.site-dark]:ring-1 in-[.site-dark]:ring-site-navy-line',
+            'bg-site-tint text-site-navy in-[.site-dark]:bg-site-accent in-[.site-dark]:text-white in-[.site-dark]:ring-1 in-[.site-dark]:ring-site-navy-line',
         early_access:
-            'bg-site-tint text-site-accent-ink in-[.site-dark]:bg-site-night in-[.site-dark]:text-site-highlight in-[.site-dark]:ring-1 in-[.site-dark]:ring-site-navy-line',
+            'bg-site-tint text-site-accent-ink in-[.site-dark]:bg-site-accent in-[.site-dark]:text-site-highlight in-[.site-dark]:ring-1 in-[.site-dark]:ring-site-navy-line',
         coming_soon:
-            'bg-site-soft text-slate-700 ring-1 ring-site-line in-[.site-dark]:bg-site-night in-[.site-dark]:text-site-silver-light in-[.site-dark]:ring-site-navy-line',
+            'bg-site-soft text-slate-700 ring-1 ring-site-line in-[.site-dark]:bg-site-accent in-[.site-dark]:text-site-silver-light in-[.site-dark]:ring-site-navy-line',
     }[status];
 
     return (
@@ -244,7 +244,7 @@ export function CatalogTile({
 
     return (
         <span
-            className={`inline-flex shrink-0 items-center justify-center bg-site-tint text-site-accent-ink in-[.site-dark]:bg-site-navy-light in-[.site-dark]:text-white ${box}`}
+            className={`inline-flex shrink-0 items-center justify-center bg-site-tint text-site-accent-ink in-[.site-dark]:bg-site-accent in-[.site-dark]:text-white ${box}`}
         >
             <Icon className={glyph} aria-hidden />
         </span>
@@ -329,7 +329,7 @@ export function StatusBadge({
                 <span className="relative flex flex-col items-center rounded-b-lg bg-site-lime px-3 pt-4 pb-2 leading-none font-extrabold text-site-night uppercase shadow-[0_8px_16px_rgb(0_15_56/0.35)] [clip-path:polygon(50%_0,100%_14%,100%_100%,0_100%,0_14%)]">
                     <span
                         aria-hidden
-                        className="absolute top-1.5 left-1/2 size-2 -translate-x-1/2 rounded-full bg-site-night"
+                        className="absolute top-1.5 left-1/2 size-2 -translate-x-1/2 rounded-full bg-site-accent"
                     />
                     <span className="text-xl tracking-tight">{trialDays}</span>
                     <span className="mt-0.5 text-[0.625rem] tracking-[0.14em]">
@@ -383,7 +383,7 @@ export function ProductCard({
     return (
         <article className="group relative flex h-full flex-col rounded-2xl bg-white shadow-[0_1px_2px_rgb(7_26_61/0.06),0_12px_28px_-16px_rgb(7_26_61/0.3)] ring-1 ring-site-line transition-[box-shadow,transform,--tw-ring-color] duration-300 hover:-translate-y-1 hover:shadow-[0_2px_4px_rgb(7_26_61/0.08),0_24px_44px_-18px_rgb(7_26_61/0.4)] hover:ring-site-leaf">
             {/* Head: navy, the product's icon, name and summary. */}
-            <div className="site-dark relative overflow-hidden rounded-t-2xl bg-site-navy px-6 pt-6 pb-7 sm:px-7">
+            <div className="site-dark relative overflow-hidden rounded-t-2xl bg-site-accent px-6 pt-6 pb-7 sm:px-7">
                 {/* Two solid rings in the corner, drifting on hover. */}
                 <span
                     aria-hidden
@@ -458,7 +458,7 @@ export function ProductCard({
                     ) : product.status === 'coming_soon' ? (
                         <Link
                             href={waitlistUrl(product.name)}
-                            className={`${action} bg-site-navy text-white hover:bg-site-night`}
+                            className={`${action} bg-site-accent text-white hover:bg-site-navy`}
                         >
                             Join the waitlist
                             <span className="sr-only"> for {name}</span>

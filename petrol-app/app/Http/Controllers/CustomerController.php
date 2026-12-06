@@ -8,6 +8,7 @@ use App\Models\Customer;
 use App\Models\FuelSale;
 use App\Models\PaymentMethod;
 use App\Models\Shift;
+use App\Petrol\Audit;
 use App\Petrol\Credit;
 use App\Petrol\Currencies;
 use App\Petrol\Permissions;
@@ -34,6 +35,7 @@ class CustomerController extends Controller
                 'creditLimitMinor' => $customer->credit_limit_minor,
                 'balanceMinor' => (int) $customer->entries()->sum('amount_minor'),
                 'active' => $customer->active,
+                'needsReview' => $customer->needs_review,
             ]),
             'canManage' => $this->canHere(Permissions::CUSTOMERS_MANAGE),
         ]);
@@ -52,7 +54,9 @@ class CustomerController extends Controller
                 'creditLimitMinor' => $customer->credit_limit_minor,
                 'balanceMinor' => (int) $customer->entries()->sum('amount_minor'),
                 'active' => $customer->active,
+                'needsReview' => $customer->needs_review,
             ],
+            'canManage' => $this->canHere(Permissions::CUSTOMERS_MANAGE),
             'entries' => $customer->entries()->latest('occurred_at')->limit(40)->get()->map(fn (CreditEntry $entry) => [
                 'id' => $entry->id,
                 'kind' => $entry->kind,
@@ -93,6 +97,23 @@ class CustomerController extends Controller
         ]);
 
         return back()->with('success', 'Customer added.');
+    }
+
+    /** Set the credit limit; for a customer added at the pump, this is the review. */
+    public function limit(Request $request, Customer $customer): RedirectResponse
+    {
+        $validated = $request->validate(['credit_limit' => ['required', Money::rule()]]);
+        $before = ['credit_limit_minor' => $customer->credit_limit_minor, 'needs_review' => $customer->needs_review];
+        $customer->forceFill([
+            'credit_limit_minor' => Money::toMinor($validated['credit_limit']),
+            'needs_review' => false,
+        ])->save();
+        app(Audit::class)->record($this->member($request), 'customer.limit_set', $customer, $before, [
+            'credit_limit_minor' => $customer->credit_limit_minor,
+            'needs_review' => false,
+        ], $this->branchId());
+
+        return back()->with('success', "Credit limit for {$customer->name} saved.");
     }
 
     public function pay(Request $request, Customer $customer, Credit $credit): RedirectResponse

@@ -21,7 +21,7 @@ use Illuminate\Support\Collection;
  */
 class Reconciliation
 {
-    public function __construct(private readonly Cashbook $cash) {}
+    public function __construct(private readonly Cashbook $cash, private readonly MeteredCash $metered) {}
 
     /**
      * @return array{
@@ -111,6 +111,11 @@ class Reconciliation
                 'nozzle' => $assignment->nozzle->code,
                 'expected_minor' => $expected,
                 'counted_minor' => $assignment->counted_cash_minor,
+                'status' => $assignment->status,
+                // With sales it is ended (a closing reading), not removed: Shifts::unassign refuses.
+                'has_sales' => $posted->contains(fn ($sale) => $sale->nozzle_id === $assignment->nozzle_id
+                    && $sale->attendant_id === $assignment->attendant_id
+                    && ($sale->assignment_id === $assignment->id || ($sale->assignment_id === null && ($assignment->started_at === null || $sale->sold_at >= $assignment->started_at)))),
             ];
         }
 
@@ -119,6 +124,7 @@ class Reconciliation
         $counted = $countedKnown ? ($shift->counted_drawer_minor ?? 0) + $attendantCounted : null;
 
         return [
+            'billsOnly' => $this->metered->applies($shift),
             'nozzles' => $nozzles,
             'methods' => array_values($methods),
             'cashByCurrency' => $this->cashByCurrency($shift, $posted),
@@ -172,6 +178,14 @@ class Reconciliation
         return $total;
     }
 
+    /** Cash a bills-only station counts from the meter for this assignment, in one currency. */
+    private function meteredIn(Shift $shift, ShiftAssignment $assignment, string $currency): int
+    {
+        $metered = $this->metered->forAssignment($shift, $assignment);
+
+        return $metered !== null && $metered['currency'] === $currency ? $metered['minor'] : 0;
+    }
+
     /**
      * Cash still with an attendant after confirmed handovers. A handover is
      * for the person, so it is taken off their nozzles once, not once per nozzle.
@@ -184,7 +198,7 @@ class Reconciliation
         $expected = [];
         $byAttendant = [];
         foreach ($shift->assignments as $assignment) {
-            $expected[$assignment->id] = $this->attendantCash($posted, $assignment);
+            $expected[$assignment->id] = $this->attendantCash($posted, $assignment) + $this->meteredIn($shift, $assignment, Money::currency());
             $byAttendant[$assignment->attendant_id][] = $assignment->id;
         }
 
@@ -234,6 +248,15 @@ class Reconciliation
         $bookAttendant = 0;
         foreach ($shift->assignments as $assignment) {
             $bookAttendant += $this->attendantCash($posted, $assignment);
+            // Bills-only stations: unrecorded metered litres were sold for cash.
+            $metered = $this->metered->forAssignment($shift, $assignment);
+            if ($metered !== null && $metered['minor'] > 0) {
+                if ($metered['currency'] === $books) {
+                    $bookAttendant += $metered['minor'];
+                } else {
+                    $expected[$metered['currency']] = ($expected[$metered['currency']] ?? 0) + $metered['minor'];
+                }
+            }
         }
         $expected[$books] = ($expected[$books] ?? 0) + $bookAttendant;
         $expected[$books] -= (int) CashTransfer::query()

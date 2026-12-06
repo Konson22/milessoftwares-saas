@@ -348,3 +348,19 @@ it('deletes an expired invitation too', function () {
 
     expect(Invitation::acrossTenants()->count())->toBe(0);
 });
+
+it('neither offers nor accepts a role its application gives out itself', function () {
+    $cashier = $this->role('retail', 'cashier');
+    $cashier->forceFill(['is_invitable' => false])->save();
+
+    $this->actingAs($this->owner->user)->get(workspaceAt('/manage/invitations'))
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('roles', fn ($roles) => collect($roles)->doesntContain('id', $cashier->id)));
+
+    $this->actingAs($this->owner->user)->post(workspaceAt('/manage/invitations'), [
+        'email' => 'amina@example.test',
+        'role_ids' => [$cashier->id],
+        'scope_type' => 'branch',
+        'branch_id' => $this->juba->id,
+    ])->assertSessionHasErrors('role_ids');
+    expect(Invitation::acrossTenants()->count())->toBe(0);
+});

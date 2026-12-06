@@ -12,6 +12,7 @@ import { create as newInvoice } from '@/routes/invoices';
 import { print as receiptPrint } from '@/routes/payment-receipts';
 import { create as newQuotation } from '@/routes/quotations';
 import { show as showSale } from '@/routes/sales';
+import { limit } from '@/routes/customers';
 import { store as pay } from '@/routes/customers/payments';
 
 type Props = {
@@ -23,7 +24,9 @@ type Props = {
         creditLimitMinor: number;
         balanceMinor: number;
         active: boolean;
+        needsReview: boolean;
     };
+    canManage: boolean;
     entries: {
         id: string;
         kind: string;
@@ -52,6 +55,7 @@ export default function CustomerShow({
     methods,
     openShift,
     canCollect,
+    canManage,
 }: Props) {
     const money = useMoney();
     const { currency } = usePage().props;
@@ -91,6 +95,66 @@ export default function CustomerShow({
                 {customer.kind}. Owes {money(customer.balanceMinor)} of a{' '}
                 {money(customer.creditLimitMinor)} limit.
             </p>
+            {(customer.needsReview || canManage) && (
+                <Panel
+                    className={
+                        customer.needsReview
+                            ? 'mb-4 border-amber-300 bg-amber-50'
+                            : 'mb-4'
+                    }
+                >
+                    <PanelHeader
+                        title={
+                            customer.needsReview
+                                ? 'Added at the pump'
+                                : 'Credit limit'
+                        }
+                        description={
+                            customer.needsReview
+                                ? 'An attendant typed this customer in while billing. Their bills go through and are flagged on the shift until you set a credit limit.'
+                                : undefined
+                        }
+                    />
+                    {canManage && (
+                        <PanelBody>
+                            <Form
+                                {...limit.form(customer.id)}
+                                options={{ preserveScroll: true }}
+                                className="flex flex-wrap items-end gap-2"
+                            >
+                                {({ errors, processing }) => (
+                                    <>
+                                        <Field
+                                            id="credit_limit"
+                                            label="Credit limit"
+                                            error={errors.credit_limit}
+                                        >
+                                            <Input
+                                                id="credit_limit"
+                                                name="credit_limit"
+                                                inputMode="decimal"
+                                                defaultValue={(
+                                                    customer.creditLimitMinor /
+                                                    100
+                                                ).toFixed(2)}
+                                                required
+                                            />
+                                        </Field>
+                                        <Button
+                                            type="submit"
+                                            disabled={processing}
+                                        >
+                                            {customer.needsReview
+                                                ? 'Set limit and approve'
+                                                : 'Save limit'}
+                                        </Button>
+                                    </>
+                                )}
+                            </Form>
+                        </PanelBody>
+                    )}
+                </Panel>
+            )}
             <Panel className="mb-4">
                 <PanelHeader title="Ledger" />
                 <PanelBody>

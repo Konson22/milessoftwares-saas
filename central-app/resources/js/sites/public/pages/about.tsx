@@ -98,7 +98,7 @@ export default function About({ canonical }: Props) {
 
             <section aria-labelledby="story-heading" className="bg-white">
                 <div className="mx-auto grid max-w-7xl gap-10 px-4 py-16 sm:px-6 sm:py-24 lg:grid-cols-[1.1fr_1fr] lg:gap-16 lg:px-8">
-                    <div className="site-dark relative overflow-hidden rounded-xl bg-site-navy p-8 shadow-xl shadow-site-night/20 sm:p-10">
+                    <div className="site-dark relative overflow-hidden rounded-xl bg-site-accent p-8 shadow-xl shadow-site-night/20 sm:p-10">
                         <Quote
                             aria-hidden
                             className="absolute -top-2 right-6 size-28 rotate-180 text-site-navy-light"

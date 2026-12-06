@@ -30,9 +30,9 @@ import {
  * least 8:1 on `base`, `deep` and `deeper`; `ink` keeps 6:1 on white.
  */
 const tone = {
-    base: 'bg-site-navy',
-    deep: 'bg-site-navy',
-    deeper: 'bg-site-navy-light',
+    base: 'bg-site-accent',
+    deep: 'bg-site-accent',
+    deeper: 'bg-site-accent',
     ink: 'text-site-accent',
     soft: onBlueSoft,
 };
@@ -557,7 +557,7 @@ function Pricing({
             type="button"
             aria-pressed={annual === value}
             onClick={() => setAnnual(value)}
-            className={`h-10 rounded-md px-4 text-sm font-semibold transition-colors ${annual === value ? 'bg-site-navy text-white' : 'text-site-ink hover:bg-site-tint'}`}
+            className={`h-10 rounded-md px-4 text-sm font-semibold transition-colors ${annual === value ? 'bg-site-accent text-white' : 'text-site-ink hover:bg-site-tint'}`}
         >
             {label}
         </button>

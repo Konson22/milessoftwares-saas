@@ -16,6 +16,7 @@ use App\Models\ShiftException;
 use App\Models\Tank;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Petrol\Cashbook;
 use App\Petrol\Permissions;
 use Carbon\CarbonImmutable;
 use Miles\SharedModuleKit\Envelope;
@@ -86,6 +87,8 @@ function forecourt(): array
         'collection_mode' => 'both',
         'low_stock_percent' => 15,
         'active' => 1,
+        // The tests below record every sale; BillsOnlyTest switches.
+        'sales_entry' => 'every_sale',
     ])->assertSessionHasNoErrors();
 
     test()->post(at('products'), ['name' => 'Petrol', 'code' => 'PMS', 'active' => 1])->assertSessionHasNoErrors();
@@ -185,4 +188,61 @@ function expenseCategory(): string
         'default_type' => 'once',
         'active' => true,
     ])->id);
+}
+
+/**
+ * Forecourt with Amina linked to her own sign-in, a 300.00 bag limit, and
+ * the opener (the manager) as cashier on duty.
+ *
+ * @return array{0: array<string, string>, 1: User, 2: User}
+ */
+function cashDay(): array
+{
+    $yard = forecourt();
+    $manager = auth()->user();
+    test()->post(at('settings/tolerances'), [
+        'fuel_litres' => '2', 'fuel_percent' => '0.5', 'meter_gap_litres' => '0', 'dip_litres' => '20', 'dip_percent' => '0.5',
+        'delivery_litres' => '20', 'delivery_percent' => '0.5', 'reversals_per_shift' => '3', 'bag' => ['SSP' => '300.00'],
+    ]);
+    $amina = test()->platformUser(['name' => 'Amina']);
+    test()->asTenant('acme', fn () => Attendant::query()->whereKey($yard['attendant'])->update(['user_id' => $amina->id]));
+
+    return [$yard, $manager, $amina];
+}
+
+function asAttendant(User $user): void
+{
+    test()->actingAsMember('acme', ['petrol.sales.view', 'petrol.sales.create', 'petrol.shifts.view', 'petrol.cash.view', 'petrol.cash.submit'], user: $user, branch: test()->juba);
+    test()->put(at('branch'), ['branch_id' => test()->juba]);
+}
+
+function rolePermissions(string $role): array
+{
+    $catalog = json_decode((string) file_get_contents(base_path('platform/catalog.json')), true);
+
+    return collect($catalog['roles'])->firstWhere('key', $role)['permissions'];
+}
+
+function asCashier(?User $user = null): User
+{
+    $member = test()->actingAsMember('acme', rolePermissions('cashier'), branch: test()->juba, user: $user);
+    test()->put(at('branch'), ['branch_id' => test()->juba]);
+
+    return $member;
+}
+
+function drawerNow(string $shiftId): int
+{
+    return test()->asTenant('acme', fn () => app(Cashbook::class)->drawer($shiftId));
+}
+
+function attendantSale(array $yard, string $litres): void
+{
+    test()->post(at('sales'), [
+        'nozzle_id' => $yard['nozzle'],
+        'litres' => $litres,
+        'attendant_id' => $yard['attendant'],
+        'collected_by' => 'attendant',
+        'payments' => [['method_id' => $yard['cash'], 'amount' => number_format((float) $litres * 10, 2, '.', '')]],
+    ])->assertSessionHasNoErrors();
 }

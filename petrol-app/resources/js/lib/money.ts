@@ -27,3 +27,10 @@ export function formatMoney(minor: number, currency: string): string {
 
     return `${currency} ${amount}`;
 }
+
+/** 1250 minor units → "12.50", for an input's value. */
+export function toMajor(minor: number, currency: string): string {
+    const decimals = ZERO_DECIMALS.has(currency) ? 0 : 2;
+
+    return (minor / 10 ** decimals).toFixed(decimals);
+}

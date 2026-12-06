@@ -5,7 +5,6 @@ use App\Models\CashTransfer;
 use App\Models\Shift;
 use App\Models\ShiftAssignment;
 use App\Models\ShiftException;
-use App\Models\User;
 use App\Petrol\Cashbook;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -16,43 +15,6 @@ use Inertia\Testing\AssertableInertia as Assert;
 */
 
 beforeEach(fn () => petrolWorkspace());
-
-/**
- * Forecourt with Amina linked to her own sign-in, a 300.00 bag limit, and
- * the opener (the manager) as cashier on duty.
- *
- * @return array{0: array<string, string>, 1: User, 2: User}
- */
-function cashDay(): array
-{
-    $yard = forecourt();
-    $manager = auth()->user();
-    test()->post(at('settings/tolerances'), [
-        'fuel_litres' => '2', 'fuel_percent' => '0.5', 'meter_gap_litres' => '0', 'dip_litres' => '20', 'dip_percent' => '0.5',
-        'delivery_litres' => '20', 'delivery_percent' => '0.5', 'reversals_per_shift' => '3', 'bag' => ['SSP' => '300.00'],
-    ]);
-    $amina = test()->platformUser(['name' => 'Amina']);
-    test()->asTenant('acme', fn () => Attendant::query()->whereKey($yard['attendant'])->update(['user_id' => $amina->id]));
-
-    return [$yard, $manager, $amina];
-}
-
-function asAttendant(User $user): void
-{
-    test()->actingAsMember('acme', ['petrol.sales.view', 'petrol.sales.create', 'petrol.shifts.view', 'petrol.cash.view', 'petrol.cash.submit'], user: $user, branch: test()->juba);
-    test()->put(at('branch'), ['branch_id' => test()->juba]);
-}
-
-function attendantSale(array $yard, string $litres): void
-{
-    test()->post(at('sales'), [
-        'nozzle_id' => $yard['nozzle'],
-        'litres' => $litres,
-        'attendant_id' => $yard['attendant'],
-        'collected_by' => 'attendant',
-        'payments' => [['method_id' => $yard['cash'], 'amount' => number_format((float) $litres * 10, 2, '.', '')]],
-    ])->assertSessionHasNoErrors();
-}
 
 it('tells the attendant their bag is full and takes the cash to the cashier on duty', function () {
     [$yard, $manager, $amina] = cashDay();
@@ -167,4 +129,39 @@ it('offers exactly four roles: admin, branch manager, branch cashier and attenda
         ->and($roles['cashier']['scopes'])->toBe(['branch'])
         ->and($roles['cashier']['permissions'])->toContain('petrol.cash.confirm', 'petrol.staff.attendance', 'petrol.staff.pay')
         ->and($roles['cashier']['permissions'])->not->toContain('petrol.shifts.approve', 'petrol.staff.approve', 'petrol.stock.adjust');
+});
+
+it('keeps the cashier\'s day record of each attendant\'s hand-ins after the shift closes', function () {
+    [$yard, $manager, $amina] = cashDay();
+    asAttendant($amina);
+    attendantSale($yard, '30');
+    $this->post(at('cash/remittances'), ['amount' => '200.00', 'currency' => 'SSP'])->assertSessionHasNoErrors();
+    $handIn = $this->asTenant('acme', fn () => CashTransfer::query()->sole());
+
+    manager($manager);
+    $this->post(at("cash/transfers/{$handIn->id}/confirm"), ['counted' => '200.00'])->assertSessionHasNoErrors();
+    $assignment = $this->asTenant('acme', fn () => ShiftAssignment::query()->sole());
+    $this->post(at("shifts/{$yard['shift']}/submit"), [
+        'counted_drawer' => '300.00',
+        'closings' => [['nozzle_id' => $yard['nozzle'], 'reading' => '1030']],
+        'counts' => [['id' => $assignment->id, 'amount' => '100.00']],
+    ])->assertSessionHasNoErrors();
+
+    // A branch cashier (no reports) opens the day's record.
+    $cashier = $this->platformUser(['name' => 'Deng Cashier']);
+    $this->actingAsMember('acme', ['petrol.cash.view', 'petrol.cash.confirm'], user: $cashier, branch: $this->juba);
+    $this->put(at('branch'), ['branch_id' => $this->juba]);
+    $this->get(at('cash/records'))->assertInertia(fn (Assert $page) => $page
+        ->component('cash/records')
+        ->where('shifts.0.id', $yard['shift'])
+        ->where('handIns.0.attendant', 'Amina')
+        ->where('handIns.0.countedMinor', 20000)
+        ->where('attendants.0.name', 'Amina')
+        ->where('attendants.0.currencies.0.handedInMinor', 20000)
+        ->where('attendants.0.currencies.0.countedAtCloseMinor', 10000)
+        ->where('attendants.0.currencies.0.heldMinor', 0));
+
+    // Another day: nothing; a day in the future is refused for today.
+    $this->get(at('cash/records?date=2020-01-01'))->assertInertia(fn (Assert $page) => $page->where('handIns', []));
+    $this->get(at('cash/records?date=2999-01-01'))->assertInertia(fn (Assert $page) => $page->where('date', $page->toArray()['props']['today']));
 });

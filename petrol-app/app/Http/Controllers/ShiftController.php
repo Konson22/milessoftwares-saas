@@ -166,6 +166,8 @@ class ShiftController extends Controller
                 ->map(fn (AttendantStation $row) => ['id' => $row->attendant->id, 'name' => $row->attendant->name])->values(),
             'nozzles' => Nozzle::query()->where('branch_id', $branchId)->where('status', Nozzle::ACTIVE)->orderBy('code')->get(['id', 'name', 'code']),
             'canOpen' => $this->canHere(Permissions::SHIFTS_OPEN),
+            // Putting attendants on pumps is the manager's; a cashier opens and closes shifts.
+            'canAssign' => $this->canHere(Permissions::ASSIGNMENTS_CREATE),
             'canClose' => $this->canHere(Permissions::SHIFTS_CLOSE),
             'canApprove' => $this->canHere(Permissions::SHIFTS_APPROVE),
             'canCorrect' => $this->canHere(Permissions::METERS_CORRECT),

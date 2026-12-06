@@ -28,7 +28,7 @@ class StationSetup
     ) {}
 
     /**
-     * @param  array{code: string, collection_mode: string, low_stock_percent: int, hours: ?string, notes: ?string, active: bool, operations?: array{fuel: bool, service: bool, store: bool}, shared_pumps?: bool, dispense_during_receiving?: bool, water_alert_mm?: ?int, calibration_interval_days?: ?int}  $input
+     * @param  array{code: string, collection_mode: string, low_stock_percent: int, hours: ?string, notes: ?string, active: bool, operations?: array{fuel: bool, service: bool, store: bool}, shared_pumps?: bool, dispense_during_receiving?: bool, water_alert_mm?: ?int, calibration_interval_days?: ?int, sales_entry?: string}  $input
      */
     public function saveStation(string $branchId, array $input, User $by): Station
     {
@@ -64,6 +64,9 @@ class StationSetup
                     'service' => $input['operations']['service'],
                     'store' => $input['operations']['store'],
                 ];
+            }
+            if (array_key_exists('sales_entry', $input)) {
+                $station->sales_entry = $input['sales_entry'];
             }
             if (array_key_exists('shared_pumps', $input)) {
                 $station->shared_pumps = (bool) $input['shared_pumps'];

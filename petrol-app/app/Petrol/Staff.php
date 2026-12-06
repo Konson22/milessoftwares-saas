@@ -30,7 +30,7 @@ use Miles\PlatformClient\Events\Outbox;
  */
 class Staff
 {
-    public const POSITIONS = ['attendant', 'cashier', 'supervisor', 'manager', 'guard', 'cleaner', 'mechanic', 'other'];
+    public const POSITIONS = ['attendant', 'cashier', 'supervisor', 'manager', 'driver', 'guard', 'cleaner', 'mechanic', 'other'];
 
     public const BASES = ['none', 'monthly', 'daily'];
 

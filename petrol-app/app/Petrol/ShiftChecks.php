@@ -56,7 +56,12 @@ class ShiftChecks
                     'reversed_dispensed_milli' => $row['reversed'],
                 ],
             ];
-            if (abs($difference) <= $tolerances->fuel($row['dispensed'])) {
+            // Bills-only: litres beyond the bills were sold for cash, and the
+            // attendant's cash count carries them. Only bills above the meter are wrong.
+            $inside = $figures['billsOnly']
+                ? $difference >= -$tolerances->fuel($row['dispensed'])
+                : abs($difference) <= $tolerances->fuel($row['dispensed']);
+            if ($inside) {
                 if (ShiftException::query()->where('dedupe_key', $key)->exists()) {
                     $this->exceptions->raise($shift->branch_id, $shift, 'fuel_variance', ShiftException::WARNING,
                         $row['code'].': the corrected figures are now inside the station tolerance.', $by, $key, $facts);

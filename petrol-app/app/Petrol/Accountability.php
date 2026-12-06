@@ -376,7 +376,9 @@ class Accountability
                     });
             })
             ->sum('quantity_milli');
-        if ($dispensed !== $sold) {
+        // Bills-only stations record only billed fuel; the rest of the interval is the attendant's cash.
+        $billsOnly = Station::billsOnlyAt($shift->branch_id);
+        if ($billsOnly ? $sold > $dispensed : $dispensed !== $sold) {
             $this->exceptions->open(
                 $shift,
                 $assignment->id,

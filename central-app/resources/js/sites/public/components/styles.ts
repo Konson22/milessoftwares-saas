@@ -16,15 +16,19 @@ const base =
 
 export const button = {
     /** Main action on white: the logo blue, white text (5.5:1). */
-    primary: `${base} bg-site-accent text-white hover:bg-site-accent-hover`,
+    primary: `${base} bg-site-accent text-white hover:bg-site-accent-hover in-[.site-dark]:bg-white in-[.site-dark]:text-site-accent in-[.site-dark]:hover:bg-site-tint`,
     /** Emphasised alternative on white (Request a demo): dark logo green. */
-    green: `${base} bg-site-green text-white shadow-sm hover:bg-site-green-hover`,
+    green: `${base} bg-site-green text-site-navy shadow-sm hover:bg-site-green-hover`,
     /** Strong secondary action on light. */
-    dark: `${base} bg-site-navy text-white hover:bg-site-night`,
+    dark: `${base} bg-site-accent text-white hover:bg-site-navy`,
     /** Main action on the navy hero or a band: the logo green, navy text (6.8:1). */
     light: `${base} bg-site-lime text-site-navy hover:bg-site-lime-hover`,
     /** Secondary action on navy: a white outline. */
-    outlineDark: `${base} border border-white text-white hover:bg-site-navy-light`,
+    outlineDark: `${base} border border-white text-white hover:bg-site-navy`,
+    /** Main action on the blue hero: the logo yellow, navy text (9:1). */
+    yellow: `${base} bg-site-gold text-site-navy shadow-sm hover:bg-white`,
+    /** Secondary action on the blue hero: a yellow outline, white text. */
+    outlineYellow: `${base} border-2 border-site-gold text-white hover:bg-site-gold hover:text-site-navy`,
     /** Secondary action on white or silver: a blue outline. */
     outline: `${base} border border-site-accent bg-white text-site-accent hover:bg-site-tint`,
 };
@@ -44,7 +48,7 @@ export const type = {
     hero: 'text-[2rem] leading-[1.1] sm:text-[2.5rem] lg:text-[3.25rem]',
     section: 'text-[1.625rem] leading-tight sm:text-3xl lg:text-[2.25rem]',
     subheading: 'text-lg leading-snug sm:text-xl',
-    lead: 'text-base leading-relaxed text-pretty text-site-muted sm:text-lg in-[.site-dark]:text-slate-300',
+    lead: 'text-base leading-relaxed text-pretty text-site-muted sm:text-lg in-[.site-dark]:text-white',
     body: 'text-base leading-relaxed text-site-body',
     caption: 'text-sm leading-normal text-site-muted',
 };
@@ -79,11 +83,11 @@ export const railItem =
 
 /** Pale blue square behind a blue icon. */
 export const iconChip =
-    'bg-site-tint text-site-accent inline-flex shrink-0 items-center justify-center rounded-lg in-[.site-dark]:bg-site-navy-light in-[.site-dark]:text-white';
+    'bg-site-tint text-site-accent inline-flex shrink-0 items-center justify-center rounded-lg in-[.site-dark]:bg-site-navy in-[.site-dark]:text-white';
 
 /** A solid navy band: headings, labels and links inside switch to their light forms. */
 export const darkBand =
-    'site-dark relative isolate overflow-hidden bg-site-navy text-slate-300';
+    'site-dark relative isolate overflow-hidden bg-site-accent text-white';
 
 /**
  * Colour pairs for icon boxes, taken in turn by a row of features: dark
@@ -91,8 +95,8 @@ export const darkBand =
  * one shade. Icons keep 3:1 on their box.
  */
 export const tints = [
-    'bg-site-tint text-site-accent in-[.site-dark]:bg-site-navy-light in-[.site-dark]:text-white',
-    'bg-site-leaf-tint text-site-accent-hover in-[.site-dark]:bg-site-navy-light in-[.site-dark]:text-white',
+    'bg-site-tint text-site-accent in-[.site-dark]:bg-site-navy in-[.site-dark]:text-white',
+    'bg-site-leaf-tint text-site-accent-hover in-[.site-dark]:bg-site-navy in-[.site-dark]:text-white',
 ] as const;
 
 /** A small status label (Early access, Coming soon). */

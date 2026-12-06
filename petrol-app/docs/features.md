@@ -38,6 +38,8 @@ Approving a shift is **operational closure**: the drawer is counted and the shif
 
 Per attendant and per currency the system shows cash sold, handed in, waiting to be counted, counted short, and still in the bag. The station's bag limit (Settings → Tolerances, per currency, blank = no limit) marks a bag as full, warns the attendant on the sell screen, and flags them on the cash desk. A shift cannot be submitted while a hand-in waits to be counted. Cash still not accounted for after closing raises a critical *attendant cash held* exception per attendant and currency. Hand-ins need the connection: the phone never queues them.
 
+**Hand-in records** (Finance → Hand-in records, for cashiers and anyone with the cash report) keep the cashier's record of any business day after its shifts close: per attendant the cash taken at the pump, number of hand-ins, handed in, counted at closing, short and still held, with totals per currency; then every hand-in with its time, shift, who received it, brought and counted amounts and status. Day before/after, a date picker, and Print.
+
 **Staff.** Station staff are the people placed at the station (attendants, cashiers, supervisors, guards and so on), each with a position and optional pay terms: monthly or daily, a rate and a currency.
 
 - **Attendance** is a register per day: present, late, absent, leave or off, with a note. One mark per person per day; marking again changes it, and every change is audited. Days that have not come cannot be marked. Each person's month shows the count of each status and the days they worked a pump according to the shift records.
@@ -117,14 +119,44 @@ Exactly one station in a company is the Main Branch. The branch row stays in Mil
 
 ## Who can do what
 
-Four roles (catalog 1.7.0). All are delegable.
+Four roles (catalog 1.9.1). All are delegable.
 
 | Role | Scope | What they do |
 | --- | --- | --- |
 | Admin | Organisation only | Every permission at every station. |
 | Branch manager | Branch only | Everything at their station: sales and voids, shifts and approvals, pumps, tanks and stock, receiving, prices, cash and safes, purchases and supplier payments, staff (attendance, pay, advances and approving them), settings and reports. Not the company-wide currency list or expense categories. |
-| Branch cashier | Branch only | Runs the cash desk: sells, opens and closes shifts, records meter readings, counts and confirms or refuses hand-ins, moves cash to the safe, banks it and reconciles, records expenses, marks attendance, and records staff pay and advances. Cannot approve pay, advances or a shift. |
-| Attendant | Organisation or branch | Mobile app only. Sells, views the shift, hands cash in to the cashier, starts and confirms a handover, and records meter readings and dips. A member whose only role is Attendant gets a "use the mobile app" page on the web (`RequireWebRole`). |
+| Branch cashier | Branch only | Runs the cash desk: sells, opens and closes shifts, records meter readings, counts and confirms or refuses hand-ins, moves cash to the safe, banks it and reconciles, records expenses, marks attendance, and records staff pay and advances. Takes fuel orders and receives the cash paid on delivery. Cannot put attendants on pumps (assign, reassign, hand over), approve pay, advances or a shift, or dispatch orders and manage delivery vehicles. |
+| Attendant | Organisation or branch | Added by an admin or branch manager from Staff (not offered on the workspace's Invitations page: `"invitable": false`). Mobile app only. Bills fuel to customers (or sells, at a station that records every sale), views the shift and hands cash in to the cashier. No meter readings, dips or handovers: the cashier or manager does those. A member whose only role is Attendant gets a "use the mobile app" page on the web (`RequireWebRole`). |
+
+**Moving to 1.9.1.** 1.9.1 adds fuel orders and delivery vehicles: `orders.view`, `orders.create`, `orders.dispatch`, `orders.collect` and `fleet.manage`. Admin and Branch manager get all five; Branch cashier gets view, create and collect. Publish the catalog, then `php artisan platform:catalog-reassign petrol`. Putting attendants on pumps now needs `assignments.create` (it used to accept `shifts.open` too), so a cashier who opens the shift no longer assigns the pumps. Attendant is marked `"invitable": false`, so Central's Invitations page no longer offers it (needs Central's `is_invitable` migration first).
+
+**Moving to 1.8.0.** 1.8.0 takes meter readings, dips and handovers away from Attendant. Publish the catalog, then `php artisan platform:catalog-reassign petrol --dry-run` and without `--dry-run`, so people holding Attendant lose them.
+
+## Pump readings at handovers and breaks
+
+On the Handovers page the meter reading is optional (hand over, reassign, end dispensing, break, return). Left blank, the app takes the last known meter: the assignment's opening plus the litres recorded on it since (posted sales and approved test draws), or the break's reading plus what any cover recorded (`App\Petrol\MeterEstimate`). At a bills-only station that puts no unbilled cash on anyone. Each estimate raises a `reading_estimated` warning on the shift's exceptions, for a manager to check against the meter and correct.
+
+## Cash desk
+
+The cashier's place to receive the attendants' cash. It is first under Operations in the menu, the home page shows how many hand-ins wait to be counted (and what came in today), and on the phone it is the Cash desk tab for anyone who confirms cash (attendants keep My cash).
+
+## Fuel orders and delivery vehicles
+
+A station that delivers fuel keeps its tankers and trucks under Delivery vehicles (name, plate, how many litres it carries, the usual driver; a staff member with the Driver position is listed first). A customer's order (Fuel orders) goes:
+
+1. **New**: the customer (from Customers), the fuel, the litres, where to deliver, a phone on site, when it is wanted, and how they pay: on their account, or cash on delivery.
+2. **Scheduled**: a vehicle and a driver, and when it leaves. An order larger than the vehicle carries is refused. Can be changed until loading.
+3. **On the road**: the vehicle is filled at a pump. That loading is the sale: recorded on the nozzle, under the attendant on it, billed to the customer's account with the order number as reference, so meters, tank stock and the customer's balance stay right (at a bills-only station it is one of the bills, not the attendant's cash). On account the credit limit applies; cash on delivery may go past it.
+4. **Delivered**: who received it.
+5. Cash on delivery: the cashier records what the driver brings back (Receive cash). It is a customer payment into the open shift's drawer and comes off the customer's account.
+
+An order is cancelled only before loading; after loading, the sale is voided the usual way. The phone shows the orders with a Call button, Delivered and Receive cash; taking, scheduling and loading are on the web (`App\Petrol\FuelOrders`).
+
+## Sales recorded: bills only
+
+Stations are bills-only by default (Settings, "Sales recorded"). Attendants enter only fuel billed to a customer; fuel paid in cash is not entered. At a closing reading (handover or shift close) each assignment's metered litres, less its bills, test draws and dispensed reversals, at the price in force, are cash the attendant owes (App\Petrol\MeteredCash). That figure feeds the reconciliation, the attendant's bag and the closing count. Litres beyond the bills raise no fuel-variance exception; bills above the meter do. Hand-ins are taken mid-shift without checking against the bag, which the station cannot know before a reading. A station that records every sale on a till switches back to "Every sale".
+
+Attendants may type a customer name instead of picking one. A name that matches an existing customer bills them, under their credit limit. A new name creates a customer marked "added at the pump": their bills go through, each raising an `unreviewed_credit` warning on the shift, until a manager sets a credit limit on the customer page.
 
 **Moving to 1.7.0.** 1.7.0 removes the Accountant and Service bay attendant roles and adds Branch cashier. Run each step with `--dry-run` first:
 

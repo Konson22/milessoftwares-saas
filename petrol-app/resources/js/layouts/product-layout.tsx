@@ -1,5 +1,4 @@
 import { usePage } from '@inertiajs/react';
-import { ModalRoot, ModalStackProvider } from '@inertiaui/modal-react';
 import { ArrowLeft, Fuel, Landmark } from 'lucide-react';
 import { useCallback } from 'react';
 import type { PropsWithChildren } from 'react';
@@ -54,7 +53,7 @@ export default function ProductLayout({ children }: PropsWithChildren) {
     const searches = useCallback(() => [], []);
 
     return (
-        <ModalStackProvider>
+        <>
             <AppShell
                 flash={flash.success}
                 crumbs={crumbsFor(
@@ -119,8 +118,7 @@ export default function ProductLayout({ children }: PropsWithChildren) {
             >
                 {children}
             </AppShell>
-            <ModalRoot />
             <ConfirmHost />
-        </ModalStackProvider>
+        </>
     );
 }

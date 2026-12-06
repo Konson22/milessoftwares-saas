@@ -61,6 +61,8 @@ class InvitationController extends Controller
                 ->get()
                 ->flatMap(fn (Application $application) => ApplicationRole::query()
                     ->where('catalog_version_id', $application->current_catalog_version_id)
+                    // Roles an app gives out itself (petrol's Attendant) are not offered here.
+                    ->where('is_invitable', true)
                     ->orderBy('sensitivity')
                     ->get()
                     ->map(fn (ApplicationRole $role) => [
@@ -107,6 +109,7 @@ class InvitationController extends Controller
         ]);
 
         $proposed = ProposedAccess::fromInput($validated);
+        ProposedAccess::assertInvitable($proposed);
 
         try {
             $this->attempt(fn () => $this->invitations->invite($inviter, $validated['email'], $proposed, (bool) ($validated['acknowledge_sod'] ?? false)), 'email');

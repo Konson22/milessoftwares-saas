@@ -11,8 +11,10 @@ use App\Http\Controllers\CashDeskController;
 use App\Http\Controllers\CurrencyController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DeliveryController;
+use App\Http\Controllers\DeliveryVehicleController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\FinanceController;
+use App\Http\Controllers\FuelOrderController;
 use App\Http\Controllers\HandoverController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\InventoryController;
@@ -140,8 +142,8 @@ Route::prefix(app(PlatformConfig::class)->path())
                 Route::get('assignments', [ShiftController::class, 'assignments'])->name('assignments.index');
             });
             Route::post('shifts', [ShiftController::class, 'store'])->middleware('branch.can:'.Permissions::SHIFTS_OPEN)->name('shifts.store');
-            Route::post('shifts/{shift}/assignments', [ShiftController::class, 'assign'])->middleware('branch.can:'.Permissions::SHIFTS_OPEN.','.Permissions::ASSIGNMENTS_CREATE)->whereUuid('shift')->name('shifts.assignments.store');
-            Route::delete('shifts/{shift}/assignments/{assignment}', [ShiftController::class, 'unassign'])->middleware('branch.can:'.Permissions::SHIFTS_OPEN)->whereUuid(['shift', 'assignment'])->name('shifts.assignments.destroy');
+            Route::post('shifts/{shift}/assignments', [ShiftController::class, 'assign'])->middleware('branch.can:'.Permissions::ASSIGNMENTS_CREATE)->whereUuid('shift')->name('shifts.assignments.store');
+            Route::delete('shifts/{shift}/assignments/{assignment}', [ShiftController::class, 'unassign'])->middleware('branch.can:'.Permissions::ASSIGNMENTS_CREATE)->whereUuid(['shift', 'assignment'])->name('shifts.assignments.destroy');
             Route::post('shifts/{shift}/submit', [ShiftController::class, 'submit'])->middleware('branch.can:'.Permissions::SHIFTS_CLOSE)->whereUuid('shift')->name('shifts.submit');
             Route::post('shifts/{shift}/review', [ShiftController::class, 'review'])->middleware('branch.can:'.Permissions::SHIFTS_APPROVE)->whereUuid('shift')->name('shifts.review');
             Route::post('shifts/{shift}/approve', [ShiftController::class, 'approve'])->middleware('branch.can:'.Permissions::SHIFTS_APPROVE)->whereUuid('shift')->name('shifts.approve');
@@ -176,10 +178,21 @@ Route::prefix(app(PlatformConfig::class)->path())
             Route::post('reversals/{reversal}/reject', [SaleController::class, 'rejectReversal'])->middleware('branch.can:'.Permissions::SHIFTS_APPROVE)->whereUuid('reversal')->name('reversals.reject');
 
             Route::middleware('branch.can:'.Permissions::CUSTOMERS_VIEW)->group(function () {
+                Route::get('orders', [FuelOrderController::class, 'index'])->middleware('branch.can:'.Permissions::ORDERS_VIEW.','.Permissions::ORDERS_CREATE.','.Permissions::ORDERS_DISPATCH.','.Permissions::ORDERS_COLLECT)->name('orders.index');
+                Route::post('orders', [FuelOrderController::class, 'store'])->middleware('branch.can:'.Permissions::ORDERS_CREATE)->name('orders.store');
+                Route::post('orders/{order}/schedule', [FuelOrderController::class, 'schedule'])->middleware('branch.can:'.Permissions::ORDERS_DISPATCH)->whereUuid('order')->name('orders.schedule');
+                Route::post('orders/{order}/load', [FuelOrderController::class, 'load'])->middleware('branch.can:'.Permissions::ORDERS_DISPATCH)->whereUuid('order')->name('orders.load');
+                Route::post('orders/{order}/deliver', [FuelOrderController::class, 'deliver'])->middleware('branch.can:'.Permissions::ORDERS_DISPATCH.','.Permissions::ORDERS_COLLECT)->whereUuid('order')->name('orders.deliver');
+                Route::post('orders/{order}/collect', [FuelOrderController::class, 'collect'])->middleware('branch.can:'.Permissions::ORDERS_COLLECT)->whereUuid('order')->name('orders.collect');
+                Route::post('orders/{order}/cancel', [FuelOrderController::class, 'cancel'])->middleware('branch.can:'.Permissions::ORDERS_CREATE)->whereUuid('order')->name('orders.cancel');
+                Route::get('fleet', [DeliveryVehicleController::class, 'index'])->middleware('branch.can:'.Permissions::FLEET_MANAGE.','.Permissions::ORDERS_DISPATCH)->name('fleet.index');
+                Route::post('fleet', [DeliveryVehicleController::class, 'store'])->middleware('branch.can:'.Permissions::FLEET_MANAGE)->name('fleet.store');
+                Route::put('fleet/{vehicle}', [DeliveryVehicleController::class, 'update'])->middleware('branch.can:'.Permissions::FLEET_MANAGE)->whereUuid('vehicle')->name('fleet.update');
                 Route::get('customers', [CustomerController::class, 'index'])->name('customers.index');
                 Route::get('customers/{customer}', [CustomerController::class, 'show'])->whereUuid('customer')->name('customers.show');
             });
             Route::post('customers', [CustomerController::class, 'store'])->middleware('branch.can:'.Permissions::CUSTOMERS_MANAGE)->name('customers.store');
+            Route::put('customers/{customer}/limit', [CustomerController::class, 'limit'])->middleware('branch.can:'.Permissions::CUSTOMERS_MANAGE)->whereUuid('customer')->name('customers.limit');
             Route::post('customers/{customer}/payments', [CustomerController::class, 'pay'])->middleware(['branch.can:'.Permissions::CUSTOMERS_MANAGE, 'throttle:60,1'])->whereUuid('customer')->name('customers.payments.store');
 
             // Quotations, invoices and receipts: viewing with the customers, the rest with customers.manage.
@@ -285,6 +298,7 @@ Route::prefix(app(PlatformConfig::class)->path())
             Route::post('staff/payments/{payment}/approve', [StaffDeskController::class, 'approvePayment'])->middleware('branch.can:'.Permissions::STAFF_APPROVE)->whereUuid('payment')->name('staff.payments.approve');
             Route::post('staff/payments/{payment}/reject', [StaffDeskController::class, 'rejectPayment'])->middleware('branch.can:'.Permissions::STAFF_APPROVE)->whereUuid('payment')->name('staff.payments.reject');
             Route::get('cash/mine', [CashDeskController::class, 'mine'])->middleware('branch.can:'.Permissions::CASH_SUBMIT)->name('cash.mine');
+            Route::get('cash/records', [CashDeskController::class, 'records'])->middleware('branch.can:'.Permissions::CASH_CONFIRM.','.Permissions::CASH_REPORT)->name('cash.records');
             Route::get('cash/desk', [CashDeskController::class, 'desk'])->middleware('branch.can:'.Permissions::CASH_CONFIRM)->name('cash.desk');
             Route::post('cash/desk/take', [CashDeskController::class, 'take'])->middleware('branch.can:'.Permissions::CASH_CONFIRM)->name('cash.desk.take');
             Route::post('cash/remittances', [CashController::class, 'remit'])->middleware('branch.can:'.Permissions::CASH_SUBMIT)->name('cash.remit');

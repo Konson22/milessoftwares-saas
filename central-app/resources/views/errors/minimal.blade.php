@@ -183,7 +183,7 @@
         <main>
             <a class="brand" href="{{ PlatformHosts::url(PlatformHosts::root()) }}">
                 <picture>
-                    <source srcset="/images/logo-with-text-light.png?v=20261129b" media="(prefers-color-scheme: dark)">
+                    <source srcset="/images/logo-with-text-light.png?v=20261206" media="(prefers-color-scheme: dark)">
                     <img src="/images/logo-with-text.png?v=20261129b" alt="Miles Global Softwares">
                 </picture>
             </a>

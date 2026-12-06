@@ -37,7 +37,7 @@ export default function Platform({ canonical }: Props) {
               The navy hero: the copy and actions on the left; the
               workspace picture on the right from `lg`.
             */}
-            <section className="site-dark relative isolate overflow-hidden bg-site-navy text-slate-200">
+            <section className="site-dark relative isolate overflow-hidden bg-site-accent text-white">
                 <div
                     aria-hidden
                     className="pointer-events-none absolute -top-24 -right-24 -z-10 hidden size-[28rem] rounded-full border-[28px] border-site-navy-light lg:block"
@@ -54,7 +54,7 @@ export default function Platform({ canonical }: Props) {
                                 One connected workspace.
                             </span>
                         </h1>
-                        <p className="mt-5 max-w-xl text-base leading-relaxed text-pretty text-slate-200 sm:text-lg">
+                        <p className="mt-5 max-w-xl text-base leading-relaxed text-pretty text-white sm:text-lg">
                             One account, one team and one set of permissions for
                             every Miles Global Softwares application you use.
                         </p>
@@ -126,14 +126,14 @@ export default function Platform({ canonical }: Props) {
                             aria-labelledby={`${group.id}-heading`}
                             className={`${cardSurface} flex scroll-mt-24 flex-col overflow-hidden`}
                         >
-                            <div className="site-dark relative overflow-hidden bg-site-navy px-7 pt-8 pb-7 sm:px-9">
+                            <div className="site-dark relative overflow-hidden bg-site-accent px-7 pt-8 pb-7 sm:px-9">
                                 <h2
                                     id={`${group.id}-heading`}
                                     className={`relative text-2xl ${display}`}
                                 >
                                     {group.title}
                                 </h2>
-                                <p className="relative mt-2 max-w-lg text-sm leading-relaxed text-slate-200 sm:text-base">
+                                <p className="relative mt-2 max-w-lg text-sm leading-relaxed text-white sm:text-base">
                                     {group.lead}
                                 </p>
                                 <span
@@ -198,9 +198,9 @@ export default function Platform({ canonical }: Props) {
 const workspaceApps = ['Finance', 'Retail', 'HR'];
 const team = [
     { initials: 'AK', tone: 'bg-site-accent-ink' },
-    { initials: 'MJ', tone: 'bg-site-accent-deep' },
+    { initials: 'MJ', tone: 'bg-site-accent' },
     { initials: 'SD', tone: 'bg-site-accent' },
-    { initials: 'RT', tone: 'bg-site-accent-deep' },
+    { initials: 'RT', tone: 'bg-site-accent' },
 ];
 const roles = ['Owner', 'Cashier · Main branch', 'Accountant'];
 
@@ -212,7 +212,7 @@ function WorkspacePicture() {
     return (
         <div aria-hidden className="relative mx-auto max-w-md py-8">
             <div className="relative rotate-[-2deg] rounded-xl bg-white shadow-2xl ring-1 ring-site-navy-line">
-                <div className="flex items-center gap-3 rounded-t-xl bg-site-accent-deep px-6 py-4">
+                <div className="flex items-center gap-3 rounded-t-xl bg-site-accent px-6 py-4">
                     <span className="aspect-square w-4 bg-site-lime [clip-path:polygon(0_0,100%_0,58%_50%,58%_100%,26%_100%,26%_50%,0_50%)]" />
                     <span className="font-semibold text-white">
                         Your workspace
@@ -221,7 +221,7 @@ function WorkspacePicture() {
                         {[0, 1, 2].map((i) => (
                             <i
                                 key={i}
-                                className="size-2 rounded-full bg-site-navy-line"
+                                className="size-2 rounded-full bg-site-accent-line"
                             />
                         ))}
                     </span>

@@ -35,7 +35,10 @@ class Credit
         return (int) CreditEntry::query()->where('customer_id', $customerId)->sum(DB::raw('coalesce(reporting_amount_minor, amount_minor)'));
     }
 
-    public function charge(Customer $customer, string $branchId, FuelSale $sale, int $amount, User $by): void
+    /**
+     * @param  bool  $overLimit  a cash-on-delivery order: the cash comes back with the driver, so the limit does not stop the loading
+     */
+    public function charge(Customer $customer, string $branchId, FuelSale $sale, int $amount, User $by, bool $overLimit = false): void
     {
         $locked = Customer::query()->whereKey($customer->id)->lockForUpdate()->firstOrFail();
         $currency = $sale->currency ?: Money::currency();
@@ -57,7 +60,8 @@ class Credit
         }
         $available = $locked->credit_limit_minor - $this->balance($locked->id);
 
-        if ($snapshot['reporting_minor'] > $available) {
+        // Added at the pump and not yet given a limit: billed, and flagged by Sales.
+        if (! $locked->needs_review && ! $overLimit && $snapshot['reporting_minor'] > $available) {
             throw ValidationException::withMessages([
                 'payments' => 'This sale would pass the credit limit. '.Money::format(max(0, $available)).' is still available.',
             ]);

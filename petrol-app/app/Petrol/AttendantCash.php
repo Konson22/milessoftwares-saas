@@ -29,6 +29,8 @@ use App\Support\Volume;
  */
 class AttendantCash
 {
+    public function __construct(private readonly MeteredCash $metered) {}
+
     /**
      * One row per attendant who worked the shift.
      *
@@ -100,6 +102,12 @@ class AttendantCash
                     }
                 }
             }
+            // Bills-only stations: what the meter shows beyond the bills was sold for cash.
+            $metered = $this->metered->forAttendant($shift, $id);
+            foreach ($metered as $code => $minor) {
+                $cash[$code] = ($cash[$code] ?? 0) + $minor;
+            }
+            $meterOpen = $this->metered->stillOpen($shift, $id);
             $theirs = $transfers->where('source_id', $id);
             $codes = array_unique([...array_keys($cash), ...$theirs->map(fn (CashTransfer $t) => $t->currency ?: $books)->all(), ...($closing->has($id) ? [$books] : [])]);
             sort($codes);
@@ -112,10 +120,15 @@ class AttendantCash
                 $pending = (int) $inCode->where('status', CashTransfer::PENDING)->sum('declared_minor');
                 $atClose = $code === $books ? (int) $closing->get($id, 0) : 0;
                 $held = ($cash[$code] ?? 0) - $handed - $atClose;
+                // Bills-only, meter not read yet: the bag is not known, never below nothing.
+                if ($meterOpen) {
+                    $held = max(0, $held);
+                }
                 $limit = $tolerances->bag($code);
                 $currencies[] = [
                     'currency' => $code,
                     'cashSoldMinor' => $cash[$code] ?? 0,
+                    'meteredMinor' => $metered[$code] ?? 0,
                     'handedInMinor' => $handed,
                     'countedAtCloseMinor' => $atClose,
                     'pendingMinor' => $pending,
@@ -126,6 +139,7 @@ class AttendantCash
                     'limitMinor' => $limit,
                     'overLimit' => $limit > 0 && $held - $pending >= $limit,
                     'handIns' => $settled->count(),
+                    'meterOpen' => $meterOpen,
                 ];
             }
             $rows[] = [
@@ -140,6 +154,7 @@ class AttendantCash
                     return ['kind' => $kind, 'currency' => $currency, 'minor' => $minor];
                 })->sortBy(['currency', 'kind'])->values()->all(),
                 'currencies' => $currencies,
+                'meterOpen' => $meterOpen,
                 'overLimit' => collect($currencies)->contains('overLimit', true),
                 'holding' => collect($currencies)->contains(fn (array $c) => $c['heldMinor'] > 0),
             ];

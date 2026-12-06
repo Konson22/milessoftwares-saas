@@ -135,7 +135,7 @@ function Brand({ light = false }: { light?: boolean }) {
             <img
                 src={
                     light
-                        ? '/images/logo-site-light.webp?v=20261129b'
+                        ? '/images/logo-site-light.webp?v=20261206'
                         : '/images/logo-site.webp?v=20261129b'
                 }
                 alt="Miles Global Softwares"
@@ -307,7 +307,7 @@ function ContactStrip({ folded }: { folded: boolean }) {
 
     return (
         <div
-            className={`site-dark overflow-hidden bg-site-navy text-xs text-slate-200 transition-[height] duration-300 sm:text-[13px] ${folded ? 'h-0' : 'h-9'}`}
+            className={`site-dark overflow-hidden bg-site-accent text-xs text-white transition-[height] duration-300 sm:text-[13px] ${folded ? 'h-0' : 'h-9'}`}
             inert={folded}
         >
             <div
@@ -355,7 +355,7 @@ function ContactStrip({ folded }: { folded: boolean }) {
                     </li>
                 </ul>
                 <div className="flex shrink-0 items-center gap-2">
-                    <span className="hidden text-slate-300 sm:inline">
+                    <span className="hidden text-white sm:inline">
                         Follow us
                     </span>
                     {socialLinks.map((link) => (
@@ -363,7 +363,7 @@ function ContactStrip({ folded }: { folded: boolean }) {
                             key={link.name}
                             link={link}
                             small
-                            className="text-white hover:bg-site-navy-light hover:text-site-highlight"
+                            className="text-white hover:bg-site-navy hover:text-site-highlight"
                         />
                     ))}
                 </div>
@@ -462,7 +462,7 @@ export default function MarketingLayout({ children }: PropsWithChildren) {
                     <button
                         ref={menuButton}
                         type="button"
-                        className="ml-auto inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-site-navy text-white hover:bg-site-navy-light lg:hidden"
+                        className="ml-auto inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-site-accent text-white hover:bg-site-navy lg:hidden"
                         aria-expanded={menuOpen}
                         aria-controls="mobile-menu"
                         onClick={() => setMenuOpen(true)}
@@ -482,7 +482,7 @@ export default function MarketingLayout({ children }: PropsWithChildren) {
             <main id="main" className="flex-1 pt-9">
                 {children}
             </main>
-            <footer className="site-dark bg-site-navy text-sm text-slate-300">
+            <footer className="site-dark bg-site-accent text-sm text-white">
                 <div
                     className={`${container} grid grid-cols-2 gap-x-6 gap-y-10 py-14 sm:py-16 md:grid-cols-3 lg:grid-cols-[1.6fr_1fr_1fr_1fr]`}
                 >
@@ -505,7 +505,7 @@ export default function MarketingLayout({ children }: PropsWithChildren) {
                                 <SocialIcon
                                     key={link.name}
                                     link={link}
-                                    className="bg-site-navy-light text-white ring-1 ring-site-navy-line hover:bg-site-navy-line hover:ring-slate-400"
+                                    className="bg-site-accent text-white ring-1 ring-site-navy-line hover:bg-site-navy hover:ring-slate-400"
                                 />
                             ))}
                         </div>
@@ -568,7 +568,7 @@ export default function MarketingLayout({ children }: PropsWithChildren) {
                 */}
                 <div className="border-t border-site-navy-line">
                     <address
-                        className={`${container} flex flex-wrap gap-x-6 gap-y-2 py-5 text-slate-300 not-italic`}
+                        className={`${container} flex flex-wrap gap-x-6 gap-y-2 py-5 text-white not-italic`}
                     >
                         <span>{businessAddressLine}</span>
                         <a
@@ -597,7 +597,7 @@ export default function MarketingLayout({ children }: PropsWithChildren) {
                     <div
                         className={`${container} flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-6`}
                     >
-                        <p className="text-slate-400">
+                        <p className="text-white">
                             Miles Global Softwares is a product of Miles Global
                             Link Co. Ltd · © {new Date().getFullYear()}
                         </p>
@@ -770,7 +770,7 @@ function MobileMenu({
                                             onClick={onClose}
                                             className="flex h-full items-start gap-3 rounded-xl border border-site-line p-3 hover:border-site-accent aria-[current=page]:border-site-accent aria-[current=page]:bg-site-tint"
                                         >
-                                            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-site-navy text-white">
+                                            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-site-accent text-white">
                                                 <Icon
                                                     className="size-5"
                                                     aria-hidden
@@ -803,7 +803,7 @@ function MobileMenu({
                         {trialDays}-day free trial, no payment details.
                     </p>
                 </div>
-                <div className="site-dark flex items-center justify-between gap-3 bg-site-navy px-4 py-3 text-sm text-slate-200 sm:px-6">
+                <div className="site-dark flex items-center justify-between gap-3 bg-site-accent px-4 py-3 text-sm text-white sm:px-6">
                     <div className="min-w-0 space-y-1">
                         <a
                             href={`mailto:${supportEmail}`}
@@ -839,7 +839,7 @@ function MobileMenu({
                             <SocialIcon
                                 key={link.name}
                                 link={link}
-                                className="bg-site-navy-light text-white ring-1 ring-site-navy-line hover:text-site-highlight"
+                                className="bg-site-accent text-white ring-1 ring-site-navy-line hover:text-site-highlight"
                             />
                         ))}
                     </div>

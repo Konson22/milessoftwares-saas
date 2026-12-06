@@ -4,7 +4,6 @@
 @import '../../node_modules/@miles/ui/theme.css';
 
 @source '../views';
-@source '../../node_modules/@inertiaui/modal-react';
 @source '../../node_modules/@miles/ui';
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 
@@ -40,19 +39,24 @@
 }
 
 /*
- * Inertia UI Modal: no see-through backdrop and no fades (solid colours
- * only). The page stays visible; the dialog stands out by a solid border
- * and a solid offset shadow.
+ * Dialogs (components/dialogs.tsx): a solid dark backdrop (solid colours
+ * only, no see-through overlay, no fades); the white panel settles in with
+ * a short scale.
  */
-.im-modal-dialog::backdrop,
-.im-slideover-dialog::backdrop,
-.im-backdrop {
-    background: transparent !important;
-    opacity: 1 !important;
-    transition: none !important;
+.app-dialog {
+    transform: translate(-50%, -50%);
+    box-shadow: 0 24px 48px -12px #0f172a;
 }
 
-.im-panel {
-    border-color: var(--border);
-    box-shadow: 6px 6px 0 0 var(--muted-foreground);
+.app-dialog[data-state='open'] {
+    animation: app-dialog-in 140ms ease-out;
+}
+
+@keyframes app-dialog-in {
+    from {
+        transform: translate(-50%, -48%) scale(0.97);
+    }
+    to {
+        transform: translate(-50%, -50%) scale(1);
+    }
 }

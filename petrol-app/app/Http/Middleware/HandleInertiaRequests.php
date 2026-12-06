@@ -2,7 +2,9 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Attendant;
 use App\Models\Station;
+use App\Petrol\Crew;
 use App\Petrol\Currencies;
 use App\Support\Branches;
 use App\Support\CurrentBranch;
@@ -88,6 +90,9 @@ class HandleInertiaRequests extends Middleware
                     ->filter(fn (string $permission) => $access->allowsIn($permission, branchId: $current->id))
                     ->values()->all();
             },
+            // A pump attendant (and nothing more) here: the phone gives them
+            // their bills and their cash, not the station's back office.
+            'crew' => fn () => app(Crew::class)->at($branch()?->id, $request->user()),
             'branches' => fn () => app(CurrentAccess::class)->get() === null ? [] : array_map(
                 fn (Branch $branch) => [
                     'id' => $branch->id,

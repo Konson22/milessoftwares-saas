@@ -1,4 +1,5 @@
 import {
+    Banknote,
     Building2,
     ClipboardList,
     Droplets,
@@ -14,6 +15,7 @@ import {
     Settings,
     ShieldCheck,
     ShoppingCart,
+    Truck,
     Users,
     Wallet,
     UserCog,
@@ -28,7 +30,11 @@ import { index as overview } from '@/routes/overview';
 import { index as assignments } from '@/routes/assignments';
 import { index as attendants } from '@/routes/attendants';
 import { index as audit } from '@/routes/audit';
-import { index as cash, desk as cashDesk } from '@/routes/cash';
+import {
+    index as cash,
+    desk as cashDesk,
+    records as cashRecords,
+} from '@/routes/cash';
 import { index as calibration } from '@/routes/calibration';
 import { index as currencies } from '@/routes/currencies';
 import { index as deliveries } from '@/routes/deliveries';
@@ -37,6 +43,8 @@ import { index as invoices } from '@/routes/invoices';
 import { index as paymentReceipts } from '@/routes/payment-receipts';
 import { index as quotations } from '@/routes/quotations';
 import { index as exceptions } from '@/routes/exceptions';
+import { index as fleet } from '@/routes/fleet';
+import { index as orders } from '@/routes/orders';
 import { index as handovers } from '@/routes/handovers';
 import { index as inventory } from '@/routes/inventory';
 import { index as expenses } from '@/routes/expenses';
@@ -131,6 +139,14 @@ export const navigation: NavGroup[] = [
     {
         title: 'Operations',
         items: [
+            {
+                // Where the cashier receives the attendants' cash.
+                title: 'Cash desk',
+                href: cashDesk(),
+                icon: Banknote,
+                permission: 'petrol.cash.confirm',
+                scope: 'branch',
+            },
             {
                 title: 'Sales',
                 href: sales(),
@@ -290,6 +306,26 @@ export const navigation: NavGroup[] = [
                 scope: 'branch',
             },
             {
+                title: 'Fuel orders',
+                href: orders(),
+                icon: Truck,
+                permission: 'petrol.orders.view',
+                anyOf: [
+                    'petrol.orders.view',
+                    'petrol.orders.create',
+                    'petrol.orders.dispatch',
+                    'petrol.orders.collect',
+                ],
+                scope: 'branch',
+            },
+            {
+                title: 'Delivery vehicles',
+                href: fleet(),
+                icon: Truck,
+                permission: 'petrol.fleet.manage',
+                scope: 'branch',
+            },
+            {
                 title: 'Customers',
                 href: customers(),
                 icon: Users,
@@ -353,10 +389,11 @@ export const navigation: NavGroup[] = [
                 scope: 'branch',
             },
             {
-                title: 'Cash desk',
-                href: cashDesk(),
+                title: 'Hand-in records',
+                href: cashRecords(),
                 icon: Wallet,
                 permission: 'petrol.cash.confirm',
+                anyOf: ['petrol.cash.confirm', 'petrol.cash.report'],
                 scope: 'branch',
             },
             {

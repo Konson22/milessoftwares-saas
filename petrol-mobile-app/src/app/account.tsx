@@ -2,9 +2,8 @@ import { router } from 'expo-router';
 import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Chips, Detail, Panel } from '@/components/pages/kit';
+import { Chips, Detail, ListRow, Panel } from '@/components/pages/kit';
 import { ScreenHeader } from '@/components/screen-header';
-import { TerminalPrinterSettings } from '@/components/terminal-printer-settings';
 import { Button } from '@/components/ui/button';
 import { errorMessage } from '@/lib/api/client';
 import { confirm } from '@/lib/feedback';
@@ -76,7 +75,9 @@ export default function AccountScreen() {
         ) : null}
 
 
-        <TerminalPrinterSettings />
+        <Panel title="This phone">
+          <ListRow icon="print-outline" title="Printer" subtitle="Where receipts print: this terminal, a Bluetooth printer or the print dialog" onPress={() => router.push('/printer' as never)} />
+        </Panel>
 
         <Button title="Sign out" icon="log-out-outline" variant="danger" size="lg" onPress={leave} />
       </ScrollView>

@@ -40,7 +40,7 @@ export default function HeroShowcase({ products }: { products: Product[] }) {
 
     return (
         <div
-            className="relative overflow-hidden rounded-lg border border-site-line bg-site-night"
+            className="relative overflow-hidden rounded-lg border border-site-line bg-site-accent"
             onMouseEnter={() => setPaused(true)}
             onMouseLeave={() => setPaused(false)}
         >
@@ -89,7 +89,7 @@ export default function HeroShowcase({ products }: { products: Product[] }) {
                                 aria-label={`Show ${product.name}`}
                                 aria-current={i === active ? 'true' : undefined}
                                 onClick={() => setActive(i)}
-                                className={`relative h-1.5 overflow-hidden rounded-full bg-site-navy-line transition-all duration-500 hover:bg-slate-300 ${i === active ? 'w-8' : 'w-1.5'}`}
+                                className={`relative h-1.5 overflow-hidden rounded-full bg-site-accent-line transition-all duration-500 hover:bg-slate-300 ${i === active ? 'w-8' : 'w-1.5'}`}
                             >
                                 {i === active && (
                                     <span

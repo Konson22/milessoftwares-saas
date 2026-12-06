@@ -28,6 +28,10 @@ export interface SharedProps {
   branch: { id: string; name: string } | null;
   branchPermissions: string[];
   currency: string | null;
+  /** Currencies this station takes (books currency included). */
+  acceptedCurrencies?: { code: string; name: string }[];
+  /** A pump attendant here (nothing more): the phone gives them their bills and their cash. */
+  crew?: { attendantId: string; name: string; billsOnly: boolean } | null;
 }
 
 export interface ActionResult {

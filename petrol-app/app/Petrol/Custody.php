@@ -12,6 +12,7 @@ use App\Models\PaymentMethod;
 use App\Models\Safe;
 use App\Models\Shift;
 use App\Models\ShiftException;
+use App\Models\Station;
 use App\Models\User;
 use App\Support\DocumentNumbers;
 use App\Support\Money;
@@ -381,6 +382,11 @@ class Custody
             }
         }
 
+        $shift = Shift::query()->whereKey($shiftId)->first();
+        if ($shift !== null) {
+            $sales += app(MeteredCash::class)->forAttendant($shift, $attendantId)[$wanted] ?? 0;
+        }
+
         $out = (int) $this->settled($shiftId, CashTransfer::ATTENDANT, $attendantId, $wanted)->sum('counted_minor');
 
         return $sales - $out;
@@ -452,6 +458,11 @@ class Custody
     private function guardSource(CashTransfer $transfer, int $counted): void
     {
         if ($transfer->source_type === 'adjustment') {
+            return;
+        }
+        // At a bills-only station the attendant's cash is known from the
+        // meter only at a closing reading: take what they hand in now.
+        if ($transfer->source_type === CashTransfer::ATTENDANT && Station::billsOnlyAt($transfer->branch_id)) {
             return;
         }
         $held = match ($transfer->source_type) {

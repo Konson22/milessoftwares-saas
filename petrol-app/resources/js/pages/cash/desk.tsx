@@ -1,4 +1,4 @@
-import { Form, Head } from '@inertiajs/react';
+import { Form, Head, Link } from '@inertiajs/react';
 import { PageHeader } from '@miles/ui/components/page-header';
 import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
 import { StatusBadge } from '@miles/ui/components/status-badge';
@@ -6,7 +6,7 @@ import { Button } from '@miles/ui/components/ui/button';
 import { Input } from '@miles/ui/components/ui/input';
 import type { AttendantCashRow, HandIn } from '@/lib/attendant-cash';
 import { formatMoney } from '@/lib/money';
-import { confirm, reject } from '@/routes/cash';
+import { confirm, records, reject } from '@/routes/cash';
 import { take } from '@/routes/cash/desk';
 
 type Props = {
@@ -46,7 +46,12 @@ export default function CashDesk({
                 <Head title="Cash desk" />
                 <PageHeader
                     title="Cash desk"
-                    description="No shift is open. Open a shift first."
+                    description="No shift is open. Open a shift first. Past hand-ins are in the hand-in records."
+                    actions={
+                        <Button variant="outline" asChild>
+                            <Link href={records.url()}>Hand-in records</Link>
+                        </Button>
+                    }
                 />
             </>
         );
@@ -58,6 +63,11 @@ export default function CashDesk({
             <PageHeader
                 title="Cash desk"
                 description={`Shift ${shift.number}. Attendants sell and keep the cash in their bag, hand it in here when it is full, and hand in the rest at the end of the shift. Count every hand-in: what you count is what enters the drawer.`}
+                actions={
+                    <Button variant="outline" asChild>
+                        <Link href={records.url()}>Hand-in records</Link>
+                    </Button>
+                }
             />
 
             <Panel className="mb-4">

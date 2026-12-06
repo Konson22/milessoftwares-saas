@@ -17,6 +17,7 @@ use Miles\PlatformClient\Tenancy\BelongsToTenant;
  * @property string|null $tax_id
  * @property int $credit_limit_minor
  * @property bool $active
+ * @property bool $needs_review
  */
 class Customer extends Model
 {
@@ -42,6 +43,7 @@ class Customer extends Model
         return [
             'credit_limit_minor' => 'integer',
             'active' => 'boolean',
+            'needs_review' => 'boolean',
         ];
     }
 

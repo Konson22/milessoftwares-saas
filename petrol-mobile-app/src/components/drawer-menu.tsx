@@ -80,6 +80,16 @@ export function DrawerMenu({ navigation }: DrawerContentComponentProps) {
           <Ionicons name="person-circle-outline" size={21} color={colors.muted} />
           <Text className="flex-1 text-base font-medium text-slate-800">Account</Text>
         </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            navigation.closeDrawer();
+            router.push('/printer' as never);
+          }}
+          className="min-h-12 flex-row items-center gap-3 px-3 active:bg-slate-100">
+          <Ionicons name="print-outline" size={21} color={colors.muted} />
+          <Text className="flex-1 text-base font-medium text-slate-800">Printer</Text>
+        </Pressable>
       </View>
     </View>
   );

@@ -3,14 +3,17 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\WorksInBranch;
+use App\Models\Attendant;
 use App\Models\AttendantHandover;
 use App\Models\AttendantStation;
+use App\Models\Nozzle;
 use App\Models\Shift;
 use App\Models\ShiftAssignment;
 use App\Models\ShiftBreak;
 use App\Models\ShiftException;
 use App\Models\User;
 use App\Petrol\Accountability;
+use App\Petrol\MeterEstimate;
 use App\Petrol\Permissions;
 use App\Petrol\ShiftExceptions;
 use App\Support\Money;
@@ -23,6 +26,8 @@ use Inertia\Response;
 class HandoverController extends Controller
 {
     use WorksInBranch;
+
+    public function __construct(private readonly MeterEstimate $estimate) {}
 
     public function index(): Response
     {
@@ -46,16 +51,18 @@ class HandoverController extends Controller
                 'closing' => $row->closing_milli === null ? null : Volume::toLitres($row->closing_milli),
                 'active' => $row->isActive(),
             ]),
-            'handovers' => AttendantHandover::query()->with(['nozzle', 'incomingAttendant'])->where('branch_id', $branchId)->latest()->limit(30)->get()->map(fn (AttendantHandover $row) => [
+            'handovers' => AttendantHandover::query()->with(['nozzle', 'incomingAttendant', 'outgoing.attendant'])->where('branch_id', $branchId)->latest()->limit(30)->get()->map(fn (AttendantHandover $row) => [
                 'id' => $row->id,
                 'nozzle' => $row->nozzle->code,
                 'status' => $row->status,
+                'outgoing' => $row->outgoing?->attendant?->name,
                 'incoming' => $row->incomingAttendant->name,
+                'at' => $row->created_at?->toIso8601String(),
                 'closing' => Volume::toLitres($row->closing_milli),
                 'opening' => Volume::toLitres($row->opening_milli),
                 'event' => $row->event_reason,
             ]),
-            'breaks' => ShiftBreak::query()->where('branch_id', $branchId)->latest()->limit(20)->get(['id', 'reason', 'ended_at', 'nozzle_available']),
+            'breaks' => $this->breaks($branchId),
             'attendants' => AttendantStation::query()->where('branch_id', $branchId)->where('active', true)->with('attendant')->get()
                 ->filter(fn (AttendantStation $row) => $row->attendant->active)
                 ->map(fn (AttendantStation $row) => ['id' => $row->attendant->id, 'name' => $row->attendant->name])->values(),
@@ -66,27 +73,53 @@ class HandoverController extends Controller
         ]);
     }
 
+    /**
+     * Recent breaks: who, on which nozzle, since when, the meter at the start.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function breaks(string $branchId): array
+    {
+        $rows = ShiftBreak::query()->where('branch_id', $branchId)->latest('started_at')->limit(20)->get();
+        $names = Attendant::query()->whereIn('id', $rows->pluck('attendant_id')->unique())->pluck('name', 'id');
+        $codes = Nozzle::query()->whereIn('id', $rows->pluck('nozzle_id')->unique())->pluck('code', 'id');
+
+        return $rows->map(fn (ShiftBreak $row) => [
+            'id' => $row->id,
+            'reason' => $row->reason,
+            'attendant' => $names[$row->attendant_id] ?? 'Attendant',
+            'nozzle' => $codes[$row->nozzle_id] ?? '',
+            'reading' => Volume::toLitres((int) $row->reading_milli),
+            'started_at' => $row->started_at?->toIso8601String(),
+            'ended_at' => $row->ended_at?->toIso8601String(),
+            'nozzle_available' => (bool) $row->nozzle_available,
+            'covered' => $row->replacement_assignment_id !== null,
+        ])->values()->all();
+    }
+
     public function store(Request $request, Accountability $accountability): RedirectResponse
     {
         abort_unless($this->canHere(Permissions::HANDOVERS_INITIATE), 403);
         $validated = $request->validate([
             'assignment_id' => ['required', 'uuid'],
             'incoming_attendant_id' => ['required', 'uuid'],
-            'closing' => ['required', Volume::rule()],
-            'opening' => ['required', Volume::rule()],
+            'closing' => ['nullable', Volume::rule()],
+            'opening' => ['nullable', Volume::rule()],
             'event_reason' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:255'],
         ]);
         $assignment = $this->assignment($validated['assignment_id']);
+        [$closing, $opening, $estimated] = $this->readings($assignment, $validated['closing'] ?? null, $validated['opening'] ?? null);
         $accountability->requestHandover(
             $assignment,
             $validated['incoming_attendant_id'],
-            Volume::toMilli($validated['closing']),
-            Volume::toMilli($validated['opening']),
+            $closing,
+            $opening,
             $validated['event_reason'] ?? null,
             $this->member($request),
             $validated['notes'] ?? null,
         );
+        $this->flagEstimate($estimated, $assignment, $request, 'handover');
 
         return back()->with('success', 'Handover requested. The outgoing attendant still holds their own cash.');
     }
@@ -125,18 +158,21 @@ class HandoverController extends Controller
         $validated = $request->validate([
             'assignment_id' => ['required', 'uuid'],
             'incoming_attendant_id' => ['required', 'uuid'],
-            'closing' => ['required', Volume::rule()],
-            'opening' => ['required', Volume::rule()],
+            'closing' => ['nullable', Volume::rule()],
+            'opening' => ['nullable', Volume::rule()],
             'event_reason' => ['nullable', 'string', 'max:255'],
         ]);
+        $assignment = $this->assignment($validated['assignment_id']);
+        [$closing, $opening, $estimated] = $this->readings($assignment, $validated['closing'] ?? null, $validated['opening'] ?? null);
         $accountability->reassign(
-            $this->assignment($validated['assignment_id']),
+            $assignment,
             $validated['incoming_attendant_id'],
-            Volume::toMilli($validated['closing']),
-            Volume::toMilli($validated['opening']),
+            $closing,
+            $opening,
             $validated['event_reason'] ?? null,
             $this->member($request),
         );
+        $this->flagEstimate($estimated, $assignment, $request, 'reassignment');
 
         return back()->with('success', 'Attendant reassigned. Earlier sales stay with the first attendant.');
     }
@@ -146,9 +182,12 @@ class HandoverController extends Controller
         abort_unless($this->canHere(Permissions::ASSIGNMENTS_REASSIGN), 403);
         $validated = $request->validate([
             'assignment_id' => ['required', 'uuid'],
-            'closing' => ['required', Volume::rule()],
+            'closing' => ['nullable', Volume::rule()],
         ]);
-        $accountability->depart($this->assignment($validated['assignment_id']), Volume::toMilli($validated['closing']), $this->member($request));
+        $assignment = $this->assignment($validated['assignment_id']);
+        [$closing, , $estimated] = $this->readings($assignment, $validated['closing'] ?? null, null);
+        $accountability->depart($assignment, $closing, $this->member($request));
+        $this->flagEstimate($estimated, $assignment, $request, 'end of dispensing');
 
         return back()->with('success', 'The attendant has stopped dispensing. The station shift is still open.');
     }
@@ -158,19 +197,22 @@ class HandoverController extends Controller
         abort_unless($this->canHere(Permissions::ASSIGNMENTS_REASSIGN), 403);
         $validated = $request->validate([
             'assignment_id' => ['required', 'uuid'],
-            'reading' => ['required', Volume::rule()],
+            'reading' => ['nullable', Volume::rule()],
             'reason' => ['required', 'string', 'max:32'],
             'nozzle_available' => ['boolean'],
             'replacement_id' => ['nullable', 'uuid'],
         ]);
+        $assignment = $this->assignment($validated['assignment_id']);
+        [$reading, , $estimated] = $this->readings($assignment, $validated['reading'] ?? null, null);
         $accountability->startBreak(
-            $this->assignment($validated['assignment_id']),
-            Volume::toMilli($validated['reading']),
+            $assignment,
+            $reading,
             $validated['reason'],
             (bool) ($validated['nozzle_available'] ?? false),
             $validated['replacement_id'] ?? null,
             $this->member($request),
         );
+        $this->flagEstimate($estimated, $assignment, $request, 'break');
 
         return back()->with('success', 'Break started. Fuel during the gap is not given to the absent attendant.');
     }
@@ -179,8 +221,11 @@ class HandoverController extends Controller
     {
         abort_unless($this->canHere(Permissions::ASSIGNMENTS_REASSIGN), 403);
         $this->ensureHere($shiftBreak->branch_id);
-        $validated = $request->validate(['reading' => ['required', Volume::rule()]]);
-        $accountability->endBreak($shiftBreak, Volume::toMilli($validated['reading']), $this->member($request));
+        $validated = $request->validate(['reading' => ['nullable', Volume::rule()]]);
+        $given = $validated['reading'] ?? null;
+        $reading = $given === null || $given === '' ? $this->estimate->afterBreak($shiftBreak) : Volume::toMilli($given);
+        $return = $accountability->endBreak($shiftBreak, $reading, $this->member($request));
+        $this->flagEstimate($given === null || $given === '', $return, $request, 'return from break');
 
         return back()->with('success', 'The attendant is back on a new assignment.');
     }
@@ -324,6 +369,40 @@ class HandoverController extends Controller
         $exceptions->reopen($exception, $this->member($request), $validated['reason']);
 
         return back()->with('success', 'Exception reopened.');
+    }
+
+    /**
+     * The readings typed, or, left blank, the last known meter (MeterEstimate).
+     * The incoming opening follows the closing unless typed.
+     *
+     * @return array{0: int, 1: int, 2: bool} closing, opening, whether estimated
+     */
+    private function readings(ShiftAssignment $assignment, ?string $closing, ?string $opening): array
+    {
+        $estimated = $closing === null || $closing === '';
+        $closingMilli = $estimated ? $this->estimate->forAssignment($assignment) : Volume::toMilli($closing);
+        $openingMilli = $opening === null || $opening === '' ? $closingMilli : Volume::toMilli($opening);
+
+        return [$closingMilli, $openingMilli, $estimated];
+    }
+
+    /** A reading nobody took: on the shift's exceptions, for a manager to check against the meter. */
+    private function flagEstimate(bool $estimated, ShiftAssignment $assignment, Request $request, string $what): void
+    {
+        if (! $estimated) {
+            return;
+        }
+        $shift = Shift::query()->whereKey($assignment->shift_id)->firstOrFail();
+        $nozzle = Nozzle::query()->whereKey($assignment->nozzle_id)->value('code');
+        app(ShiftExceptions::class)->open(
+            $shift,
+            $assignment->id,
+            null,
+            MeterEstimate::EXCEPTION,
+            "No meter reading at the {$what} on {$nozzle}: the last known reading plus the litres recorded since was used. Check it against the meter and correct it if it differs.",
+            'warning',
+            $this->member($request),
+        );
     }
 
     private function assignment(string $id): ShiftAssignment

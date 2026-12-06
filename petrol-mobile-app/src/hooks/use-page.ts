@@ -17,8 +17,8 @@ export const useAccess = create<{ shared: SharedProps | null; clear(): void }>((
 }));
 
 function remember(page: AppPage) {
-  const { access, branch, branchPermissions, currency } = page.props;
-  useAccess.setState({ shared: { access, branch, branchPermissions, currency } });
+  const { access, branch, branchPermissions, currency, crew } = page.props;
+  useAccess.setState({ shared: { access, branch, branchPermissions, currency, crew: crew ?? null } });
 }
 
 /** The menu's permissions: the home page's, loaded on opening and on a branch change. */

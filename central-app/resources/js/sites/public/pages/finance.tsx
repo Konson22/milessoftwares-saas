@@ -124,7 +124,7 @@ export default function FinancePage({
                 picture={{
                     src: '/images/hero/finance-hero-navy.webp',
                     small: '/images/hero/finance-hero-navy-1280.webp',
-                    base: 'bg-site-navy',
+                    base: 'bg-site-accent',
                 }}
                 title={product.headline}
                 intro={product.subhead}
@@ -205,7 +205,7 @@ export default function FinancePage({
             {product.connections && (
                 <section
                     aria-labelledby="connections-heading"
-                    className={`site-dark bg-site-navy ${section}`}
+                    className={`site-dark bg-site-accent ${section}`}
                 >
                     <div className={container}>
                         <SectionHeading
@@ -218,7 +218,7 @@ export default function FinancePage({
                                 <li key={link.slug}>
                                     <Link
                                         href={link.url}
-                                        className="group flex h-full flex-col rounded-xl bg-site-navy-light p-6 ring-1 ring-site-navy-line transition-colors hover:ring-site-highlight"
+                                        className="group flex h-full flex-col rounded-xl bg-site-accent p-6 ring-1 ring-site-navy-line transition-colors hover:ring-site-highlight"
                                     >
                                         <h3 className="text-lg font-semibold text-white">
                                             {link.name}
@@ -275,7 +275,7 @@ export default function FinancePage({
                                     key={step.title}
                                     className="relative text-center"
                                 >
-                                    <span className="mx-auto flex size-14 items-center justify-center rounded-full bg-site-navy text-xl font-bold text-white ring-8 ring-white">
+                                    <span className="mx-auto flex size-14 items-center justify-center rounded-full bg-site-accent text-xl font-bold text-white ring-8 ring-white">
                                         {i + 1}
                                     </span>
                                     <h3 className="mt-5 text-lg font-semibold text-site-ink">
@@ -386,7 +386,7 @@ export default function FinancePage({
                 aria-labelledby="finance-cta-heading"
                 className="px-4 pb-16 sm:px-6 sm:pb-24 lg:px-8"
             >
-                <div className="site-dark mx-auto grid max-w-7xl items-center gap-8 rounded-xl bg-site-navy px-6 py-12 sm:px-12 sm:py-16 lg:grid-cols-[1fr_auto]">
+                <div className="site-dark mx-auto grid max-w-7xl items-center gap-8 rounded-xl bg-site-accent px-6 py-12 sm:px-12 sm:py-16 lg:grid-cols-[1fr_auto]">
                     <div className="text-center lg:text-left">
                         <h2
                             id="finance-cta-heading"
@@ -424,7 +424,7 @@ export default function FinancePage({
 function ReportSheet() {
     return (
         <div className="overflow-hidden rounded-xl border-2 border-site-ink bg-white">
-            <div className="flex items-center justify-between bg-site-navy px-5 py-4">
+            <div className="flex items-center justify-between bg-site-accent px-5 py-4">
                 <p className="text-sm font-bold tracking-[0.14em] text-white uppercase">
                     Reports
                 </p>
@@ -490,32 +490,34 @@ function FeatureTabs({ features }: { features: CatalogEntry['features'] }) {
                         aria-selected={active === i}
                         aria-controls="feature-panel"
                         onClick={() => setActive(i)}
-                        className={`h-11 shrink-0 rounded-full px-5 text-sm font-semibold whitespace-nowrap transition-colors ${active === i ? 'bg-site-navy text-white' : 'border border-site-line bg-white text-site-ink hover:border-site-accent'}`}
+                        className={`h-11 shrink-0 rounded-full px-5 text-sm font-semibold whitespace-nowrap transition-colors ${active === i ? 'bg-site-accent text-white' : 'border border-site-line bg-white text-site-ink hover:border-site-accent'}`}
                     >
                         {tab.label}
                     </button>
                 ))}
             </div>
-            <ul
+            <div
                 id="feature-panel"
                 role="tabpanel"
                 aria-labelledby={`feature-tab-${active}`}
-                className="mt-8 grid gap-5 sm:grid-cols-2"
+                className="mt-8"
             >
-                {current.features.map((feature) => (
-                    <li
-                        key={feature.title}
-                        className={`${panel} border-t-4 border-t-site-accent p-6 sm:p-7`}
-                    >
-                        <h3 className="text-lg font-semibold text-site-ink">
-                            {feature.title}
-                        </h3>
-                        <p className="mt-2 text-sm leading-relaxed text-site-muted">
-                            {feature.body}
-                        </p>
-                    </li>
-                ))}
-            </ul>
+                <ul className="grid gap-5 sm:grid-cols-2">
+                    {current.features.map((feature) => (
+                        <li
+                            key={feature.title}
+                            className={`${panel} border-t-4 border-t-site-accent p-6 sm:p-7`}
+                        >
+                            <h3 className="text-lg font-semibold text-site-ink">
+                                {feature.title}
+                            </h3>
+                            <p className="mt-2 text-sm leading-relaxed text-site-muted">
+                                {feature.body}
+                            </p>
+                        </li>
+                    ))}
+                </ul>
+            </div>
         </div>
     );
 }

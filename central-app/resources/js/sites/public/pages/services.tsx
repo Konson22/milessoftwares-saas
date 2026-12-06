@@ -190,7 +190,7 @@ export default function Services({ canonical }: Props) {
                                     className="group flex scroll-mt-28 flex-col rounded-xl bg-white p-6 ring-1 ring-site-line transition-[box-shadow,transform] duration-300 target:ring-2 target:ring-site-accent hover:-translate-y-1 hover:shadow-xl hover:shadow-site-night/5 sm:p-7"
                                 >
                                     <div className="flex items-center justify-between">
-                                        <span className="inline-flex size-12 items-center justify-center rounded-2xl bg-site-navy text-site-highlight">
+                                        <span className="inline-flex size-12 items-center justify-center rounded-2xl bg-site-accent text-site-highlight">
                                             <Icon
                                                 className="size-6"
                                                 aria-hidden
@@ -270,7 +270,7 @@ export default function Services({ canonical }: Props) {
                                 className={`${cardSurface} flex flex-col overflow-hidden`}
                             >
                                 <div
-                                    className={`site-dark relative px-7 pt-8 pb-7 sm:px-9 ${i === 0 ? 'bg-site-navy' : 'bg-site-accent-deep'}`}
+                                    className={`site-dark relative px-7 pt-8 pb-7 sm:px-9 ${i === 0 ? 'bg-site-accent' : 'bg-site-accent'}`}
                                 >
                                     <span
                                         aria-hidden

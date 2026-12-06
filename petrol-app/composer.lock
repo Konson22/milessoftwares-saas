@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "b947c4e8abbff2136f9eac7d10a4667c",
+    "content-hash": "28427a3798877a79bd388e88f526c4d9",
     "packages": [
         {
             "name": "barryvdh/laravel-dompdf",
@@ -1362,69 +1362,6 @@
                 "source": "https://github.com/inertiajs/inertia-laravel/tree/v3.7.0"
             },
             "time": "2026-11-02T10:29:10+00:00"
-        },
-        {
-            "name": "inertiaui/modal",
-            "version": "3.2.0",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/inertiaui/modal.git",
-                "reference": "6dabc644e5448da1cb7a42d44831a9e0d16559a1"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/inertiaui/modal/zipball/6dabc644e5448da1cb7a42d44831a9e0d16559a1",
-                "reference": "6dabc644e5448da1cb7a42d44831a9e0d16559a1",
-                "shasum": ""
-            },
-            "require": {
-                "illuminate/contracts": "^12.0||^13.0",
-                "inertiajs/inertia-laravel": "^3.0",
-                "php": "^8.2"
-            },
-            "conflict": {
-                "friendsofphp/php-cs-fixer": "<3.74.0"
-            },
-            "require-dev": {
-                "larastan/larastan": "^3.9",
-                "laravel/dusk": "^8.3",
-                "laravel/pint": "^1.14",
-                "orchestra/testbench": "^10.0||^11.0",
-                "rector/rector": "^1.0.3||^2.3"
-            },
-            "type": "library",
-            "extra": {
-                "laravel": {
-                    "providers": [
-                        "InertiaUI\\Modal\\ModalServiceProvider"
-                    ]
-                }
-            },
-            "autoload": {
-                "files": [
-                    "src/helpers.php"
-                ],
-                "psr-4": {
-                    "InertiaUI\\Modal\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "description": "Inertia Modal",
-            "homepage": "https://github.com/inertiaui/modal",
-            "support": {
-                "issues": "https://github.com/inertiaui/modal/issues",
-                "source": "https://github.com/inertiaui/modal/tree/3.2.0"
-            },
-            "funding": [
-                {
-                    "url": "https://github.com/pascalbaljet",
-                    "type": "github"
-                }
-            ],
-            "time": "2026-11-21T16:06:46+00:00"
         },
         {
             "name": "laravel/framework",
