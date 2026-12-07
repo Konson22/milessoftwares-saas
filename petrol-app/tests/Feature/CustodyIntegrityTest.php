@@ -288,6 +288,18 @@ it('credits dollars handed in for shilling fuel at the station rate, never a typ
 
     // Shillings cannot "settle" shillings.
     $this->post(at('cash/remittances'), ['attendant_id' => $yard['attendant'], 'amount' => '1.00', 'currency' => 'SSP', 'settles' => 1])->assertSessionHasErrors('settles');
+
+    // The rest in shillings; the shift closes with no attendant cash outstanding and no drawer difference.
+    $this->post(at('cash/remittances'), ['attendant_id' => $yard['attendant'], 'amount' => '50.00', 'currency' => 'SSP'])->assertSessionHasNoErrors();
+    expect($owed('SSP'))->toBe(0);
+    $this->post(at("shifts/{$yard['shift']}/submit"), [
+        'counted_drawer' => number_format(drawerNow($yard['shift']) / 100, 2, '.', ''),
+        'foreign_counts' => [['currency' => 'USD', 'amount' => '1.00']],
+        'closings' => [['nozzle_id' => $yard['nozzle'], 'reading' => '1010']],
+    ])->assertSessionHasNoErrors();
+    $shift = $this->asTenant('acme', fn () => Shift::query()->findOrFail($yard['shift']));
+    expect(exceptionsOf('cash_variance'))->toHaveCount(0)
+        ->and(exceptionsOf('cash_count'))->toHaveCount(0);
 });
 
 /*

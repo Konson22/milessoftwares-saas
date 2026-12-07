@@ -209,14 +209,17 @@ class Reconciliation
             $byAttendant[$assignment->attendant_id][] = $assignment->id;
         }
 
+        $books = Money::currency();
         foreach ($byAttendant as $attendantId => $ids) {
+            // Foreign cash that settles the books currency counts here at its rate (G14).
             $remitted = (int) CashTransfer::query()
                 ->where('shift_id', $shift->id)
                 ->where('source_type', CashTransfer::ATTENDANT)
                 ->where('source_id', $attendantId)
                 ->whereIn('status', [CashTransfer::CONFIRMED, CashTransfer::DISPUTED])
-                ->where(fn ($query) => $query->whereNull('currency')->orWhere('currency', Money::currency()))
-                ->sum('counted_minor');
+                ->get()
+                ->filter(fn (CashTransfer $row) => $row->countsToward($books) === $books)
+                ->sum(fn (CashTransfer $row) => $row->countsFor());
             foreach ($ids as $id) {
                 $take = min($expected[$id], $remitted);
                 $expected[$id] -= $take;
@@ -266,22 +269,17 @@ class Reconciliation
             }
         }
         $expected[$books] = ($expected[$books] ?? 0) + $bookAttendant;
-        $expected[$books] -= (int) CashTransfer::query()
+        // What attendants handed in no longer sits in their bags. Foreign cash
+        // that settles the books currency comes off the books-currency bag at
+        // its rate, and stays in the drawer as foreign cash (G14).
+        $handedIn = CashTransfer::query()
             ->where('shift_id', $shift->id)
             ->where('source_type', CashTransfer::ATTENDANT)
             ->whereIn('status', [CashTransfer::CONFIRMED, CashTransfer::DISPUTED])
-            ->where(fn ($query) => $query->whereNull('currency')->orWhere('currency', $books))
-            ->sum('counted_minor');
-
-        $foreignOut = CashTransfer::query()
-            ->where('shift_id', $shift->id)
-            ->where('source_type', CashTransfer::ATTENDANT)
-            ->whereIn('status', [CashTransfer::CONFIRMED, CashTransfer::DISPUTED])
-            ->whereNotNull('currency')
-            ->where('currency', '!=', $books)
-            ->get(['currency', 'counted_minor']);
-        foreach ($foreignOut as $row) {
-            $expected[$row->currency] = ($expected[$row->currency] ?? 0) - (int) $row->counted_minor;
+            ->get();
+        foreach ($handedIn as $row) {
+            $toward = $row->countsToward($books);
+            $expected[$toward] = ($expected[$toward] ?? 0) - $row->countsFor();
         }
 
         $counts = is_array($shift->counted_by_currency) ? $shift->counted_by_currency : [];
