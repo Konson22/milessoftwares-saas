@@ -764,7 +764,7 @@ function Emblem({
     className?: string;
 }) {
     const shape = emblemShapes[index % emblemShapes.length];
-    const fill = index % 2 === 0 ? '#001a54' : '#0068c8';
+    const fill = index % 2 === 0 ? '#021A30' : '#021A30';
 
     return (
         <svg

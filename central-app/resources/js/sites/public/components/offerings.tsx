@@ -208,7 +208,7 @@ const seal = sealPath(28, 98, 91);
 
 /**
  * The badge at the top of a deployment card: a scalloped navy seal with a
- * dotted inner ring, the icon and a short word, a green ribbon across it and
+ * dotted inner ring, the icon and a short word, a cyan ribbon across it and
  * two tails below.
  */
 function DeploymentSeal({ option }: { option: Deployment }) {
@@ -233,7 +233,7 @@ function DeploymentSeal({ option }: { option: Deployment }) {
             >
                 <path
                     d={seal}
-                    fill="#0068c8"
+                    fill="#021A30"
                     stroke="#ffffff"
                     strokeWidth="3"
                     strokeLinejoin="round"
@@ -243,7 +243,7 @@ function DeploymentSeal({ option }: { option: Deployment }) {
                     cy="100"
                     r="78"
                     fill="none"
-                    stroke="#00a8f0"
+                    stroke="#EB2225"
                     strokeWidth="2"
                     strokeDasharray="1 6"
                     strokeLinecap="round"
@@ -253,7 +253,7 @@ function DeploymentSeal({ option }: { option: Deployment }) {
                     cy="100"
                     r="70"
                     fill="none"
-                    stroke="#00a8f0"
+                    stroke="#EB2225"
                     strokeWidth="1"
                 />
             </svg>
@@ -279,7 +279,7 @@ function DeploymentSeal({ option }: { option: Deployment }) {
                     aria-hidden
                     className="absolute top-2 -right-3 -z-10 h-full w-8 bg-site-leaf [clip-path:polygon(0_0,100%_0,65%_50%,100%_100%,0_100%)]"
                 />
-                <span className="relative block bg-site-lime px-3 py-1.5 text-center text-xs font-extrabold tracking-[0.12em] text-site-night uppercase shadow-md shadow-site-night/20">
+                <span className="relative block bg-site-lime px-3 py-1.5 text-center text-xs font-extrabold tracking-[0.12em] text-white uppercase shadow-md shadow-site-night/20">
                     {option.tag}
                 </span>
             </div>
@@ -333,7 +333,7 @@ export function DeploymentOptions({
                             >
                                 <path
                                     d="M0 18 C 90 2, 170 34, 260 16 S 370 6, 400 12 V40 H0 Z"
-                                    fill="#0068c8"
+                                    fill="#021A30"
                                 />
                                 <path
                                     d="M0 28 C 100 12, 190 42, 280 24 S 370 16, 400 22 V40 H0 Z"

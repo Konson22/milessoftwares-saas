@@ -44,28 +44,28 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="robots" content="noindex">
         <title>@yield('title') · Miles Global Softwares</title>
-        <link rel="icon" href="/favicon.ico?v=20261129b" sizes="any">
+        <link rel="icon" href="/favicon.ico?v=20261207t" sizes="any">
         <style>
             :root {
                 --bg: #ffffff;
                 --card: #ffffff;
-                --ink: #001a54;
+                --ink: #021A30;
                 --muted: #45546d;
                 --line: #d3def3;
-                --accent: #0068c8;
-                --accent-hover: #0058aa;
+                --accent: #021A30;
+                --accent-hover: #01111F;
                 color-scheme: light;
             }
 
             @media (prefers-color-scheme: dark) {
                 :root {
-                    --bg: #000f38;
-                    --card: #001a54;
+                    --bg: #01111F;
+                    --card: #021A30;
                     --ink: #f4f6fa;
                     --muted: #afbdd2;
-                    --line: #0a2a6e;
-                    --accent: #00a8f0;
-                    --accent-hover: #7fd4ff;
+                    --line: #0D2A47;
+                    --accent: #EB2225;
+                    --accent-hover: #F5888A;
                     color-scheme: dark;
                 }
             }
@@ -183,8 +183,8 @@
         <main>
             <a class="brand" href="{{ PlatformHosts::url(PlatformHosts::root()) }}">
                 <picture>
-                    <source srcset="/images/logo-with-text-light.png?v=20261206" media="(prefers-color-scheme: dark)">
-                    <img src="/images/logo-with-text.png?v=20261129b" alt="Miles Global Softwares">
+                    <source srcset="/images/logo-with-text-light.png?v=20261207t" media="(prefers-color-scheme: dark)">
+                    <img src="/images/logo-with-text.png?v=20261207t" alt="Miles Global Softwares">
                 </picture>
             </a>
 

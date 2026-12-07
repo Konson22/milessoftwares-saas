@@ -223,7 +223,7 @@ function AppCard({ app }: { app: App }) {
                         {app.size !== null && ` · ${megabytes(app.size)}`}
                     </p>
                 </div>
-                <span className="relative shrink-0 rounded-full bg-site-lime px-3 py-1 text-xs font-extrabold text-site-night">
+                <span className="relative shrink-0 rounded-full bg-site-lime px-3 py-1 text-xs font-extrabold text-white">
                     Version {app.version}
                 </span>
                 <span
@@ -755,7 +755,7 @@ function DevicesPicture() {
             </div>
 
             <div className="site-float absolute -top-1 -left-4">
-                <span className="inline-flex items-center gap-2 rounded-full bg-site-lime px-4 py-2 text-sm font-bold text-site-night shadow-lg shadow-black/30">
+                <span className="inline-flex items-center gap-2 rounded-full bg-site-lime px-4 py-2 text-sm font-bold text-white shadow-lg shadow-black/30">
                     <Wifi className="size-4" />
                     Keeps selling offline
                 </span>

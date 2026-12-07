@@ -18,7 +18,7 @@ const rosette = Array.from({ length: 480 }, (_, i) => {
 /**
  * The application's badge, in the manner of a promo seal: a navy rosette
  * (or a plain round seal, `round`) with a dashed inner ring and the icon,
- * crossed by a green ribbon that carries the name and folds back into
+ * crossed by a cyan ribbon that carries the name and folds back into
  * notched tails. Solid colours only. The badge turns a little and the
  * ribbon stays level when the card is hovered.
  */
@@ -84,7 +84,7 @@ function Badge({
             />
             <span className="absolute top-[calc(58%+1.75rem)] left-7 block size-2 bg-site-lime-fold [clip-path:polygon(0_0,100%_0,100%_100%)]" />
             <span className="absolute top-[calc(58%+1.75rem)] right-7 block size-2 bg-site-lime-fold [clip-path:polygon(0_0,100%_0,0_100%)]" />
-            <span className="absolute top-[calc(58%-0.5rem)] right-7 left-7 flex h-9 items-center justify-center bg-site-lime px-2 text-[0.8125rem] font-extrabold tracking-[0.08em] whitespace-nowrap text-site-navy uppercase shadow-[0_4px_8px_rgb(0_15_56/0.25)]">
+            <span className="absolute top-[calc(58%-0.5rem)] right-7 left-7 flex h-9 items-center justify-center bg-site-lime px-2 text-[0.8125rem] font-extrabold tracking-[0.08em] whitespace-nowrap text-white uppercase shadow-[0_4px_8px_rgb(0_15_56/0.25)]">
                 {label}
             </span>
         </span>

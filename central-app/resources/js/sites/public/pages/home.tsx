@@ -224,11 +224,11 @@ export default function MarketingHome({
                             service organizations.
                         </p>
                         <div className="mt-8 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
-                            <a href="#products" className={button.yellow}>
+                            <a href="#products" className={button.cyan}>
                                 Explore Products
                                 <ArrowRight className="size-4" aria-hidden />
                             </a>
-                            <Link href={demoUrl} className={button.outlineYellow}>
+                            <Link href={demoUrl} className={button.outlineCyan}>
                                 <CalendarDays className="size-4" aria-hidden />
                                 Request a Demo
                             </Link>

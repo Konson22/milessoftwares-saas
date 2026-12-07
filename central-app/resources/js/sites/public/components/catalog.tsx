@@ -314,7 +314,7 @@ export function StatusBadge({
     if (status === 'early_access') {
         return (
             <span className="absolute top-0 right-0 z-10 size-28 overflow-hidden rounded-tr-xl">
-                <span className="absolute top-[1.6rem] -right-[2.6rem] w-44 rotate-45 bg-site-lime py-1.5 text-center text-[0.6875rem] font-extrabold tracking-[0.14em] text-site-night uppercase shadow-[0_4px_10px_rgb(0_15_56/0.3)] ring-1 ring-site-night/10">
+                <span className="absolute top-[1.6rem] -right-[2.6rem] w-44 rotate-45 bg-site-lime py-1.5 text-center text-[0.6875rem] font-extrabold tracking-[0.14em] text-white uppercase shadow-[0_4px_10px_rgb(0_15_56/0.3)] ring-1 ring-site-night/10">
                     Early access
                 </span>
             </span>
@@ -326,7 +326,7 @@ export function StatusBadge({
             <span className="absolute -top-1 right-6 z-10 flex flex-col items-center group-hover:rotate-[6deg] motion-safe:origin-top motion-safe:transition-transform motion-safe:duration-500">
                 {/* The string. */}
                 <span aria-hidden className="h-5 w-px bg-slate-300" />
-                <span className="relative flex flex-col items-center rounded-b-lg bg-site-lime px-3 pt-4 pb-2 leading-none font-extrabold text-site-night uppercase shadow-[0_8px_16px_rgb(0_15_56/0.35)] [clip-path:polygon(50%_0,100%_14%,100%_100%,0_100%,0_14%)]">
+                <span className="relative flex flex-col items-center rounded-b-lg bg-site-lime px-3 pt-4 pb-2 leading-none font-extrabold text-white uppercase shadow-[0_8px_16px_rgb(0_15_56/0.35)] [clip-path:polygon(50%_0,100%_14%,100%_100%,0_100%,0_14%)]">
                     <span
                         aria-hidden
                         className="absolute top-1.5 left-1/2 size-2 -translate-x-1/2 rounded-full bg-site-accent"
@@ -341,7 +341,7 @@ export function StatusBadge({
     }
 
     return (
-        <span className="absolute top-4 right-0 z-10 bg-site-lime py-1.5 pr-4 pl-5 text-[0.6875rem] font-extrabold tracking-[0.14em] text-site-night uppercase shadow-[0_4px_10px_rgb(0_15_56/0.3)] [clip-path:polygon(0_0,100%_0,100%_100%,0_100%,0.6rem_50%)]">
+        <span className="absolute top-4 right-0 z-10 bg-site-lime py-1.5 pr-4 pl-5 text-[0.6875rem] font-extrabold tracking-[0.14em] text-white uppercase shadow-[0_4px_10px_rgb(0_15_56/0.3)] [clip-path:polygon(0_0,100%_0,100%_100%,0_100%,0.6rem_50%)]">
             {statusLabels[status]}
         </span>
     );

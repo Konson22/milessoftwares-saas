@@ -107,7 +107,7 @@ export default function ProductProfile({
     ].filter((app) => app.points.length > 0);
 
     const heading = 'text-2xl font-semibold tracking-tight text-slate-900';
-    // The hero's main action: lime on the dark green band.
+    // The hero's main action: cyan on the blue band.
     const onDark = button.light;
 
     return (

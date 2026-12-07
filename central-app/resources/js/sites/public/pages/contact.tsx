@@ -68,7 +68,7 @@ const topics: { icon: LucideIcon; label: string; subject: string }[] = [
 
 /**
  * A drawn street map beside the office details: navy blocks, roads, a cyan
- * dashed route and the green pin. Decorative only; the link opens the real
+ * dashed route and the cyan pin. Decorative only; the link opens the real
  * map.
  */
 function OfficeMap() {

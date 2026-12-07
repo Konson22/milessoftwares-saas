@@ -17,71 +17,60 @@
  * public site's palette and font.
  */
 @theme {
-    /* Brand colours (signed-in hosts), from the Miles Global Softwares logo:
-       the navy of "Miles Global" (#001a54), the globe's blue (#0068c8,
-       deepening to #0058aa), its cyan (#00a8f0) and the logo green
-       (#3cbf0a, never for text). The token names (navy, blue, cyan, teal)
-       are kept from earlier palettes. */
-    --color-brand-ink: #000f38;
-    --color-brand-navy: #001a54;
-    --color-brand-navy-light: #0a2a6e;
-    --color-brand-blue: #0068c8;
-    --color-brand-blue-dark: #0058aa;
-    --color-brand-cyan: #00a8f0;
-    --color-brand-teal: #0058aa;
-    --color-brand-green: #3cbf0a;
+    /* Brand colours (signed-in hosts), from the MGS logo (rebrand
+       2026-12-07, red + navy): navy #021A30 (the M, S and globe), red
+       #EB2225 (the swooshes and pixels), grey (the G), white. The token
+       names (navy, blue, cyan, teal, green) are kept from earlier palettes:
+       blue = navy, cyan and green = red. */
+    --color-brand-ink: #01111F;
+    --color-brand-navy: #021A30;
+    --color-brand-navy-light: #0D2A47;
+    --color-brand-blue: #021A30;
+    --color-brand-blue-dark: #01111F;
+    --color-brand-cyan: #EB2225;
+    --color-brand-teal: #021A30;
+    --color-brand-green: #EB2225;
 
-    /* Public site (marketing pages), in the logo's colours. All solid, no
-       gradients, and no green text: green is for buttons, ribbons and
-       badges only.
+    /* Public site (marketing pages), in the MGS logo's colours (rebrand
+       2026-12-07, red + navy). All solid, no gradients.
 
-       Only the logo's five colours: navy #001a54, blue #0068c8, cyan
-       #00a8f0, green #3cbf0a and yellow #fcbc00, with white and plain
-       neutral greys for pages, lines and secondary text.
-
-       ink, body headings and body text (navy)
-       muted     secondary text (grey)    wash, tint  pale grey sections
-       line      borders and dividers (grey)
-       accent    buttons, links, active (blue); hovers go to navy
-       highlight, leaf  cyan marks and text on navy
-       lime, green  logo green buttons with navy text; hover yellow
-       gold      the logo yellow
-       Dark sections, bands, heroes, cards and the footer are the logo
-       blue (bg-site-accent, class .site-dark); icon tiles and hovers on
-       them are navy. navy-line and highlight: the logo yellow for outlines, icons and
-       highlighted words on the blue; silver-light: white body text on it.
-       (token names kept from earlier palettes). */
-    --color-site-ink: #001a54;
-    --color-site-body: #001a54;
+       navy #021A30: headings, text, primary buttons, dark bands and heroes
+         (bg-site-accent, class .site-dark), the footer
+       navy-light #0D2A47 (site-navy): icon tiles and hovers on the navy bands
+       red #EB2225 (highlight, gold, lime, green, leaf): accent buttons with
+         white text, marks, outlines and highlighted words; hover #C81C1F
+       grey: muted text, lines and pale sections; white. */
+    --color-site-ink: #021A30;
+    --color-site-body: #021A30;
     --color-site-muted: #525252;
     --color-site-wash: #f5f5f5;
     --color-site-tint: #f5f5f5;
     --color-site-tint-strong: #e5e5e5;
     --color-site-soft: #ffffff;
     --color-site-line: #e5e5e5;
-    --color-site-black: #001a54;
-    --color-site-navy: #001a54;
-    --color-site-navy-light: #001a54;
-    --color-site-navy-line: #fcbc00;
-    --color-site-night: #001a54;
-    --color-site-accent: #0068c8;
-    --color-site-accent-ink: #0068c8;
-    --color-site-accent-hover: #001a54;
-    --color-site-accent-deep: #001a54;
-    --color-site-highlight: #fcbc00;
-    --color-site-lime: #3cbf0a;
-    --color-site-lime-hover: #fcbc00;
-    --color-site-leaf: #00a8f0;
+    --color-site-black: #021A30;
+    --color-site-navy: #0D2A47;
+    --color-site-navy-light: #0D2A47;
+    --color-site-navy-line: #EB2225;
+    --color-site-night: #021A30;
+    --color-site-accent: #021A30;
+    --color-site-accent-ink: #021A30;
+    --color-site-accent-hover: #01111F;
+    --color-site-accent-deep: #021A30;
+    --color-site-highlight: #EB2225;
+    --color-site-lime: #EB2225;
+    --color-site-lime-hover: #C81C1F;
+    --color-site-leaf: #EB2225;
     --color-site-leaf-tint: #f5f5f5;
-    --color-site-green: #3cbf0a;
-    --color-site-green-hover: #fcbc00;
-    --color-site-silver: #d4d4d4;
+    --color-site-green: #EB2225;
+    --color-site-green-hover: #C81C1F;
+    --color-site-silver: #A2A9AE;
     --color-site-silver-light: #ffffff;
     --color-site-slate: #525252;
-    /* The logo's yellow arc: small accents on navy only. */
-    --color-site-gold: #fcbc00;
-    --color-site-lime-deep: #3cbf0a;
-    --color-site-lime-fold: #001a54;
+    /* Red: small accents and outlines on the navy. */
+    --color-site-gold: #EB2225;
+    --color-site-lime-deep: #B5181B;
+    --color-site-lime-fold: #7E1013;
     --font-public:
         'Inter Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
     --font-public-display:
@@ -89,37 +78,37 @@
 }
 
 /*
- * The signed-in hosts in the logo's colours: the navy of the
- * lettering for the sidebar, the blue for the active item, buttons and
- * focus rings, cyan and green further down the chart series. Overrides
+ * The signed-in hosts in the MGS logo's colours: the navy of the
+ * lettering for the sidebar, the ring's deep blue for the active item,
+ * buttons and focus rings, blue and cyan further down the chart series. Overrides
  * the shared theme for this app only; the product apps keep their own.
  */
 :root {
-    --primary: #0068c8;
-    --ring: #0068c8;
-    --chart-1: #0068c8;
-    --chart-2: #001a54;
-    --chart-3: #00a8f0;
-    --chart-4: #3cbf0a;
-    --chart-5: #82869e;
-    --sidebar: #001a54;
-    --sidebar-primary: #0068c8;
+    --primary: #021A30;
+    --ring: #021A30;
+    --chart-1: #021A30;
+    --chart-2: #021A30;
+    --chart-3: #EB2225;
+    --chart-4: #EB2225;
+    --chart-5: #6B7280;
+    --sidebar: #021A30;
+    --sidebar-primary: #021A30;
     --sidebar-primary-foreground: #ffffff;
-    --sidebar-ring: #00a8f0;
+    --sidebar-ring: #EB2225;
 }
 
 .dark {
-    --primary: #00a8f0;
-    --ring: #00a8f0;
-    --chart-1: #00a8f0;
-    --chart-2: #7fd4ff;
-    --chart-3: #3cbf0a;
-    --chart-4: #d6f2ff;
-    --chart-5: #82869e;
-    --sidebar: #000f38;
-    --sidebar-primary: #0068c8;
+    --primary: #EB2225;
+    --ring: #EB2225;
+    --chart-1: #EB2225;
+    --chart-2: #F5888A;
+    --chart-3: #EB2225;
+    --chart-4: #E5E7EB;
+    --chart-5: #6B7280;
+    --sidebar: #01111F;
+    --sidebar-primary: #021A30;
     --sidebar-primary-foreground: #ffffff;
-    --sidebar-ring: #00a8f0;
+    --sidebar-ring: #EB2225;
 }
 
 @layer utilities {
@@ -166,8 +155,8 @@
     --color-slate-500: #737373;
     --color-slate-600: #525252;
     --color-slate-700: #404040;
-    --color-slate-800: #001a54;
-    --color-slate-900: #001a54;
+    --color-slate-800: #021A30;
+    --color-slate-900: #021A30;
 }
 
 /* One family; headings are navy, set tight. */
@@ -381,7 +370,7 @@
         position: absolute;
         inset: 0;
         border-radius: inherit;
-        background: #00a8f0;
+        background: #EB2225;
         animation: eco-ping 2.2s ease-out infinite;
     }
 

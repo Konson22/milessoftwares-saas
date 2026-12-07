@@ -135,11 +135,11 @@ function Brand({ light = false }: { light?: boolean }) {
             <img
                 src={
                     light
-                        ? '/images/logo-site-light.webp?v=20261206'
-                        : '/images/logo-site.webp?v=20261129b'
+                        ? '/images/logo-site-light.webp?v=20261207t'
+                        : '/images/logo-site.webp?v=20261207t'
                 }
                 alt="Miles Global Softwares"
-                width={509}
+                width={573}
                 height={160}
                 className="h-12 w-auto sm:h-14"
             />

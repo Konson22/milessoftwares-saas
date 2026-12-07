@@ -5,8 +5,8 @@ import { getStarted, trial } from '@/routes';
  * because most of them navigate (some to another host).
  *
  * One height (44px, a full touch target), one radius and one weight for
- * every variant; only the colours change. Green is the main action on
- * white, lime (with dark text) the main action on the dark green hero and
+ * every variant; only the colours change. Navy is the main action on
+ * white, red (with white text) the main action on the navy hero and
  * bands, and white with a hairline the secondary one. Focus rings come
  * from the site-wide :focus-visible rule in app.css. `aria-disabled` dims
  * a link that cannot be followed yet, without moving the layout.
@@ -15,20 +15,20 @@ const base =
     'inline-flex h-11 items-center justify-center gap-2 rounded-lg px-5 text-sm font-semibold whitespace-nowrap transition-colors duration-150 aria-disabled:pointer-events-none aria-disabled:bg-slate-200 aria-disabled:text-slate-500 disabled:pointer-events-none disabled:bg-slate-200 disabled:text-slate-500';
 
 export const button = {
-    /** Main action on white: the logo blue, white text (5.5:1). */
+    /** Main action on white: the logo navy, white text. */
     primary: `${base} bg-site-accent text-white hover:bg-site-accent-hover in-[.site-dark]:bg-white in-[.site-dark]:text-site-accent in-[.site-dark]:hover:bg-site-tint`,
-    /** Emphasised alternative on white (Request a demo): dark logo green. */
-    green: `${base} bg-site-green text-site-navy shadow-sm hover:bg-site-green-hover`,
+    /** Emphasised alternative on white (Request a demo): the logo red, white text. */
+    green: `${base} bg-site-green text-white shadow-sm hover:bg-site-green-hover`,
     /** Strong secondary action on light. */
     dark: `${base} bg-site-accent text-white hover:bg-site-navy`,
-    /** Main action on the navy hero or a band: the logo green, navy text (6.8:1). */
-    light: `${base} bg-site-lime text-site-navy hover:bg-site-lime-hover`,
+    /** Main action on the navy hero or a band: the logo red, white text. */
+    light: `${base} bg-site-lime text-white hover:bg-site-lime-hover`,
     /** Secondary action on navy: a white outline. */
     outlineDark: `${base} border border-white text-white hover:bg-site-navy`,
-    /** Main action on the blue hero: the logo yellow, navy text (9:1). */
-    yellow: `${base} bg-site-gold text-site-navy shadow-sm hover:bg-white`,
-    /** Secondary action on the blue hero: a yellow outline, white text. */
-    outlineYellow: `${base} border-2 border-site-gold text-white hover:bg-site-gold hover:text-site-navy`,
+    /** Main action on the navy hero: the logo red, white text. */
+    cyan: `${base} bg-site-gold text-white shadow-sm hover:bg-white hover:text-site-navy`,
+    /** Secondary action on the navy hero: a red outline, white text. */
+    outlineCyan: `${base} border-2 border-site-gold text-white hover:bg-site-gold hover:text-white`,
     /** Secondary action on white or silver: a blue outline. */
     outline: `${base} border border-site-accent bg-white text-site-accent hover:bg-site-tint`,
 };
