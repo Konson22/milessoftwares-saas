@@ -358,7 +358,9 @@ final class DemoStationDays extends Command
             return;
         }
 
-        // End of dispensing: each pump read, the metered cash posts, the bag is emptied.
+        // End of dispensing: the bag is emptied, then each pump is read (the
+        // metered cash posts) and whatever is left over is handed in too.
+        $this->handIns($c, $shift, $day->setTime($to - 1, 25), 1.0, true);
         $this->clock($day->setTime($to - 1, 30));
         foreach (ShiftAssignment::query()->where('shift_id', $shift->id)->where('status', ShiftAssignment::ACTIVE)->get() as $assignment) {
             app(Accountability::class)->depart($assignment, $c['meter'][$assignment->nozzle_id], $this->onDuty($shift));
@@ -440,7 +442,7 @@ final class DemoStationDays extends Command
      * (no phones). $share of what they owe so far, rounded down to 10,000
      * SSP; 1.0 at the end of dispensing empties the bag exactly.
      */
-    private function handIns(array &$c, Shift $shift, CarbonImmutable $at, float $share): void
+    private function handIns(array &$c, Shift $shift, CarbonImmutable $at, float $share, bool $exact = false): void
     {
         $this->clock($at);
         $books = Money::currency();
@@ -449,7 +451,7 @@ final class DemoStationDays extends Command
         $attendants = ShiftAssignment::query()->where('shift_id', $shift->id)->pluck('attendant_id')->unique();
         foreach ($attendants as $attendantId) {
             $attendant = Attendant::query()->findOrFail($attendantId);
-            $owed = $share >= 1.0
+            $owed = $share >= 1.0 && ! $exact
                 ? $custody->attendantHeld($shift->id, $attendantId, $books)
                 : $this->owedSoFar($c, $shift, $attendantId) - $this->handedIn($shift, $attendantId);
             $amount = $share >= 1.0 ? $owed : (int) (floor($owed * $share / 1000000) * 1000000);
