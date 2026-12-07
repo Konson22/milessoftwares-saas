@@ -70,7 +70,7 @@ it('sends hand-ins to the cashier who took the desk, and only they count them', 
     $cashier = $this->platformUser(['name' => 'Deng Cashier']);
     $this->actingAsMember('acme', ['petrol.cash.view', 'petrol.cash.confirm', 'petrol.cash.reject', 'petrol.sales.view'], user: $cashier, branch: $this->juba);
     $this->put(at('branch'), ['branch_id' => $this->juba]);
-    $this->post(at('cash/desk/take'))->assertSessionHasNoErrors();
+    $this->post(at('cash/desk/take'), deskCount($yard))->assertSessionHasNoErrors();
     expect($this->asTenant('acme', fn () => Shift::query()->findOrFail($yard['shift'])->cashier_user_id))->toBe($cashier->id);
 
     asAttendant($amina);
@@ -92,6 +92,28 @@ it('sends hand-ins to the cashier who took the desk, and only they count them', 
         ->where('me.currencies.0.heldMinor', 1000)
         ->where('me.currencies.0.shortMinor', 1000));
     expect($this->asTenant('acme', fn () => ShiftException::query()->where('type', 'cash_dispute')->count()))->toBe(1);
+});
+
+it('sends a hand-in made on the cash page to the cashier on duty, not to the manager who opened the shift', function () {
+    [$yard, $manager, $amina] = cashDay();
+    $cashier = $this->platformUser(['name' => 'Deng Cashier']);
+    $this->actingAsMember('acme', ['petrol.cash.view', 'petrol.cash.submit', 'petrol.cash.confirm'], user: $cashier, branch: $this->juba);
+    $this->put(at('branch'), ['branch_id' => $this->juba]);
+    $this->post(at('cash/desk/take'), deskCount($yard))->assertSessionHasNoErrors();
+
+    $this->get(at('cash'))->assertInertia(fn (Assert $page) => $page->where('shift.cashierId', $cashier->id));
+
+    // Amina hands in from the cash page's form (it names her, and no cashier).
+    asAttendant($amina);
+    attendantSale($yard, '10');
+    $this->post(at('cash/remittances'), ['attendant_id' => $yard['attendant'], 'amount' => '100.00', 'currency' => 'SSP'])->assertSessionHasNoErrors();
+
+    $handIn = $this->asTenant('acme', fn () => CashTransfer::query()->sole());
+    expect($handIn->destination_id)->toBe($cashier->id)->and($handIn->destination_id)->not->toBe($manager->id);
+    $this->actingAsMember('acme', ['petrol.cash.view', 'petrol.cash.confirm'], user: $cashier, branch: $this->juba);
+    $this->put(at('branch'), ['branch_id' => $this->juba]);
+    $this->post(at("cash/transfers/{$handIn->id}/confirm"), ['counted' => '100.00'])->assertSessionHasNoErrors();
+    expect($handIn->refresh()->status)->not->toBe(CashTransfer::PENDING);
 });
 
 it('will not close while a hand-in waits, and flags cash neither handed in nor counted at closing', function () {
@@ -165,3 +187,9 @@ it('keeps the cashier\'s day record of each attendant\'s hand-ins after the shif
     $this->get(at('cash/records?date=2020-01-01'))->assertInertia(fn (Assert $page) => $page->where('handIns', []));
     $this->get(at('cash/records?date=2999-01-01'))->assertInertia(fn (Assert $page) => $page->where('date', $page->toArray()['props']['today']));
 });
+
+/** The incoming cashier counts exactly what the drawer holds. */
+function deskCount(array $yard): array
+{
+    return ['counts' => [['currency' => 'SSP', 'amount' => number_format(drawerNow($yard['shift']) / 100, 2, '.', '')]]];
+}

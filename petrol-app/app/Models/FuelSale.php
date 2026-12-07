@@ -56,6 +56,18 @@ class FuelSale extends Model
     /** Queued on a phone while the station could not be reached. */
     public const OFFLINE = 'offline';
 
+    /**
+     * Posted by the station from the meter at a bills-only station: the
+     * litres no bill covers, sold for cash (MeteredSales). No payment rows;
+     * the cash is the attendant's hand-ins.
+     */
+    public const METERED = 'metered';
+
+    public function isMetered(): bool
+    {
+        return $this->source === self::METERED;
+    }
+
     protected $guarded = ['organization_id'];
 
     protected function casts(): array

@@ -8,6 +8,7 @@ use App\Http\Controllers\BrandingController;
 use App\Http\Controllers\CalibrationController;
 use App\Http\Controllers\CashController;
 use App\Http\Controllers\CashDeskController;
+use App\Http\Controllers\CashierReportController;
 use App\Http\Controllers\CurrencyController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DeliveryController;
@@ -236,7 +237,7 @@ Route::prefix(app(PlatformConfig::class)->path())
             Route::post('receipts', [PurchaseController::class, 'receiveDirect'])->middleware(['branch.can:'.Permissions::PURCHASES_MANAGE, 'throttle:60,1'])->name('receipts.store');
             Route::post('suppliers/{supplier}/payments', [SupplierController::class, 'pay'])->middleware('branch.can:'.Permissions::PAYABLES_PAY)->whereUuid('supplier')->name('suppliers.payments.store');
 
-            Route::middleware('branch.can:'.Permissions::EXPENSES_MANAGE.','.Permissions::FINANCE_VIEW)->group(function () {
+            Route::middleware('branch.can:'.Permissions::EXPENSES_MANAGE.','.Permissions::EXPENSES_APPROVE.','.Permissions::FINANCE_VIEW)->group(function () {
                 Route::get('expenses', [ExpenseController::class, 'index'])->name('expenses.index');
             });
             Route::post('expenses', [ExpenseController::class, 'store'])->middleware('branch.can:'.Permissions::EXPENSES_MANAGE)->name('expenses.store');
@@ -246,8 +247,16 @@ Route::prefix(app(PlatformConfig::class)->path())
             Route::post('expenses/schedules/{schedule}/pause', [ExpenseController::class, 'pause'])->middleware('branch.can:'.Permissions::EXPENSES_MANAGE)->whereUuid('schedule')->name('expenses.schedules.pause');
             Route::post('expenses/schedules/{schedule}/resume', [ExpenseController::class, 'resume'])->middleware('branch.can:'.Permissions::EXPENSES_MANAGE)->whereUuid('schedule')->name('expenses.schedules.resume');
             Route::post('expenses/schedules/{schedule}/end', [ExpenseController::class, 'end'])->middleware('branch.can:'.Permissions::EXPENSES_MANAGE)->whereUuid('schedule')->name('expenses.schedules.end');
-            Route::post('expenses/{expense}/approve', [ExpenseController::class, 'approve'])->middleware('branch.can:'.Permissions::EXPENSES_MANAGE)->whereUuid('expense')->name('expenses.approve');
-            Route::post('expenses/{expense}/reject', [ExpenseController::class, 'reject'])->middleware('branch.can:'.Permissions::EXPENSES_MANAGE)->whereUuid('expense')->name('expenses.reject');
+            // Approving, refusing, asking and reversing need the approve permission (audit 2026-12-07, G3).
+            Route::post('expenses/{expense}/approve', [ExpenseController::class, 'approve'])->middleware('branch.can:'.Permissions::EXPENSES_APPROVE)->whereUuid('expense')->name('expenses.approve');
+            Route::post('expenses/{expense}/reject', [ExpenseController::class, 'reject'])->middleware('branch.can:'.Permissions::EXPENSES_APPROVE)->whereUuid('expense')->name('expenses.reject');
+            Route::post('expenses/{expense}/ask', [ExpenseController::class, 'ask'])->middleware('branch.can:'.Permissions::EXPENSES_APPROVE)->whereUuid('expense')->name('expenses.ask');
+            Route::post('expenses/{expense}/reverse', [ExpenseController::class, 'reverse'])->middleware('branch.can:'.Permissions::EXPENSES_APPROVE)->whereUuid('expense')->name('expenses.reverse');
+            Route::post('expenses/{expense}/resubmit', [ExpenseController::class, 'resubmit'])->middleware('branch.can:'.Permissions::EXPENSES_MANAGE)->whereUuid('expense')->name('expenses.resubmit');
+            Route::post('expenses/{expense}/pay', [ExpenseController::class, 'pay'])->middleware('branch.can:'.Permissions::EXPENSES_MANAGE)->whereUuid('expense')->name('expenses.pay');
+            Route::post('expenses/{expense}/cancel', [ExpenseController::class, 'cancel'])->middleware('branch.can:'.Permissions::EXPENSES_MANAGE.','.Permissions::EXPENSES_APPROVE)->whereUuid('expense')->name('expenses.cancel');
+            Route::get('expenses/{expense}/receipt', [ExpenseController::class, 'receipt'])->middleware('branch.can:'.Permissions::EXPENSES_MANAGE.','.Permissions::EXPENSES_APPROVE.','.Permissions::FINANCE_VIEW)->whereUuid('expense')->name('expenses.receipt');
+            Route::post('expenses/policies', [ExpenseController::class, 'policy'])->name('expenses.policies.store');
 
             Route::middleware('branch.can:'.Permissions::SERVICE_MANAGE.','.Permissions::SERVICE_WORK)->group(function () {
                 Route::get('service', [ServiceController::class, 'index'])->name('service.index');
@@ -285,6 +294,10 @@ Route::prefix(app(PlatformConfig::class)->path())
 
             Route::middleware('branch.can:'.Permissions::CASH_MANAGE.','.Permissions::FINANCE_VIEW.','.Permissions::CASH_VIEW.','.Permissions::CASH_SUBMIT.','.Permissions::CASH_CONFIRM)->group(function () {
                 Route::get('cash', [CashController::class, 'index'])->name('cash.index');
+                // G17: the cashier's daily report.
+                Route::get('cash/report', [CashierReportController::class, 'show'])->name('cash.report');
+                Route::get('cash/report/pdf', [CashierReportController::class, 'pdf'])->name('cash.report.pdf');
+                Route::get('cash/report/csv', [CashierReportController::class, 'csv'])->name('cash.report.csv');
             });
             Route::post('cash/petty', [CashController::class, 'fund'])->middleware('branch.can:'.Permissions::CASH_MANAGE)->name('cash.petty');
             Route::get('staff/attendance', [StaffDeskController::class, 'attendance'])->middleware('branch.can:'.Permissions::STAFF_VIEW.','.Permissions::STAFF_ATTENDANCE)->name('staff.attendance');
@@ -313,6 +326,11 @@ Route::prefix(app(PlatformConfig::class)->path())
             Route::post('cash/deposits/{deposit}/submit', [CashController::class, 'submitDeposit'])->middleware('branch.can:'.Permissions::CASH_DEPOSIT)->whereUuid('deposit')->name('cash.deposits.submit');
             Route::post('cash/deposits/{deposit}/confirm', [CashController::class, 'confirmDeposit'])->middleware('branch.can:'.Permissions::CASH_DEPOSIT_CONFIRM)->whereUuid('deposit')->name('cash.deposits.confirm');
             Route::post('cash/deposits/{deposit}/reject', [CashController::class, 'rejectDeposit'])->middleware('branch.can:'.Permissions::CASH_DEPOSIT_CONFIRM)->whereUuid('deposit')->name('cash.deposits.reject');
+            Route::post('cash/deposits/{deposit}/returned', [CashController::class, 'returnDeposit'])->middleware('branch.can:'.Permissions::CASH_DEPOSIT.','.Permissions::CASH_DEPOSIT_CONFIRM)->whereUuid('deposit')->name('cash.deposits.returned');
+            Route::post('cash/transfers/{transfer}/reverse', [CashController::class, 'reverse'])->middleware('branch.can:'.Permissions::CASH_REJECT)->whereUuid('transfer')->name('cash.transfers.reverse');
+            Route::post('cash/deposits/{deposit}/reopen', [CashController::class, 'reopenDeposit'])->middleware('branch.can:'.Permissions::CASH_DEPOSIT_CONFIRM)->whereUuid('deposit')->name('cash.deposits.reopen');
+            Route::post('cash/transfers/{transfer}/acknowledge', [CashController::class, 'acknowledge'])->whereUuid('transfer')->name('cash.transfers.acknowledge');
+            Route::get('cash/transfers/{transfer}/slip', [CashController::class, 'slip'])->middleware('branch.can:'.Permissions::CASH_VIEW)->whereUuid('transfer')->name('cash.transfers.slip');
             Route::post('cash/counts', [CashController::class, 'count'])->middleware('branch.can:'.Permissions::CASH_RECONCILE)->name('cash.counts');
 
             Route::get('finance', [FinanceController::class, 'index'])->middleware('branch.can:'.Permissions::FINANCE_VIEW)->name('finance.index');

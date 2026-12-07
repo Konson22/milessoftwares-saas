@@ -72,7 +72,7 @@ class Reports
             ->where('branch_id', $branchId)
             ->whereDate('incurred_on', '>=', $from)
             ->whereDate('incurred_on', '<=', $to)
-            ->whereIn('approval_status', BranchCosts::SPENT)
+            ->spent()
             ->where(fn ($row) => $row->whereNull('currency')->orWhere('currency', $books))
             ->sum('amount_minor');
         $staffPay = (int) StaffPayment::query()

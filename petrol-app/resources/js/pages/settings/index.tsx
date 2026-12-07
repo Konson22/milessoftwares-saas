@@ -1,4 +1,5 @@
 import { Form, Head, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 import { PageHeader } from '@miles/ui/components/page-header';
 import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
 import { Button } from '@miles/ui/components/ui/button';
@@ -43,6 +44,12 @@ type Props = {
     }[];
     products: { id: string; name: string; code: string }[];
     prices: { product: string; priceMinor: number; currency?: string | null }[];
+    shiftNozzles?: {
+        id: string;
+        code: string;
+        productId: string;
+        lastLitres: string;
+    }[];
     methods: { id: string; name: string; kind: string; active: boolean }[];
     accessUrl: string;
     currencies?: { code: string; name: string }[];
@@ -98,6 +105,7 @@ export default function Settings({
     schedules,
     products,
     prices,
+    shiftNozzles = [],
     methods,
     accessUrl,
     currencies = [],
@@ -108,6 +116,10 @@ export default function Settings({
 }: Props) {
     const money = useMoney();
     const { errors, currency } = usePage().props;
+    const [priceProduct, setPriceProduct] = useState(products[0]?.id ?? '');
+    const readNozzles = shiftNozzles.filter(
+        (nozzle) => nozzle.productId === priceProduct,
+    );
 
     return (
         <>
@@ -204,6 +216,10 @@ export default function Settings({
                                         value: product.id,
                                         label: product.name,
                                     }))}
+                                    value={priceProduct}
+                                    onChange={(event) =>
+                                        setPriceProduct(event.target.value)
+                                    }
                                     required
                                 />
                             </Field>
@@ -231,6 +247,40 @@ export default function Settings({
                                     defaultValue={currency}
                                 />
                             </Field>
+                            {readNozzles.length > 0 && (
+                                <div className="grid gap-2 md:col-span-2">
+                                    <p className="text-sm text-muted-foreground">
+                                        A shift is open. Read each pump of this
+                                        grade now, so the litres sold before the
+                                        change keep the old price. A pump left
+                                        blank is estimated and flagged for the
+                                        manager.
+                                    </p>
+                                    {readNozzles.map((nozzle, i) => (
+                                        <Field
+                                            key={nozzle.id}
+                                            id={`reading_${nozzle.id}`}
+                                            label={`${nozzle.code} meter now (last ${nozzle.lastLitres} L)`}
+                                            error={
+                                                i === 0
+                                                    ? errors.readings
+                                                    : undefined
+                                            }
+                                        >
+                                            <input
+                                                type="hidden"
+                                                name={`readings[${i}][nozzle_id]`}
+                                                value={nozzle.id}
+                                            />
+                                            <Input
+                                                id={`reading_${nozzle.id}`}
+                                                name={`readings[${i}][reading]`}
+                                                inputMode="decimal"
+                                            />
+                                        </Field>
+                                    ))}
+                                </div>
+                            )}
                             <Button type="submit">Save price</Button>
                         </Form>
                     </PanelBody>

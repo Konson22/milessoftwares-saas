@@ -109,13 +109,16 @@ class AttendantCash
             }
             $meterOpen = $this->metered->stillOpen($shift, $id);
             $theirs = $transfers->where('source_id', $id);
-            $codes = array_unique([...array_keys($cash), ...$theirs->map(fn (CashTransfer $t) => $t->currency ?: $books)->all(), ...($closing->has($id) ? [$books] : [])]);
+            $codes = array_unique([...array_keys($cash), ...$theirs->map(fn (CashTransfer $t) => $t->countsToward($books))->all(), ...($closing->has($id) ? [$books] : [])]);
             sort($codes);
             $currencies = [];
             foreach ($codes as $code) {
-                $inCode = $theirs->filter(fn (CashTransfer $t) => ($t->currency ?: $books) === $code);
+                // G14: foreign cash that settles counts here at its rate.
+                $inCode = $theirs->filter(fn (CashTransfer $t) => $t->countsToward($books) === $code);
                 $settled = $inCode->whereIn('status', [CashTransfer::CONFIRMED, CashTransfer::DISPUTED]);
-                $handed = (int) $settled->sum('counted_minor');
+                $handed = (int) $settled->sum(fn (CashTransfer $t) => $t->countsFor());
+                $crossed = $settled->filter(fn (CashTransfer $t) => $t->settles_currency !== null)
+                    ->map(fn (CashTransfer $t) => ['currency' => $t->currency, 'minor' => (int) $t->counted_minor, 'creditMinor' => (int) $t->settles_minor])->values()->all();
                 $short = (int) $settled->where('status', CashTransfer::DISPUTED)->sum(fn (CashTransfer $t) => (int) $t->declared_minor - (int) $t->counted_minor);
                 $pending = (int) $inCode->where('status', CashTransfer::PENDING)->sum('declared_minor');
                 $atClose = $code === $books ? (int) $closing->get($id, 0) : 0;
@@ -139,6 +142,7 @@ class AttendantCash
                     'limitMinor' => $limit,
                     'overLimit' => $limit > 0 && $held - $pending >= $limit,
                     'handIns' => $settled->count(),
+                    'settledFrom' => $crossed,
                     'meterOpen' => $meterOpen,
                 ];
             }
@@ -232,6 +236,8 @@ class AttendantCash
             'note' => $row->notes,
             'at' => $row->created_at?->toIso8601String(),
             'countedAt' => $row->confirmed_at?->toIso8601String(),
+            'recordedByCashier' => (bool) $row->recorded_by_cashier,
+            'acknowledged' => $row->acknowledged_at !== null,
         ])->values()->all();
     }
 }

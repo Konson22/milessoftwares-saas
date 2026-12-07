@@ -69,7 +69,7 @@ class Station extends Model
         return Tolerances::from($this->tolerances);
     }
 
-    /** Whether unrecorded metered litres are cash sales by the attendant. */
+    /** Whether unrecorded metered litres are cash sales (the attendant's, or the cashier's where customers pay the cashier). */
     public function billsOnly(): bool
     {
         return $this->sales_entry === self::BILLS_ONLY;

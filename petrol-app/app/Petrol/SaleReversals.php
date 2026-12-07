@@ -51,6 +51,9 @@ class SaleReversals
                 if (! $locked->isPosted()) {
                     throw ValidationException::withMessages(['reason' => 'This sale is already voided.']);
                 }
+                if ($locked->isMetered()) {
+                    throw ValidationException::withMessages(['reason' => 'A metered sale follows the meter readings. Correct the reading instead; the sale is posted again.']);
+                }
                 $shift = Shift::query()->whereKey($locked->shift_id)->firstOrFail();
                 if ($shift->isApproved()) {
                     throw ValidationException::withMessages(['reason' => 'An approved shift cannot be changed. Record the difference as an exception instead.']);

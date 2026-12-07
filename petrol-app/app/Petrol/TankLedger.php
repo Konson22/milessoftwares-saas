@@ -74,11 +74,15 @@ class TankLedger
     /**
      * Take litres for a sale. Returns what those litres cost at the average.
      */
-    public function issue(Tank $tank, int $milli, User $by, FuelSale $sale): int
+    /**
+     * @param  bool  $fromMeter  a metered sale: the meter says the fuel already left, so a book
+     *                           shortfall is not a reason to refuse (the caller flags it)
+     */
+    public function issue(Tank $tank, int $milli, User $by, FuelSale $sale, bool $fromMeter = false): int
     {
         $locked = $this->lock($tank);
 
-        if ($milli <= 0 || $locked->quantity_milli < $milli) {
+        if ($milli <= 0 || (! $fromMeter && $locked->quantity_milli < $milli)) {
             throw ValidationException::withMessages(['litres' => 'The tank does not hold that much. '.Volume::toLitres($locked->quantity_milli).' L is on hand.']);
         }
 

@@ -8,9 +8,11 @@ use App\Models\User;
 use App\Petrol\AttendantCash;
 use App\Petrol\Audit;
 use App\Petrol\Cashbook;
+use App\Petrol\CashierSessions;
 use App\Petrol\Currencies;
 use App\Petrol\Permissions;
 use App\Support\BusinessDate;
+use App\Support\Money;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -103,29 +105,45 @@ class CashDeskController extends Controller
             'counted' => array_values(array_filter($handIns, fn (array $row) => $row['status'] !== 'pending')),
             'canCount' => $this->canHere(Permissions::CASH_CONFIRM),
             'canReject' => $this->canHere(Permissions::CASH_REJECT),
+            'sessions' => $shift === null ? [] : app(CashierSessions::class)->summary($shift),
         ]);
     }
 
     /**
-     * "I am the cashier": from now on attendants' hand-ins come to me.
-     * Hand-ins already waiting stay with the person they were made to.
+     * "I am the cashier": the incoming cashier counts the drawer, per
+     * currency, in front of the one leaving (audit 2026-12-07, G6). A
+     * difference is the outgoing cashier's, raised as an exception. From
+     * then on attendants' hand-ins come to the new cashier; hand-ins already
+     * waiting stay with the person they were made to.
      */
-    public function take(Request $request, Audit $audit): RedirectResponse
+    public function take(Request $request, Audit $audit, CashierSessions $sessions): RedirectResponse
     {
         $shift = $this->open();
         abort_if($shift === null, 422, 'Open a shift first.');
         $me = $this->member($request);
-        DB::transaction(function () use ($shift, $me, $audit) {
+        $validated = $request->validate([
+            'counts' => ['required', 'array', 'min:1'],
+            'counts.*.currency' => ['required', 'string', 'size:3'],
+            'counts.*.amount' => ['required', Money::anyRule()],
+        ]);
+        $counts = [];
+        foreach ($validated['counts'] as $i => $row) {
+            $code = strtoupper($row['currency']);
+            app(Currencies::class)->assertAccepted($this->branchId(), $code);
+            $counts[$code] = Money::input($row['amount'], $code, "counts.{$i}.amount");
+        }
+        DB::transaction(function () use ($shift, $me, $audit, $sessions, $counts) {
             $locked = Shift::query()->whereKey($shift->id)->lockForUpdate()->firstOrFail();
             $before = $locked->cashier_user_id;
             if ($before === $me->id) {
                 return;
             }
+            $sessions->handOver($locked, $me, $counts);
             $locked->forceFill(['cashier_user_id' => $me->id, 'cashier_since' => now()])->save();
-            $audit->record($me, 'shift.cashier', $locked, ['cashier_user_id' => $before], ['cashier_user_id' => $me->id], $locked->branch_id);
+            $audit->record($me, 'shift.cashier', $locked, ['cashier_user_id' => $before], ['cashier_user_id' => $me->id, 'counted' => $counts], $locked->branch_id);
         });
 
-        return back()->with('success', 'You are the cashier on duty. Attendants hand their cash to you.');
+        return back()->with('success', 'You are the cashier on duty. The drawer starts from what you counted.');
     }
 
     private function open(): ?Shift

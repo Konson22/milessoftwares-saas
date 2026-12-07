@@ -4,6 +4,7 @@ use App\Models\CashMovement;
 use App\Models\CashTransfer;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
+use App\Models\ExpensePolicy;
 use App\Models\FuelReceipt;
 use App\Models\FuelSale;
 use App\Models\Safe;
@@ -16,6 +17,7 @@ use App\Models\Tank;
 use App\Models\TankMeasurement;
 use App\Petrol\Cashbook;
 use App\Petrol\Custody;
+use App\Support\Money;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -171,9 +173,39 @@ it('takes a drawer expense out once when two approvers race', function () {
         ['action' => 'expense', 'user' => $two->id, 'args' => ['expense' => $expense->id]],
     ]));
 
+    // Approval moves no cash (audit 2026-12-07); racing payments take it out once.
+    expect($this->asTenant('acme', fn () => CashMovement::query()->where('kind', CashMovement::EXPENSE)->count()))->toBe(0)
+        ->and($this->asTenant('acme', fn () => Expense::query()->sole()->approval_status))->toBe(Expense::APPROVED);
+
+    outcomes($this->race([
+        ['action' => 'expense_pay', 'user' => $one->id, 'args' => ['expense' => $expense->id]],
+        ['action' => 'expense_pay', 'user' => $two->id, 'args' => ['expense' => $expense->id]],
+    ]));
+
     expect($this->asTenant('acme', fn () => CashMovement::query()->where('kind', CashMovement::EXPENSE)->count()))->toBe(1)
         ->and(outboxCount('finance.cash.moved'))->toBe(1)
-        ->and($this->asTenant('acme', fn () => Expense::query()->sole()->approval_status))->toBe(Expense::APPROVED);
+        ->and($this->asTenant('acme', fn () => Expense::query()->sole()->payment_status))->toBe(Expense::PAID);
+});
+
+it('keeps two self-authorised expenses within the daily limit when a cashier races', function () {
+    $yard = forecourt();
+    $category = $this->asTenant('acme', fn () => ExpenseCategory::query()->create(['name' => 'Operations', 'code' => 'OPS', 'default_type' => 'once', 'active' => true])->id);
+    $this->asTenant('acme', fn () => ExpensePolicy::query()->create([
+        'branch_id' => null, 'currency' => Money::currency(), 'cashier_limit_minor' => 5000,
+        'cashier_daily_minor' => 6000, 'manager_limit_minor' => null, 'receipt_required' => false,
+        'effective_from' => now(), 'created_by' => $yard['shift'],
+    ]));
+    $cashier = manager();
+
+    outcomes($this->race([
+        ['action' => 'expense_record', 'user' => $cashier->id, 'args' => ['branch' => $this->juba, 'category' => $category, 'amount' => 4000]],
+        ['action' => 'expense_record', 'user' => $cashier->id, 'args' => ['branch' => $this->juba, 'category' => $category, 'amount' => 4000]],
+    ]));
+
+    $self = $this->asTenant('acme', fn () => Expense::query()->where('self_authorised', true)->count());
+    expect($self)->toBe(1)
+        ->and($this->asTenant('acme', fn () => Expense::query()->count()))->toBe(2)
+        ->and(drawerNow($yard['shift']))->toBe(6000);
 });
 
 it('cancels a sale once when two approvers race', function () {

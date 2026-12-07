@@ -123,7 +123,9 @@ export default function Shifts({
     canOpen,
     currencies = [],
     books,
+    carried = [],
 }: {
+    carried?: { currency: string; minor: number }[];
     shifts: Page<Row>;
     status: string;
     current: Current | null;
@@ -159,6 +161,9 @@ export default function Shifts({
                     schedules={schedules}
                     currencies={currencies}
                     books={books}
+                    carried={carried.map(
+                        (row) => `${money(row.minor)} ${row.currency}`,
+                    )}
                 />
             ) : (
                 <Panel className="mb-4">
@@ -511,7 +516,9 @@ function OpenShift({
     schedules,
     currencies,
     books,
+    carried = [],
 }: {
+    carried?: string[];
     schedules: {
         id: string;
         name: string;
@@ -529,6 +536,13 @@ function OpenShift({
                 title="No shift is open"
                 description="Count the float into the drawer, then open the shift. Meter readings carry on from the last closing."
             />
+            {carried.length > 0 && (
+                <p className="px-4 pt-3 text-sm">
+                    The last closing left {carried.join(" and ")} in the
+                    drawer. Count it and enter what you find; a difference is
+                    flagged.
+                </p>
+            )}
             <PanelBody>
                 <Form {...store.form()} className="grid gap-3 md:grid-cols-3">
                     <Field

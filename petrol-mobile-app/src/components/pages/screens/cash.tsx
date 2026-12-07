@@ -277,6 +277,9 @@ export function CashDeskScreen({ page, path, reload }: ScreenProps<DeskProps>) {
   const [amount, setAmount] = useState('');
   const [refusing, setRefusing] = useState(false);
   const [note, setNote] = useState('');
+  // Taking the desk is a count of every currency in the drawer (audit 2026-12-07, G6).
+  const [taking, setTaking] = useState(false);
+  const [deskCounts, setDeskCounts] = useState<Record<string, string>>({});
 
   if (!shift) {
     return (
@@ -292,7 +295,7 @@ export function CashDeskScreen({ page, path, reload }: ScreenProps<DeskProps>) {
         <View className="gap-2 p-4">
           <Text className="text-base text-slate-800">Cashier on duty: {cashier?.name ?? 'nobody'}</Text>
           {!isCashier && canCount ? (
-            <Button title="I am the cashier now" icon="person-add-outline" variant="outline" loading={busy} onPress={() => void run('POST', 'cash/desk/take')} />
+            <Button title="I am the cashier now" icon="person-add-outline" variant="outline" loading={busy} onPress={() => setTaking(true)} />
           ) : null}
           {drawers.map((row) => (
             <Text key={row.currency} className="text-sm text-slate-600">
@@ -368,6 +371,34 @@ export function CashDeskScreen({ page, path, reload }: ScreenProps<DeskProps>) {
           ))
         )}
       </Panel>
+
+      <Sheet visible={taking} onClose={() => setTaking(false)} title="Take the desk">
+        <Text className="text-sm text-slate-600">
+          Count the drawer with {cashier?.name ?? 'the cashier'}. You start from what you count; a difference is theirs to explain.
+        </Text>
+        {drawers.map((row) => (
+          <Field
+            key={row.currency}
+            label={`Counted ${row.currency}`}
+            value={deskCounts[row.currency] ?? ''}
+            onChangeText={(value) => setDeskCounts((current) => ({ ...current, [row.currency]: value }))}
+            keyboardType="decimal-pad"
+          />
+        ))}
+        {errors.counts ? <Text className="text-sm text-red-700">{errors.counts}</Text> : null}
+        <Button
+          title="I counted it: I am the cashier now"
+          size="lg"
+          loading={busy}
+          onPress={async () => {
+            const counts = drawers.map((row) => ({ currency: row.currency, amount: (deskCounts[row.currency] ?? '').trim() || '0' }));
+            if (await run('POST', 'cash/desk/take', { counts })) {
+              setTaking(false);
+              setDeskCounts({});
+            }
+          }}
+        />
+      </Sheet>
 
       <Sheet visible={counting !== null} onClose={() => setCounting(null)} title={counting ? `Count ${counting.attendant}'s cash` : 'Count'}>
         {counting ? (

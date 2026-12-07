@@ -34,7 +34,7 @@ class Custody
         private readonly ShiftExceptions $exceptions,
     ) {}
 
-    public function submitRemittance(Shift $shift, Attendant $attendant, string $cashierId, int $amount, ?string $currency, User $by, string $key, ?string $note): CashTransfer
+    public function submitRemittance(Shift $shift, Attendant $attendant, string $cashierId, int $amount, ?string $currency, User $by, string $key, ?string $note, bool $settles = false): CashTransfer
     {
         if (! $shift->isOpen() || $attendant->user_id !== $by->id) {
             throw ValidationException::withMessages(['attendant' => 'The attendant on this shift submits their own cash.']);
@@ -43,7 +43,28 @@ class Custody
             throw ValidationException::withMessages(['cashier_id' => 'Someone else has to receive this cash.']);
         }
 
-        return $this->openTransfer($shift->branch_id, $shift->id, CashTransfer::REMITTANCE, CashTransfer::ATTENDANT, $attendant->id, CashTransfer::CASHIER_HOLDER, $cashierId, $amount, $currency, $by, $key, $note);
+        $this->assertSettles($shift->branch_id, $currency, $settles);
+        $transfer = $this->openTransfer($shift->branch_id, $shift->id, CashTransfer::REMITTANCE, CashTransfer::ATTENDANT, $attendant->id, CashTransfer::CASHIER_HOLDER, $cashierId, $amount, $currency, $by, $key, $note);
+        if ($settles && $transfer->status === CashTransfer::PENDING && $transfer->settles_currency === null) {
+            $transfer->forceFill(['settles_currency' => Money::currency()])->save();
+        }
+
+        return $transfer;
+    }
+
+    /** G14: only foreign cash settles, and only where the station has a rate for it. */
+    private function assertSettles(string $branchId, ?string $currency, bool $settles): void
+    {
+        if (! $settles) {
+            return;
+        }
+        $code = $this->currency($currency);
+        if ($code === Money::currency()) {
+            throw ValidationException::withMessages(['settles' => 'Cash in '.$code.' already counts toward '.$code.'.']);
+        }
+        if ($this->rates->optionalSnapshot($branchId, $code, 100)['reporting_minor'] === null) {
+            throw ValidationException::withMessages(['settles' => 'There is no station rate for '.$code.'. Set one before settling in it.']);
+        }
     }
 
     public function submitToSafe(Shift $shift, Safe $safe, int $amount, ?string $currency, User $by, string $key, ?string $note): CashTransfer
@@ -67,9 +88,54 @@ class Custody
         return $this->openTransfer($source->branch_id, null, CashTransfer::BETWEEN_SAFES, CashTransfer::SAFE, $source->id, CashTransfer::SAFE, $destination->id, $amount, $currency, $by, $key, $note);
     }
 
-    public function confirm(CashTransfer $transfer, int $counted, User $by): CashTransfer
+    /**
+     * The cashier on duty receives and counts an attendant's cash in one
+     * step, for an attendant without a phone (audit 2026-12-07, G12). Marked
+     * as recorded by the cashier; the attendant may acknowledge it on the
+     * phone or sign the printed slip.
+     */
+    public function receiveForAttendant(Shift $shift, Attendant $attendant, int $amount, ?string $currency, User $by, string $key, ?string $note, bool $settles = false): CashTransfer
     {
-        return DB::transaction(function () use ($transfer, $counted, $by) {
+        $this->assertSettles($shift->branch_id, $currency, $settles);
+        if (! $shift->isOpen()) {
+            throw ValidationException::withMessages(['attendant' => 'Open a shift first.']);
+        }
+        if ($attendant->user_id === $by->id) {
+            throw ValidationException::withMessages(['attendant' => 'Hand in your own cash to the cashier.']);
+        }
+        if ($shift->cashier_user_id !== $by->id) {
+            throw ValidationException::withMessages(['attendant' => 'Only the cashier on duty records a hand-in for an attendant. Take the desk first.']);
+        }
+
+        return DB::transaction(function () use ($shift, $attendant, $amount, $currency, $by, $key, $note, $settles) {
+            $transfer = $this->openTransfer($shift->branch_id, $shift->id, CashTransfer::REMITTANCE, CashTransfer::ATTENDANT, $attendant->id, CashTransfer::CASHIER_HOLDER, $by->id, $amount, $currency, $by, $key, $note);
+            if ($transfer->status !== CashTransfer::PENDING) {
+                return $transfer;
+            }
+            $transfer->forceFill(['recorded_by_cashier' => true, 'settles_currency' => $settles ? Money::currency() : null])->save();
+
+            return $this->confirm($transfer, $amount, $by, true);
+        });
+    }
+
+    /** The attendant confirms on their phone a hand-in the cashier recorded for them. */
+    public function acknowledge(CashTransfer $transfer, User $by): CashTransfer
+    {
+        $attendant = Attendant::query()->whereKey($transfer->source_id)->first();
+        if (! $transfer->recorded_by_cashier || $attendant === null || $attendant->user_id !== $by->id) {
+            throw ValidationException::withMessages(['transfer' => 'Only the attendant acknowledges a hand-in recorded for them.']);
+        }
+        if ($transfer->acknowledged_at === null) {
+            $transfer->forceFill(['acknowledged_at' => now()])->save();
+            $this->audit->record($by, 'cash.acknowledged', $transfer, null, ['acknowledged' => true], $transfer->branch_id);
+        }
+
+        return $transfer;
+    }
+
+    public function confirm(CashTransfer $transfer, int $counted, User $by, bool $recordedByReceiver = false): CashTransfer
+    {
+        return DB::transaction(function () use ($transfer, $counted, $by, $recordedByReceiver) {
             $locked = CashTransfer::query()->whereKey($transfer->id)->lockForUpdate()->firstOrFail();
             if (in_array($locked->status, [CashTransfer::CONFIRMED, CashTransfer::DISPUTED], true)) {
                 return $locked;
@@ -77,7 +143,7 @@ class Custody
             if ($locked->status !== CashTransfer::PENDING) {
                 throw ValidationException::withMessages(['transfer' => 'This handover is '.$locked->status.'.']);
             }
-            if ($locked->initiated_by === $by->id) {
+            if ($locked->initiated_by === $by->id && ! ($recordedByReceiver && $locked->recorded_by_cashier)) {
                 throw ValidationException::withMessages(['transfer' => 'The person who sent the cash cannot confirm it.']);
             }
             if ($locked->kind !== CashTransfer::ADJUSTMENT && $counted < 1) {
@@ -119,9 +185,14 @@ class Custody
                 'fx_quote' => $snapshot['fx_quote'],
                 'fx_rate_minor' => $snapshot['fx_rate_minor'],
                 'reporting_minor' => $snapshot['reporting_minor'],
+                // G14: at the station rate snapshot taken now; nobody types a rate.
+                'settles_minor' => $locked->settles_currency !== null ? $snapshot['reporting_minor'] : null,
                 'confirmed_by' => $by->id,
                 'confirmed_at' => now(),
             ])->save();
+            if ($locked->settles_currency !== null && $locked->settles_minor === null) {
+                throw ValidationException::withMessages(['counted' => 'There is no station rate to settle this cash at.']);
+            }
             $this->postDrawer($locked, $counted, $by);
             $this->audit->record($by, 'cash.confirmed', $locked, ['status' => CashTransfer::PENDING], [
                 'status' => $status,
@@ -142,6 +213,107 @@ class Custody
                         'unit' => $currency,
                     ]);
             }
+
+            return $locked;
+        });
+    }
+
+    /**
+     * Undo a confirmed hand-in, drawer→safe, safe→safe or payout (audit
+     * 2026-12-07, G13): the counted amount moves back to where it came
+     * from, once; the original stays on record as reversed. Someone other
+     * than the sender and the receiver decides it, and the holder must still
+     * have the cash. A closed shift's drawer is not changed.
+     */
+    public function reverse(CashTransfer $transfer, User $by, string $reason): CashTransfer
+    {
+        $reason = trim($reason);
+        if ($reason === '') {
+            throw ValidationException::withMessages(['reason' => 'Say why the transfer is reversed.']);
+        }
+
+        return DB::transaction(function () use ($transfer, $by, $reason) {
+            $locked = CashTransfer::query()->whereKey($transfer->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status === CashTransfer::REVERSED) {
+                return $locked;
+            }
+            $kinds = [CashTransfer::REMITTANCE, CashTransfer::TO_SAFE, CashTransfer::BETWEEN_SAFES, CashTransfer::PAYOUT];
+            if (! in_array($locked->status, [CashTransfer::CONFIRMED, CashTransfer::DISPUTED], true) || ! in_array($locked->kind, $kinds, true)) {
+                throw ValidationException::withMessages(['transfer' => 'Only a confirmed hand-in, safe transfer or payout can be reversed.']);
+            }
+            if (in_array($by->id, [$locked->initiated_by, $locked->confirmed_by], true)) {
+                throw ValidationException::withMessages(['transfer' => 'Someone other than the sender and the receiver reverses it.']);
+            }
+            $amount = (int) $locked->counted_minor;
+            $currency = $locked->currency;
+            $drawerSide = $locked->shift_id !== null && ($locked->kind !== CashTransfer::PAYOUT || $locked->source_type === CashTransfer::CASHIER_HOLDER);
+            if ($drawerSide) {
+                $shift = Shift::query()->whereKey($locked->shift_id)->lockForUpdate()->firstOrFail();
+                if (! in_array($shift->status, [Shift::OPEN, Shift::REJECTED], true)) {
+                    throw ValidationException::withMessages(['transfer' => 'Shift '.$shift->number.' is closed: reopen it to reverse this, or record a correction on the open shift.']);
+                }
+            }
+            // The holder the cash goes back from must still have it.
+            $holder = match ($locked->kind) {
+                CashTransfer::REMITTANCE => $this->cash->drawer((string) $locked->shift_id, $currency),
+                CashTransfer::TO_SAFE, CashTransfer::BETWEEN_SAFES => $this->safeBalance(Safe::query()->whereKey($locked->destination_id)->lockForUpdate()->firstOrFail(), $currency),
+                default => PHP_INT_MAX,
+            };
+            if ($holder < $amount) {
+                throw ValidationException::withMessages(['transfer' => 'The receiver no longer holds '.Money::format($amount, $this->currency($currency)).' to give back.']);
+            }
+
+            $key = 'transfer:'.$locked->id.':reversed';
+            $note = 'Reversed '.$locked->number.': '.$reason;
+            match (true) {
+                $locked->kind === CashTransfer::REMITTANCE => $this->cash->move($locked->branch_id, $locked->shift_id, CashMovement::REMITTANCE, -$amount, $by, $key, $note, [], $currency),
+                $locked->kind === CashTransfer::TO_SAFE => $this->cash->move($locked->branch_id, $locked->shift_id, CashMovement::TO_SAFE, $amount, $by, $key, $note, [], $currency),
+                $locked->kind === CashTransfer::PAYOUT && $drawerSide => $this->cash->move($locked->branch_id, $locked->shift_id, CashMovement::PAYOUT, $amount, $by, $key, $note, [], $currency),
+                default => null,
+            };
+            $before = $locked->status;
+            $locked->forceFill([
+                'status' => CashTransfer::REVERSED,
+                'reversed_by' => $by->id,
+                'reversed_at' => now(),
+                'reversal_reason' => mb_substr($reason, 0, 250),
+            ])->save();
+            $this->audit->record($by, 'cash.reversed', $locked, ['status' => $before], ['status' => CashTransfer::REVERSED, 'amount_minor' => $amount, 'reason' => $reason], $locked->branch_id);
+
+            return $locked;
+        });
+    }
+
+    /**
+     * Undo a bank confirmation entered by mistake (G13): the deposit is in
+     * transit again, to be confirmed or refused properly. Not by whoever
+     * prepared or confirmed it.
+     */
+    public function reopenDeposit(BankDeposit $deposit, User $by, string $reason): BankDeposit
+    {
+        $reason = trim($reason);
+        if ($reason === '') {
+            throw ValidationException::withMessages(['reason' => 'Say why the confirmation is undone.']);
+        }
+
+        return DB::transaction(function () use ($deposit, $by, $reason) {
+            $locked = BankDeposit::query()->whereKey($deposit->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== BankDeposit::CONFIRMED) {
+                throw ValidationException::withMessages(['deposit' => 'Only a confirmed deposit can be reopened.']);
+            }
+            if (in_array($by->id, [$locked->prepared_by, $locked->confirmed_by], true)) {
+                throw ValidationException::withMessages(['deposit' => 'Someone other than the preparer and the confirmer undoes it.']);
+            }
+            $before = ['status' => $locked->status, 'confirmed_amount_minor' => $locked->confirmed_amount_minor];
+            $locked->forceFill([
+                'status' => BankDeposit::SUBMITTED,
+                'confirmed_amount_minor' => null,
+                'confirmed_by' => null,
+                'confirmed_at' => null,
+                'reporting_minor' => null,
+                'notes' => trim(($locked->notes ? $locked->notes.' ' : '').'Confirmation undone: '.$reason),
+            ])->save();
+            $this->audit->record($by, 'cash.deposit_reopened', $locked, $before, ['status' => BankDeposit::SUBMITTED, 'reason' => $reason], $locked->branch_id);
 
             return $locked;
         });
@@ -300,12 +472,58 @@ class Custody
             if ($locked->status === BankDeposit::SUBMITTED && $locked->prepared_by === $by->id) {
                 throw ValidationException::withMessages(['deposit' => 'Someone else decides on a deposit you took to the bank.']);
             }
+            // Refused after it left the safe (G7): the cash is somewhere
+            // between the bank and the safe until the custodian counts it back.
+            $travelling = $locked->status === BankDeposit::SUBMITTED;
             $locked->forceFill([
                 'status' => BankDeposit::REJECTED,
                 'confirmed_by' => $by->id,
                 'notes' => trim($note),
+                'return_pending' => $travelling,
             ])->save();
-            $this->audit->record($by, 'cash.deposit_rejected', $locked, null, ['status' => BankDeposit::REJECTED], $locked->branch_id);
+            $this->audit->record($by, 'cash.deposit_rejected', $locked, null, ['status' => BankDeposit::REJECTED, 'return_pending' => $travelling], $locked->branch_id);
+
+            return $locked;
+        });
+    }
+
+    /**
+     * The safe custodian counts the cash of a refused deposit back into the
+     * safe. Less than left raises a critical `deposit_not_returned`.
+     */
+    public function confirmReturn(BankDeposit $deposit, int $counted, User $by): BankDeposit
+    {
+        return DB::transaction(function () use ($deposit, $counted, $by) {
+            $locked = BankDeposit::query()->whereKey($deposit->id)->lockForUpdate()->firstOrFail();
+            if ($locked->returned_at !== null) {
+                return $locked;
+            }
+            if ($locked->status !== BankDeposit::REJECTED || ! $locked->return_pending) {
+                throw ValidationException::withMessages(['deposit' => 'Only a refused deposit on its way back is counted into the safe.']);
+            }
+            $safe = Safe::query()->whereKey($locked->safe_id)->firstOrFail();
+            if ($safe->custodian_user_id !== null ? $safe->custodian_user_id !== $by->id : $locked->prepared_by === $by->id) {
+                throw ValidationException::withMessages(['deposit' => 'The safe custodian counts the returned cash.']);
+            }
+            $amount = (int) $locked->amount_minor;
+            if ($counted < 0 || $counted > $amount) {
+                throw ValidationException::withMessages(['counted' => 'Count what came back: no more than the deposit.']);
+            }
+            $locked->forceFill(['return_pending' => false, 'returned_minor' => $counted, 'returned_by' => $by->id, 'returned_at' => now()])->save();
+            $this->audit->record($by, 'cash.deposit_returned', $locked, ['return_pending' => true], ['returned_minor' => $counted], $locked->branch_id);
+            if ($counted < $amount) {
+                $currency = $this->currency($locked->currency);
+                $this->exceptions->raise($locked->branch_id, null, 'deposit_not_returned', ShiftException::CRITICAL,
+                    'Refused deposit '.$locked->bank_reference.': '.Money::format($amount, $currency).' left the safe, '
+                        .Money::format($counted, $currency).' came back.',
+                    $by, 'deposit_not_returned:'.$locked->id, [
+                        'source_type' => 'bank_deposit',
+                        'source_id' => $locked->id,
+                        'expected' => $amount,
+                        'actual' => $counted,
+                        'unit' => $currency,
+                    ]);
+            }
 
             return $locked;
         });
@@ -387,7 +605,17 @@ class Custody
             $sales += app(MeteredCash::class)->forAttendant($shift, $attendantId)[$wanted] ?? 0;
         }
 
-        $out = (int) $this->settled($shiftId, CashTransfer::ATTENDANT, $attendantId, $wanted)->sum('counted_minor');
+        // G14: a hand-in that settles across currencies counts toward the
+        // currency it settles, at its rate, not toward its own.
+        $books = Money::currency();
+        $out = (int) CashTransfer::query()
+            ->where('shift_id', $shiftId)
+            ->where('source_type', CashTransfer::ATTENDANT)
+            ->where('source_id', $attendantId)
+            ->whereIn('status', [CashTransfer::CONFIRMED, CashTransfer::DISPUTED])
+            ->get()
+            ->filter(fn (CashTransfer $row) => $row->countsToward($books) === $wanted)
+            ->sum(fn (CashTransfer $row) => $row->countsFor());
 
         return $sales - $out;
     }
@@ -411,12 +639,14 @@ class Custody
         $wanted = $this->currency($currency);
         $in = $this->safeSide($safe->id, 'destination', $wanted);
         $out = $this->safeSide($safe->id, 'source', $wanted);
+        // Gone: at the bank, on the way, or refused and not (all) back yet.
         $left = (int) BankDeposit::query()
             ->where('safe_id', $safe->id)
-            ->whereIn('status', [BankDeposit::SUBMITTED, BankDeposit::CONFIRMED])
+            ->where(fn ($query) => $query->whereIn('status', [BankDeposit::SUBMITTED, BankDeposit::CONFIRMED])
+                ->orWhere(fn ($refused) => $refused->where('status', BankDeposit::REJECTED)->where(fn ($q) => $q->where('return_pending', true)->orWhereNotNull('returned_at'))))
             ->get()
             ->filter(fn (BankDeposit $row) => $this->currency($row->currency) === $wanted)
-            ->sum('amount_minor');
+            ->sum(fn (BankDeposit $row) => (int) $row->amount_minor - (int) ($row->returned_minor ?? 0));
 
         return $in - $out - $left;
     }
@@ -471,6 +701,11 @@ class Custody
             default => $transfer->shift_id === null ? 0 : $this->cash->drawer($transfer->shift_id, $transfer->currency),
         };
         $needed = $transfer->kind === CashTransfer::ADJUSTMENT ? max(0, -$counted) : $counted;
+        // G14: foreign cash that settles is checked against what the attendant owes in the settled currency.
+        if ($transfer->source_type === CashTransfer::ATTENDANT && $transfer->settles_currency !== null) {
+            $held = $this->attendantHeld((string) $transfer->shift_id, $transfer->source_id, $transfer->settles_currency);
+            $needed = $this->rates->optionalSnapshot($transfer->branch_id, $this->currency($transfer->currency), $counted)['reporting_minor'] ?? PHP_INT_MAX;
+        }
         if ($needed > $held) {
             throw ValidationException::withMessages(['counted' => 'That is more than this custodian holds in that currency.']);
         }
@@ -480,6 +715,12 @@ class Custody
     {
         if ($transfer->shift_id === null) {
             return;
+        }
+        // G8: a closed shift's drawer is final. A transfer still waiting
+        // when it closed cannot change it afterwards.
+        $status = Shift::query()->whereKey($transfer->shift_id)->value('status');
+        if (! in_array($status, [Shift::OPEN, Shift::REJECTED], true)) {
+            throw ValidationException::withMessages(['transfer' => 'Shift closed: this transfer can no longer change its drawer. Reject it and record it on the open shift.']);
         }
         $currency = $transfer->currency;
         if ($transfer->kind === CashTransfer::REMITTANCE) {

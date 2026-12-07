@@ -26,7 +26,7 @@ class BranchCosts
         $books = Money::currency();
         $expenses = Expense::query()->where('branch_id', $branchId)
             ->whereDate('incurred_on', '>=', $from)->whereDate('incurred_on', '<=', $to)
-            ->get(['category', 'currency', 'amount_minor', 'approval_status', 'paid_from']);
+            ->get(['category', 'currency', 'amount_minor', 'approval_status', 'paid_from', 'payment_status']);
         $pay = StaffPayment::query()->where('branch_id', $branchId)->where('status', StaffPayment::APPROVED)
             ->whereDate('period_to', '>=', $from)->whereDate('period_to', '<=', $to)
             ->get(['currency', 'gross_minor', 'net_minor', 'advance_minor', 'paid_from']);
@@ -40,7 +40,7 @@ class BranchCosts
 
         $currencies = $codes->map(function (string $currency) use ($expenses, $pay, $advances, $code) {
             $mine = $expenses->filter(fn (Expense $row) => $code($row->currency) === $currency);
-            $spent = $mine->whereIn('approval_status', self::SPENT);
+            $spent = $mine->filter(fn (Expense $row) => $row->isSpent());
             $payHere = $pay->where('currency', $currency);
             $staff = (int) $payHere->sum('gross_minor');
 
@@ -48,7 +48,8 @@ class BranchCosts
                 'currency' => $currency,
                 'expensesMinor' => (int) $spent->sum('amount_minor'),
                 'fromDrawerMinor' => (int) $spent->where('paid_from', Expense::CASH)->sum('amount_minor'),
-                'waitingMinor' => (int) $mine->where('approval_status', Expense::PENDING)->sum('amount_minor'),
+                'waitingMinor' => (int) $mine->filter(fn (Expense $row) => in_array($row->approval_status, Expense::OPEN, true)
+                    || ($row->paid_from === Expense::CASH && $row->approval_status === Expense::APPROVED && $row->payment_status === Expense::UNPAID))->sum('amount_minor'),
                 'refusedMinor' => (int) $mine->where('approval_status', Expense::REJECTED)->sum('amount_minor'),
                 'staffPayMinor' => $staff,
                 'staffPaidOutMinor' => (int) $payHere->sum('net_minor'),
@@ -57,7 +58,7 @@ class BranchCosts
             ];
         })->values()->all();
 
-        $categories = $expenses->filter(fn (Expense $row) => in_array($row->approval_status, self::SPENT, true))
+        $categories = $expenses->filter(fn (Expense $row) => $row->isSpent())
             ->groupBy(fn (Expense $row) => $row->category.'|'.$code($row->currency))
             ->map(function ($rows, string $key) {
                 [$category, $currency] = explode('|', $key);

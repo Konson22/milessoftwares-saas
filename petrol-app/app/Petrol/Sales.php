@@ -227,6 +227,95 @@ class Sales
     }
 
     /**
+     * A metered sale: litres a bills-only station's meter shows beyond the
+     * bills, sold for cash at the pump (audit 2026-12-07, G9). It moves book
+     * stock and tells Finance like any sale, has no payment rows (the cash
+     * is the attendant's hand-ins), and is posted only by MeteredSales.
+     */
+    public function postMetered(Shift $shift, ShiftAssignment $assignment, int $milli, FuelPrice $price, \DateTimeInterface $at, User $by, string $key, bool $cashierCollects): FuelSale
+    {
+        $existing = FuelSale::query()->where('idempotency_key', $key)->first();
+        if ($existing !== null) {
+            return $existing;
+        }
+
+        $nozzle = Nozzle::query()->with(['product', 'currentConnection.tank'])->whereKey($assignment->nozzle_id)->firstOrFail();
+        $tank = $nozzle->currentConnection?->tank;
+        if ($tank === null) {
+            throw ValidationException::withMessages(['closings' => $nozzle->code.' is not connected to a tank, so its metered litres cannot leave stock.']);
+        }
+
+        $currency = $price->currency ?: Money::currency();
+        $total = Volume::amount($milli, $price->selling_price_minor);
+        $home = Money::currency();
+        $reporting = $total;
+        $fx = [null, null, null];
+        if ($currency !== $home) {
+            $rate = ExchangeRate::at($shift->branch_id, $currency, $home, $at);
+            if ($rate !== null) {
+                $reporting = Fx::convert($total, $currency, $home, $rate);
+                $fx = [$rate->base_currency, $rate->quote_currency, (int) $rate->rate_minor];
+            }
+        }
+
+        $sale = FuelSale::query()->create([
+            'branch_id' => $shift->branch_id,
+            'shift_id' => $shift->id,
+            'nozzle_id' => $nozzle->id,
+            'attendant_id' => $assignment->attendant_id,
+            'assignment_id' => $assignment->id,
+            'fuel_product_id' => $nozzle->fuel_product_id,
+            'tank_id' => $tank->id,
+            'number' => $this->numbers->next('metered_sale', 'MTR'),
+            'quantity_milli' => $milli,
+            'unit_price_minor' => $price->selling_price_minor,
+            'total_minor' => $total,
+            'currency' => $currency,
+            'fx_base' => $fx[0],
+            'fx_quote' => $fx[1],
+            'fx_rate_minor' => $fx[2],
+            'reporting_total_minor' => $reporting,
+            'cost_minor' => 0,
+            'collected_by' => $cashierCollects ? 'cashier' : 'attendant',
+            'status' => FuelSale::POSTED,
+            'idempotency_key' => $key,
+            'sold_by' => $by->id,
+            'sold_at' => $at,
+            'source' => FuelSale::METERED,
+            'received_at' => now(),
+            'clock_flag' => false,
+            'price_id' => $price->id,
+        ]);
+
+        $before = (int) Tank::query()->whereKey($tank->id)->value('quantity_milli');
+        $cost = $this->tanks->issue($tank, $milli, $by, $sale, true);
+        $sale->forceFill(['cost_minor' => $cost])->save();
+        if ($before < $milli) {
+            app(ShiftExceptions::class)->raise($shift->branch_id, $shift, 'book_below_zero', ShiftException::CRITICAL,
+                $tank->name.': the meter shows '.Volume::toLitres($milli).' L sold but the book held '.Volume::toLitres($before).' L. Dip the tank and check the deliveries.',
+                $by, 'book_below_zero:'.$sale->id, [
+                    'source_type' => 'tank',
+                    'source_id' => $tank->id,
+                    'tank_id' => $tank->id,
+                    'expected' => $before,
+                    'actual' => $milli,
+                    'unit' => ShiftException::LITRES,
+                ]);
+        }
+
+        $cash = PaymentMethod::query()->where('branch_id', $shift->branch_id)->where('kind', PaymentMethod::CASH)->orderByDesc('active')->first();
+        $this->tellFinance($sale, $nozzle->product, $cash === null ? [] : [['method' => $cash, 'amount' => $total, 'reference' => null, 'customer' => null]]);
+        $this->audit->record($by, 'sale.metered', $sale, null, [
+            'number' => $sale->number,
+            'quantity_milli' => $milli,
+            'total_minor' => $total,
+            'assignment_id' => $assignment->id,
+        ], $shift->branch_id);
+
+        return $sale;
+    }
+
+    /**
      * Cancel a posted sale. Called by SaleReversals once a second person has
      * approved the request; nothing else cancels a sale.
      *
@@ -299,7 +388,14 @@ class Sales
 
             $refund = null;
             $only = $nonCredit->first();
-            if ($only instanceof SalePayment && $only->amount_minor > 0) {
+            if ($locked->isMetered()) {
+                // Finance was told the meter's cash was received: it comes back with the sale.
+                $refund = [
+                    'method' => 'cash',
+                    'amount_minor' => (int) ($locked->reporting_total_minor ?? $locked->total_minor),
+                    'payment_reference' => $locked->number,
+                ];
+            } elseif ($only instanceof SalePayment && $only->amount_minor > 0) {
                 $method = PaymentMethod::query()->where('branch_id', $locked->branch_id)->where('kind', $only->kind)->first();
                 $finance = $method?->financeMethod() ?? 'other';
                 $refund = [

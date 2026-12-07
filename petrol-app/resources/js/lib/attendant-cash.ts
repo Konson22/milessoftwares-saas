@@ -39,6 +39,8 @@ export type HandIn = {
     note: string | null;
     at: string | null;
     countedAt: string | null;
+    recordedByCashier?: boolean;
+    acknowledged?: boolean;
 };
 
 export const PAYMENT_KINDS: Record<string, string> = {

@@ -6,7 +6,7 @@
         "kind": "standalone",
         "status": "beta"
     },
-    "version": "1.9.1",
+    "version": "1.10.0",
     "permissions": [
         {
             "key": "petrol.sales.view",
@@ -265,6 +265,12 @@
             "name": "Create expense categories",
             "sensitivity": 3,
             "scopes": ["organization"]
+        },
+        {
+            "key": "petrol.expenses.approve",
+            "name": "Approve, refuse and reverse expenses within the spending limit",
+            "sensitivity": 3,
+            "scopes": ["organization", "branch"]
         },
         {
             "key": "petrol.rates.manage",
@@ -534,6 +540,7 @@
                 "petrol.customers.view",
                 "petrol.customers.manage",
                 "petrol.expenses.manage",
+                "petrol.expenses.approve",
                 "petrol.expenses.categories",
                 "petrol.rates.manage",
                 "petrol.currencies.view",
@@ -623,6 +630,7 @@
                 "petrol.customers.view",
                 "petrol.customers.manage",
                 "petrol.expenses.manage",
+                "petrol.expenses.approve",
                 "petrol.rates.manage",
                 "petrol.currencies.view",
                 "petrol.currencies.enable",
@@ -716,6 +724,14 @@
         }
     ],
     "separation_of_duties": [
+        {
+            "permissions": [
+                "petrol.expenses.manage",
+                "petrol.expenses.approve"
+            ],
+            "mode": "warn",
+            "description": "Asking for an expense and approving it should not rest with one person. The expense service still refuses approval by the person who asked."
+        },
         {
             "permissions": [
                 "petrol.sales.create",

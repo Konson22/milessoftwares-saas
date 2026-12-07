@@ -59,6 +59,9 @@ class CashTransfer extends Model
 
     public const REJECTED = 'rejected';
 
+    /** Confirmed, then undone by a second person (audit 2026-12-07, G13). */
+    public const REVERSED = 'reversed';
+
     protected $guarded = ['organization_id'];
 
     protected function casts(): array
@@ -69,6 +72,25 @@ class CashTransfer extends Model
             'fx_rate_minor' => 'integer',
             'reporting_minor' => 'integer',
             'confirmed_at' => 'datetime',
+            'recorded_by_cashier' => 'boolean',
+            'acknowledged_at' => 'datetime',
+            'reversed_at' => 'datetime',
+            'settles_minor' => 'integer',
         ];
+    }
+
+    /**
+     * The currency this hand-in counts toward for the attendant: the books
+     * currency when it settles across currencies (G14), else its own.
+     */
+    public function countsToward(string $books): string
+    {
+        return $this->settles_currency ?: ($this->currency ?: $books);
+    }
+
+    /** The amount it counts for, in that currency. */
+    public function countsFor(): int
+    {
+        return $this->settles_currency !== null ? (int) $this->settles_minor : (int) $this->counted_minor;
     }
 }

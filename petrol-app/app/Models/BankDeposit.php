@@ -46,6 +46,9 @@ class BankDeposit extends Model
         return [
             'amount_minor' => 'integer',
             'confirmed_amount_minor' => 'integer',
+            'returned_minor' => 'integer',
+            'return_pending' => 'boolean',
+            'returned_at' => 'datetime',
             'reporting_minor' => 'integer',
             'fx_rate_minor' => 'integer',
             'deposit_on' => 'date',

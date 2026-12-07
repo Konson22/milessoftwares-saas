@@ -120,7 +120,9 @@ class Reconciliation
         }
 
         $drawer = $this->cash->drawer($shift->id);
-        $expected = $drawer + $attendantExpected;
+        // Bills-only, customers pay the cashier: the unbilled litres' cash is in the drawer.
+        $cashierMetered = $this->metered->forCashier($shift)[$books] ?? 0;
+        $expected = $drawer + $cashierMetered + $attendantExpected;
         $counted = $countedKnown ? ($shift->counted_drawer_minor ?? 0) + $attendantCounted : null;
 
         return [
@@ -131,6 +133,7 @@ class Reconciliation
             'sales_minor' => (int) $posted->sum(fn (FuelSale $sale) => $sale->reporting_total_minor ?? $sale->total_minor),
             'sold_milli' => (int) $posted->sum('quantity_milli'),
             'drawer_minor' => $drawer,
+            'cashier_metered_minor' => $cashierMetered,
             'attendant_expected_minor' => $attendantExpected,
             'expected_minor' => $expected,
             'counted_minor' => $counted,
@@ -181,6 +184,10 @@ class Reconciliation
     /** Cash a bills-only station counts from the meter for this assignment, in one currency. */
     private function meteredIn(Shift $shift, ShiftAssignment $assignment, string $currency): int
     {
+        // Customers paid the cashier: it is the drawer's, not the attendant's.
+        if ($this->metered->cashierCollects($shift)) {
+            return 0;
+        }
         $metered = $this->metered->forAssignment($shift, $assignment);
 
         return $metered !== null && $metered['currency'] === $currency ? $metered['minor'] : 0;

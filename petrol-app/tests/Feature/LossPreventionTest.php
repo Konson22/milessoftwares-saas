@@ -411,6 +411,10 @@ it('keeps a drawer expense in the drawer until someone else approves it', functi
     manager();
     $this->post(at("expenses/{$expense->id}/approve"))->assertSessionHasNoErrors();
     $this->post(at("expenses/{$expense->id}/approve"))->assertSessionHasNoErrors();
+    // Approval moves no cash (audit 2026-12-07): paying it does, once.
+    expect($this->asTenant('acme', fn () => app(Cashbook::class)->drawer($yard['shift'])))->toBe(10000);
+    $this->post(at("expenses/{$expense->id}/pay"))->assertSessionHasNoErrors();
+    $this->post(at("expenses/{$expense->id}/pay"))->assertSessionHasNoErrors();
     expect($this->asTenant('acme', fn () => app(Cashbook::class)->drawer($yard['shift'])))->toBe(6000)
         ->and(array_count_values(financeEvents())['finance.cash.moved'] ?? 0)->toBe(1);
 });
@@ -428,9 +432,9 @@ it('does not let an unapproved expense hide a drawer shortage', function () {
     ])->assertSessionHasNoErrors();
     $this->post(at("shifts/{$yard['shift']}/review"));
     manager();
-    $this->post(at("shifts/{$yard['shift']}/approve"))->assertSessionHasErrors('shift');
-    $this->post(at("expenses/{$expense->id}/reject"), ['decision_note' => 'No receipt'])->assertSessionHasNoErrors();
+    // A waiting expense moved no cash, so it no longer holds up the shift; the shortage stands.
     $this->post(at("shifts/{$yard['shift']}/approve"))->assertSessionHasNoErrors();
+    $this->post(at("expenses/{$expense->id}/reject"), ['decision_note' => 'No receipt'])->assertSessionHasNoErrors();
 
     $shift = $this->asTenant('acme', fn () => Shift::query()->findOrFail($yard['shift']));
     expect($shift->cash_difference_minor)->toBe(-4000)

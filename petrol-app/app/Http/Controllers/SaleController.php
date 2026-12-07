@@ -383,6 +383,8 @@ class SaleController extends Controller
             'soldAt' => $sale->sold_at->toIso8601String(),
             'vehiclePlate' => $sale->vehicle_plate,
             'driverName' => $sale->driver_name,
+            // Posted from the meter at a bills-only station: cash at the pump, no bill.
+            'metered' => $sale->isMetered(),
         ];
     }
 }

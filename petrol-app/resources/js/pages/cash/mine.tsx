@@ -113,6 +113,25 @@ export default function MyCash({
                                         row.countedMinor !==
                                             row.declaredMinor &&
                                         ` · counted ${formatMoney(row.countedMinor, row.currency)}`}
+                                    {row.recordedByCashier &&
+                                        (row.acknowledged ? (
+                                            ' · you confirmed it'
+                                        ) : (
+                                            <Form
+                                                action={`/petrol/cash/transfers/${row.id}/acknowledge`}
+                                                method="post"
+                                                className="inline"
+                                            >
+                                                {' · recorded by the cashier '}
+                                                <Button
+                                                    type="submit"
+                                                    size="sm"
+                                                    variant="outline"
+                                                >
+                                                    That is right
+                                                </Button>
+                                            </Form>
+                                        ))}
                                 </p>
                             ))}
                         </PanelBody>

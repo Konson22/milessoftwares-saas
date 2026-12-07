@@ -43,6 +43,7 @@ class MeterEstimate
         return (int) FuelSale::query()
             ->where('shift_id', $assignment->shift_id)
             ->where('status', FuelSale::POSTED)
+            ->where('source', '!=', FuelSale::METERED)
             ->where('attendant_id', $assignment->attendant_id)
             ->where('nozzle_id', $assignment->nozzle_id)
             ->where(function ($query) use ($assignment) {

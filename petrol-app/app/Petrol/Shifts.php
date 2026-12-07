@@ -78,6 +78,7 @@ class Shifts
                     'handover_note' => $handoverNote,
                 ]);
 
+                $session = app(CashierSessions::class)->open($shift, $by->id, null);
                 $this->cash->move($station->branch_id, $shift->id, CashMovement::FLOAT, $float, $by, 'shift:'.$shift->id.':float', $handoverNote);
                 foreach ($foreignFloats as $row) {
                     $code = strtoupper((string) ($row['currency'] ?? ''));
@@ -95,6 +96,17 @@ class Shifts
                     }
                     $this->cash->move($station->branch_id, $shift->id, CashMovement::FLOAT, $minor, $by, 'shift:'.$shift->id.':float:'.$code, $handoverNote, [], $code);
                 }
+
+                // G5: the float counted in is received against the cash the last closing left.
+                $floats = [Money::currency() => $float];
+                foreach ($foreignFloats as $row) {
+                    $code = strtoupper((string) ($row['currency'] ?? ''));
+                    if ($code !== '' && $code !== Money::currency()) {
+                        $floats[$code] = Money::toMinor((string) ($row['amount'] ?? '0'), $code);
+                    }
+                }
+                app(CashCarries::class)->receive($shift, $floats, $by);
+                $session->forceFill(['opening' => $floats])->save();
 
                 $given = [];
                 foreach ($openings as $opening) {
@@ -254,6 +266,9 @@ class Shifts
                 $nozzle = Nozzle::query()->findOrFail($reading->nozzle_id);
                 $this->meters->check($shift, $nozzle, $milli, $this->meters->expected($nozzle->id, $shift->id), $by);
             }
+            if ($shift->status !== Shift::OPEN) {
+                app(MeteredSales::class)->sync($shift, $by);
+            }
 
             return $reading;
         });
@@ -271,6 +286,11 @@ class Shifts
             $this->mustBe($locked, [Shift::OPEN, Shift::REJECTED]);
             if (CashTransfer::query()->where('shift_id', $locked->id)->where('source_type', CashTransfer::ATTENDANT)->where('status', CashTransfer::PENDING)->exists()) {
                 throw ValidationException::withMessages(['shift' => "An attendant's cash hand-in is waiting to be counted. Count it at the cash desk before closing."]);
+            }
+            // G8: cash leaving the drawer that nobody has confirmed yet would
+            // change the drawer after its count.
+            if (CashTransfer::query()->where('shift_id', $locked->id)->where('source_type', CashTransfer::CASHIER_HOLDER)->where('status', CashTransfer::PENDING)->exists()) {
+                throw ValidationException::withMessages(['shift' => 'Cash sent from the drawer (to the safe or a payout) is waiting to be confirmed. Confirm or reject it before closing.']);
             }
 
             $openings = MeterReading::query()->where('shift_id', $locked->id)->where('kind', MeterReading::OPENING)->get();
@@ -362,6 +382,10 @@ class Shifts
             ])->save();
 
             $this->audit->record($by, 'shift.submitted', $locked, ['status' => $before], ['status' => $locked->status], $locked->branch_id);
+            app(CashCarries::class)->carry($locked, $drawer, $byCurrency, $by);
+            app(CashierSessions::class)->closeWithShift($locked, [Money::currency() => $drawer] + $byCurrency, $by);
+            // Bills-only: the cash litres of every interval leave stock as metered sales (G9).
+            app(MeteredSales::class)->sync($locked, $by);
             $this->checks->run($locked, $by);
 
             return $locked;
@@ -392,11 +416,10 @@ class Shifts
             if (SaleReversal::query()->where('shift_id', $locked->id)->where('status', SaleReversal::PENDING)->exists()) {
                 throw ValidationException::withMessages(['shift' => 'A sale cancellation on this shift is waiting for a decision.']);
             }
-            if (Expense::query()->where('shift_id', $locked->id)->where('approval_status', Expense::PENDING)->exists()) {
-                throw ValidationException::withMessages(['shift' => 'A drawer expense on this shift is waiting for a decision.']);
-            }
+            // A waiting expense moves no cash (only its payment does), so it no longer holds up the closing.
 
-            // Reversals decided since the closing change what is accounted for.
+            // Reversals or corrections since the closing change what is accounted for.
+            app(MeteredSales::class)->sync($locked, $by);
             $this->checks->run($locked, $by);
 
             $pendingHandovers = AttendantHandover::query()
@@ -499,7 +522,11 @@ class Shifts
                 throw ValidationException::withMessages(['shift' => 'Close the open shift before reopening this one.']);
             }
 
-            return $this->apply($locked, $by, Shift::OPEN, 'shift.reopened', []);
+            app(CashCarries::class)->cancel($locked);
+            $reopened = $this->apply($locked, $by, Shift::OPEN, 'shift.reopened', []);
+            app(CashierSessions::class)->reopen($reopened);
+
+            return $reopened;
         });
     }
 

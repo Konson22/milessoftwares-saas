@@ -74,6 +74,33 @@ it('counts metered litres beyond the bills as the attendant\'s cash', function (
     expect($this->asTenant('acme', fn () => ShiftException::query()->whereIn('type', ['fuel_variance', 'attendant_cash_held'])->count()))->toBe(0);
 });
 
+it('expects the unbilled litres\' cash in the cashier\'s drawer where customers pay the cashier', function () {
+    [$yard, $manager, $amina, $customer] = billsOnlyDay();
+    $this->post(at('settings/station'), [
+        'code' => 'JUBA', 'collection_mode' => 'cashier', 'low_stock_percent' => 15, 'active' => 1, 'sales_entry' => 'bills_only',
+    ])->assertSessionHasNoErrors();
+
+    // The attendant has no phone: the cashier enters the one bill (20 L) on the web.
+    manager($manager);
+    $this->post(at('sales'), [
+        'nozzle_id' => $yard['nozzle'], 'litres' => '20', 'attendant_id' => $yard['attendant'], 'collected_by' => 'cashier',
+        'payments' => [['method_id' => $yard['credit'], 'amount' => '200.00', 'customer_id' => $customer]],
+    ])->assertSessionHasNoErrors();
+
+    // The meter moved 100 L: 80 L (800.00) paid to the cashier, all of it in the drawer. Amina hands in nothing.
+    $this->post(at("shifts/{$yard['shift']}/submit"), [
+        'counted_drawer' => '900.00',
+        'closings' => [['nozzle_id' => $yard['nozzle'], 'reading' => '1100']],
+    ])->assertSessionHasNoErrors();
+
+    $detail = $this->asTenant('acme', fn () => app(Reconciliation::class)->detail(Shift::query()->findOrFail($yard['shift'])));
+    expect($detail['assignments'][0]['expected_minor'])->toBe(0)
+        ->and($detail['cashier_metered_minor'])->toBe(80000)
+        ->and($detail['difference_minor'])->toBe(0);
+    expect($this->asTenant('acme', fn () => ShiftException::query()->whereIn('type', ['fuel_variance', 'attendant_cash_held'])->count()))->toBe(0);
+
+});
+
 it('flags cash short against the meter at a bills-only station', function () {
     [$yard, $manager] = billsOnlyDay();
     manager($manager);
@@ -119,11 +146,11 @@ it('bills a customer typed in at the pump and flags it until a manager sets a li
     $bill('Deng Garang', '5')->assertSessionHasNoErrors();
 });
 
-it('takes meter readings and handovers away from attendants (catalog 1.8.0, still so in 1.9.1)', function () {
+it('takes meter readings and handovers away from attendants (catalog 1.8.0, still so in 1.10.0)', function () {
     $catalog = json_decode((string) file_get_contents(base_path('platform/catalog.json')), true);
     $attendant = collect($catalog['roles'])->firstWhere('key', 'attendant');
 
-    expect($catalog['version'])->toBe('1.9.1')
+    expect($catalog['version'])->toBe('1.10.0')
         ->and($attendant['permissions'])->not->toContain('petrol.meters.record', 'petrol.measurements.record', 'petrol.handovers.initiate');
 });
 

@@ -61,6 +61,8 @@ $run = function (array $job): mixed {
         'confirm' => app(Custody::class)->confirm(CashTransfer::query()->findOrFail($a['transfer']), (int) $a['counted'], $by)->only(['id', 'status']),
         'deposit' => app(Custody::class)->submitDeposit(BankDeposit::query()->findOrFail($a['deposit']), $by)->only(['id', 'status']),
         'expense' => app(Cashbook::class)->approveExpense(Expense::query()->findOrFail($a['expense']), $by)->only(['id', 'approval_status']),
+        'expense_record' => app(Cashbook::class)->expense($a['branch'], null, 'Operations', 'Raced '.uniqid(), (int) $a['amount'], Expense::CASH, $by, null, ['category_id' => $a['category']])->only(['id', 'approval_status', 'self_authorised']),
+        'expense_pay' => app(Cashbook::class)->payExpense(Expense::query()->findOrFail($a['expense']), $by)->only(['id', 'payment_status']),
         'reversal' => app(SaleReversals::class)->approve(SaleReversal::query()->findOrFail($a['reversal']), $by)->only(['id', 'status']),
         'delivery' => app(Deliveries::class)->approve(FuelReceipt::query()->findOrFail($a['receipt']), $by)->only(['id', 'status']),
         'submit' => app(Shifts::class)->submit(Shift::query()->findOrFail($a['shift']), $by, $a['drawer'], $a['closings'], [], null)->only(['id', 'status']),

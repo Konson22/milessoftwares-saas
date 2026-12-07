@@ -7,7 +7,6 @@ import {
     Coins,
     HandCoins,
     Landmark,
-    PiggyBank,
     Plus,
     Receipt,
     Scale,
@@ -30,7 +29,6 @@ import { AppDialog } from '@/components/dialogs';
 import { Field } from '@/components/field';
 import { RowActions, type RowAction } from '@/components/row-actions';
 import { formatMoney, toMajor } from '@/lib/money';
-import { petty } from '@/routes/cash';
 
 type Transfer = {
     id: string;
@@ -66,6 +64,7 @@ type Deposit = {
     bankName: string | null;
     confirmedMinor: number | null;
     slip: string | null;
+    returnPending?: boolean;
 };
 
 type Props = {
@@ -74,6 +73,7 @@ type Props = {
         number: string;
         drawerMinor: number;
         openedBy: string;
+        cashierId: string | null;
         drawers?: MoneyLine[];
     } | null;
     currency: string;
@@ -120,7 +120,6 @@ type Dialog =
     | {
           kind:
               | 'remit'
-              | 'petty'
               | 'safe'
               | 'toSafe'
               | 'between'
@@ -173,6 +172,7 @@ const TRANSFER_STATUS: Record<string, { label: string; tone: Tone }> = {
     confirmed: { label: 'Done', tone: 'success' },
     disputed: { label: 'Counted short', tone: 'danger' },
     rejected: { label: 'Refused', tone: 'neutral' },
+    reversed: { label: 'Reversed', tone: 'neutral' },
 };
 const DEPOSIT_STATUS: Record<string, { label: string; tone: Tone }> = {
     draft: { label: 'Draft', tone: 'neutral' },
@@ -395,7 +395,9 @@ export default function Cash(props: Props) {
     const depositsToAct = deposits.filter(
         (row) =>
             (row.status === 'prepared' && props.canDeposit) ||
-            (row.status === 'submitted' && props.canDepositConfirm),
+            (row.status === 'submitted' && props.canDepositConfirm) ||
+            (row.returnPending === true &&
+                (props.canDeposit || props.canDepositConfirm)),
     );
     const canDecide = props.canConfirm || props.canReject;
     const toAct =
@@ -476,15 +478,6 @@ export default function Cash(props: Props) {
                   },
               ]
             : []),
-        ...(props.canManage && shift
-            ? [
-                  {
-                      label: 'Fund petty cash',
-                      icon: PiggyBank,
-                      onSelect: () => setDialog({ kind: 'petty' }),
-                  },
-              ]
-            : []),
         ...(props.canSafes
             ? [
                   {
@@ -534,7 +527,11 @@ export default function Cash(props: Props) {
                     title={shift ? `Drawer · ${shift.number}` : 'Drawer'}
                     lines={drawer}
                     tone="blue"
-                    note={`Petty cash ${formatMoney(props.pettyMinor, books)}`}
+                    note={
+                        props.pettyMinor !== 0
+                            ? `Old petty box ${formatMoney(props.pettyMinor, books)} (closed)`
+                            : undefined
+                    }
                 />
                 <ArrowRight
                     className="mx-auto size-5 shrink-0 rotate-90 text-slate-400 lg:rotate-0"
@@ -622,7 +619,26 @@ export default function Cash(props: Props) {
                                 key={row.id}
                                 row={row}
                                 actions={
-                                    row.status === 'prepared' ? (
+                                    row.returnPending ? (
+                                        <Form
+                                            action={`/petrol/cash/deposits/${row.id}/returned`}
+                                            method="post"
+                                            options={{ preserveScroll: true }}
+                                            className="flex flex-wrap items-center gap-1.5"
+                                        >
+                                            <Input
+                                                name="counted"
+                                                inputMode="decimal"
+                                                required
+                                                placeholder="Counted back"
+                                                aria-label="Cash counted back into the safe"
+                                                className="h-8 w-32"
+                                            />
+                                            <Button type="submit" size="sm">
+                                                Counted into safe
+                                            </Button>
+                                        </Form>
+                                    ) : row.status === 'prepared' ? (
                                         <Form
                                             action={`/petrol/cash/deposits/${row.id}/submit`}
                                             method="post"
@@ -850,7 +866,11 @@ export default function Cash(props: Props) {
                 )}
 
                 {tab === 'handins' && (
-                    <History rows={moves} empty="No hand-ins or moves yet." />
+                    <History
+                        rows={moves}
+                        empty="No hand-ins or moves yet."
+                        canReverse={props.canReject}
+                    />
                 )}
 
                 {tab === 'payouts' && (
@@ -900,6 +920,7 @@ export default function Cash(props: Props) {
                         <History
                             rows={payouts}
                             empty="No payouts or adjustments yet."
+                            canReverse={props.canReject}
                         />
                     </>
                 )}
@@ -912,7 +933,19 @@ export default function Cash(props: Props) {
                     ) : (
                         <ul className="divide-y">
                             {deposits.map((row) => (
-                                <DepositLine key={row.id} row={row} />
+                                <DepositLine
+                                    key={row.id}
+                                    row={row}
+                                    actions={
+                                        row.status === 'confirmed' &&
+                                        props.canDepositConfirm ? (
+                                            <ReverseForm
+                                                action={`/petrol/cash/deposits/${row.id}/reopen`}
+                                                label="Undo confirmation"
+                                            />
+                                        ) : undefined
+                                    }
+                                />
                             ))}
                         </ul>
                     ))}
@@ -1083,13 +1116,58 @@ function DepositLine({ row, actions }: { row: Deposit; actions?: ReactNode }) {
     );
 }
 
-function History({ rows, empty }: { rows: Transfer[]; empty: string }) {
+/** Undo a confirmed transfer or bank confirmation, with a reason (audit 2026-12-07, G13). */
+function ReverseForm({ action, label }: { action: string; label: string }) {
+    return (
+        <Form
+            action={action}
+            method="post"
+            options={{ preserveScroll: true }}
+            className="flex flex-wrap items-center gap-1.5"
+        >
+            <Input
+                name="reason"
+                required
+                placeholder="Why"
+                aria-label="Reason"
+                className="h-8 w-40"
+            />
+            <Button type="submit" size="sm" variant="outline">
+                {label}
+            </Button>
+        </Form>
+    );
+}
+
+function History({
+    rows,
+    empty,
+    canReverse = false,
+}: {
+    rows: Transfer[];
+    empty: string;
+    canReverse?: boolean;
+}) {
     return rows.length === 0 ? (
         <p className="p-4 text-sm text-muted-foreground">{empty}</p>
     ) : (
         <ul className="divide-y">
             {rows.map((row) => (
-                <TransferLine key={row.id} row={row} />
+                <TransferLine
+                    key={row.id}
+                    row={row}
+                    actions={
+                        canReverse &&
+                        (row.status === 'confirmed' ||
+                            row.status === 'disputed') &&
+                        row.kind !== 'adjustment' ? (
+                            <ReverseForm
+                                action={`/petrol/cash/transfers/${row.id}/reverse`}
+                                label="Reverse"
+                            />
+                        ) : undefined
+                    }
+                />
             ))}
         </ul>
     );
@@ -1221,7 +1299,7 @@ function CashDialogs({
                 title: 'Record a hand-in',
                 icon: HandCoins,
                 description:
-                    'An attendant hands cash to the cashier. It waits on the list until it is counted.',
+                    'An attendant hands cash to the cashier on duty. It waits on the cash desk until the cashier counts it.',
                 action: '/petrol/cash/remittances',
                 submit: 'Record hand-in',
                 body: (errors) => (
@@ -1245,30 +1323,15 @@ function CashDialogs({
                                 ))}
                             </select>
                         </Field>
-                        {shift && (
-                            <input
-                                type="hidden"
-                                name="cashier_id"
-                                value={shift.openedBy}
-                            />
-                        )}
+                        {/* No cashier_id: the station gives it to the cashier on duty. */}
                         {amount(errors.amount, 'remit_amount')}
                         {currency('remit_currency')}
+                        <label className="flex items-center gap-2 text-sm sm:col-span-2">
+                            <input type="checkbox" name="settles" value="1" />
+                            Foreign cash paying for fuel priced in the books
+                            currency: count it toward that, at the station rate
+                        </label>
                     </>
-                ),
-            })}
-
-            {simple('petty', {
-                title: 'Fund petty cash',
-                icon: PiggyBank,
-                description: `Moves cash from the drawer into petty cash. Petty cash now ${formatMoney(props.pettyMinor, books)}.`,
-                action: petty.form(),
-                submit: 'Move to petty cash',
-                width: 'md',
-                body: (errors) => (
-                    <div className="sm:col-span-2">
-                        {amount(errors.amount, 'petty_amount')}
-                    </div>
                 ),
             })}
 
@@ -1559,7 +1622,9 @@ function CashDialogs({
                                 className={SELECT}
                             >
                                 {shift && (
-                                    <option value={`cashier:${shift.openedBy}`}>
+                                    <option
+                                        value={`cashier:${shift.cashierId ?? shift.openedBy}`}
+                                    >
                                         Cashier drawer
                                     </option>
                                 )}

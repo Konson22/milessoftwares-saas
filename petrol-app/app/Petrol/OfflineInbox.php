@@ -145,7 +145,7 @@ class OfflineInbox
         }
         $currency = $this->currency($payload, $branchId) ?? Money::currency();
         $paidFrom = $this->optional($payload, 'paid_from') ?? Expense::BANK;
-        if (! in_array($paidFrom, [Expense::CASH, Expense::BANK, Expense::PETTY], true)) {
+        if (! in_array($paidFrom, [Expense::CASH, Expense::BANK], true)) {
             throw ValidationException::withMessages(['paid_from' => 'Choose where this was paid from.']);
         }
         $minor = Money::input($this->text($payload, 'amount'), $currency);

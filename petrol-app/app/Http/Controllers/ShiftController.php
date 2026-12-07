@@ -18,6 +18,7 @@ use App\Models\Tank;
 use App\Models\User;
 use App\Petrol\AttendantCash;
 use App\Petrol\Cashbook;
+use App\Petrol\CashCarries;
 use App\Petrol\Currencies;
 use App\Petrol\Permissions;
 use App\Petrol\Reconciliation;
@@ -132,6 +133,8 @@ class ShiftController extends Controller
                 'expectedMinor' => (int) $shift->expected_cash_minor,
             ]),
             'schedules' => ShiftSchedule::query()->where('branch_id', $branchId)->where('active', true)->orderBy('name')->get(['id', 'name', 'starts_at', 'ends_at']),
+            // G5: what the last closing left in the drawer, to count in as the float.
+            'carried' => collect(app(CashCarries::class)->waiting($branchId))->map(fn (int $minor, string $currency) => ['currency' => $currency, 'minor' => $minor])->values(),
             'canOpen' => $this->canHere(Permissions::SHIFTS_OPEN),
             'currencies' => app(Currencies::class)->accepted($branchId),
             'books' => Money::currency(),

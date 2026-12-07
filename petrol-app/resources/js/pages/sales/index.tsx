@@ -1,4 +1,4 @@
-import { Head, Link, router } from "@inertiajs/react";
+import { Head, Link, router } from '@inertiajs/react';
 import {
     ChevronLeft,
     ChevronRight,
@@ -9,8 +9,8 @@ import {
     Search,
     TrendingUp,
     X,
-} from "lucide-react";
-import { useState, type FormEvent, type ReactNode } from "react";
+} from 'lucide-react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import {
     Bar,
     BarChart,
@@ -19,22 +19,22 @@ import {
     Tooltip,
     XAxis,
     YAxis,
-} from "recharts";
-import { PageHeader } from "@miles/ui/components/page-header";
-import { Panel, PanelBody, PanelHeader } from "@miles/ui/components/panel";
-import { StatusBadge } from "@miles/ui/components/status-badge";
-import { Button } from "@miles/ui/components/ui/button";
-import { Input } from "@miles/ui/components/ui/input";
-import { cn } from "@miles/ui/lib/utils";
-import { useMoney } from "@/lib/use-money";
-import { create, index, show } from "@/routes/sales";
+} from 'recharts';
+import { PageHeader } from '@miles/ui/components/page-header';
+import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
+import { StatusBadge } from '@miles/ui/components/status-badge';
+import { Button } from '@miles/ui/components/ui/button';
+import { Input } from '@miles/ui/components/ui/input';
+import { cn } from '@miles/ui/lib/utils';
+import { useMoney } from '@/lib/use-money';
+import { create, index, show } from '@/routes/sales';
 import {
     Empty,
     gradeColors,
     SegmentedBar,
     shortDate,
     ViewToggle,
-} from "../overview/charts";
+} from '../overview/charts';
 
 type Payment = {
     kind: string;
@@ -55,6 +55,7 @@ type Sale = {
     priceMinor: number;
     currency: string;
     soldAt: string;
+    metered?: boolean;
     payments: Payment[];
 };
 
@@ -95,10 +96,10 @@ type Summary = {
 };
 
 const METHODS: Record<string, { label: string; color: string }> = {
-    cash: { label: "Cash", color: "var(--viz-1)" },
-    mobile_money: { label: "Mobile money", color: "var(--viz-3)" },
-    bank_transfer: { label: "Bank transfer", color: "var(--viz-axis)" },
-    credit: { label: "Credit", color: "var(--viz-2)" },
+    cash: { label: 'Cash', color: 'var(--viz-1)' },
+    mobile_money: { label: 'Mobile money', color: 'var(--viz-3)' },
+    bank_transfer: { label: 'Bank transfer', color: 'var(--viz-axis)' },
+    credit: { label: 'Credit', color: 'var(--viz-2)' },
 };
 
 export default function Sales({
@@ -126,7 +127,7 @@ export default function Sales({
     const money = useMoney();
     const colors = gradeColors(options.products.map((product) => product.name));
     const oneDay = from === to;
-    const filtered = Object.values(filters).some((value) => value !== "");
+    const filtered = Object.values(filters).some((value) => value !== '');
 
     /** Reload with some filters changed; the page goes back to 1. */
     const go = (change: Partial<Filters & { from: string; to: string }>) => {
@@ -134,14 +135,14 @@ export default function Sales({
         router.get(
             index.url(),
             Object.fromEntries(
-                Object.entries(query).filter(([, value]) => value !== ""),
+                Object.entries(query).filter(([, value]) => value !== ''),
             ),
             { preserveState: true, preserveScroll: true, replace: true },
         );
     };
 
     const shiftDay = (days: number) => {
-        const [y, m, d] = from.split("-").map(Number);
+        const [y, m, d] = from.split('-').map(Number);
         const next = new Date(Date.UTC(y, m - 1, d + days))
             .toISOString()
             .slice(0, 10);
@@ -149,7 +150,7 @@ export default function Sales({
     };
 
     const daysBack = (days: number) => {
-        const [y, m, d] = today.split("-").map(Number);
+        const [y, m, d] = today.split('-').map(Number);
         const start = new Date(Date.UTC(y, m - 1, d - days + 1))
             .toISOString()
             .slice(0, 10);
@@ -158,7 +159,7 @@ export default function Sales({
 
     const period = oneDay
         ? from === today
-            ? "Today"
+            ? 'Today'
             : longDate(from)
         : `${shortDate(from)} to ${shortDate(to)}`;
 
@@ -264,7 +265,7 @@ export default function Sales({
                     icon={Fuel}
                     label="Sales"
                     value={money(summary.totalMinor)}
-                    note={`${summary.count.toLocaleString()} posted${summary.voided > 0 ? ` · ${summary.voided} voided` : ""}`}
+                    note={`${summary.count.toLocaleString()} posted${summary.voided > 0 ? ` · ${summary.voided} voided` : ''}`}
                 />
                 <Figure
                     icon={Droplets}
@@ -273,9 +274,9 @@ export default function Sales({
                     note={summary.grades
                         .map(
                             (grade) =>
-                                `${grade.name.split(" ")[0]} ${Math.round(Number(grade.litres)).toLocaleString()}`,
+                                `${grade.name.split(' ')[0]} ${Math.round(Number(grade.litres)).toLocaleString()}`,
                         )
-                        .join(" · ")}
+                        .join(' · ')}
                 />
                 <Figure
                     icon={Receipt}
@@ -284,7 +285,7 @@ export default function Sales({
                     note={
                         summary.count > 0
                             ? `${(Number(summary.litres) / summary.count).toFixed(1)} L a sale`
-                            : "No posted sales"
+                            : 'No posted sales'
                     }
                 />
                 <Figure
@@ -294,7 +295,7 @@ export default function Sales({
                     note={
                         summary.totalMinor > 0
                             ? `${Math.round((summary.profitMinor * 100) / summary.totalMinor)}% over the fuel's average cost`
-                            : "Sales minus fuel cost"
+                            : 'Sales minus fuel cost'
                     }
                 />
             </div>
@@ -302,7 +303,7 @@ export default function Sales({
             <div className="mt-4 grid gap-4 xl:grid-cols-3">
                 <Panel className="xl:col-span-2">
                     <PanelHeader
-                        title={oneDay ? "Sales by hour" : "Sales by day"}
+                        title={oneDay ? 'Sales by hour' : 'Sales by day'}
                         description={period}
                     />
                     <PanelBody>
@@ -360,8 +361,8 @@ export default function Sales({
                                                     />
                                                 </div>
                                                 <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-                                                    {grade.litres} L ·{" "}
-                                                    {grade.count} sales ·{" "}
+                                                    {grade.litres} L ·{' '}
+                                                    {grade.count} sales ·{' '}
                                                     {Math.round(share)}%
                                                 </p>
                                             </li>
@@ -388,7 +389,7 @@ export default function Sales({
                                         totalMinor: payment.totalMinor,
                                         color:
                                             METHODS[payment.kind]?.color ??
-                                            "var(--viz-axis)",
+                                            'var(--viz-axis)',
                                     }))}
                             />
                         </PanelBody>
@@ -440,8 +441,8 @@ export default function Sales({
                         value={filters.status}
                         onChange={(status) => go({ status })}
                         options={[
-                            { value: "posted", label: "Posted" },
-                            { value: "voided", label: "Voided" },
+                            { value: 'posted', label: 'Posted' },
+                            { value: 'voided', label: 'Voided' },
                         ]}
                         all="Any status"
                     />
@@ -451,11 +452,11 @@ export default function Sales({
                             size="sm"
                             onClick={() =>
                                 go({
-                                    product: "",
-                                    attendant: "",
-                                    method: "",
-                                    status: "",
-                                    q: "",
+                                    product: '',
+                                    attendant: '',
+                                    method: '',
+                                    status: '',
+                                    q: '',
                                 })
                             }
                         >
@@ -465,7 +466,7 @@ export default function Sales({
                     )}
                     <span className="ml-auto text-xs text-muted-foreground tabular-nums">
                         {sales.total.toLocaleString()} sale
-                        {sales.total === 1 ? "" : "s"}
+                        {sales.total === 1 ? '' : 's'}
                     </span>
                 </div>
 
@@ -473,8 +474,8 @@ export default function Sales({
                     <div className="p-6">
                         <Empty>
                             {filtered
-                                ? "No sales match these filters."
-                                : "No sales in this period."}
+                                ? 'No sales match these filters.'
+                                : 'No sales in this period.'}
                         </Empty>
                     </div>
                 ) : (
@@ -494,15 +495,15 @@ export default function Sales({
                             </thead>
                             <tbody>
                                 {sales.data.map((sale) => {
-                                    const voided = sale.status !== "posted";
+                                    const voided = sale.status !== 'posted';
 
                                     return (
                                         <tr
                                             key={sale.id}
                                             className={cn(
-                                                "cursor-pointer border-b last:border-0 hover:bg-muted/40",
+                                                'cursor-pointer border-b last:border-0 hover:bg-muted/40',
                                                 voided &&
-                                                    "text-muted-foreground",
+                                                    'text-muted-foreground',
                                             )}
                                             onClick={() =>
                                                 router.visit(show(sale.id))
@@ -519,8 +520,8 @@ export default function Sales({
                                                         ).toLocaleDateString(
                                                             [],
                                                             {
-                                                                day: "numeric",
-                                                                month: "short",
+                                                                day: 'numeric',
+                                                                month: 'short',
                                                             },
                                                         )}
                                                     </span>
@@ -557,11 +558,16 @@ export default function Sales({
                                             <Td>
                                                 <span className="font-mono text-xs">
                                                     {sale.nozzle}
-                                                </span>{" "}
+                                                </span>{' '}
                                                 · {sale.attendant}
                                             </Td>
                                             <Td>
                                                 <span className="flex flex-wrap gap-1">
+                                                    {sale.metered && (
+                                                        <span className="border px-1.5 text-xs text-muted-foreground">
+                                                            Meter · cash at pump
+                                                        </span>
+                                                    )}
                                                     {sale.payments.map(
                                                         (payment) => (
                                                             <PaymentChip
@@ -590,9 +596,9 @@ export default function Sales({
                                             <Td right>
                                                 <span
                                                     className={cn(
-                                                        "font-semibold",
+                                                        'font-semibold',
                                                         voided &&
-                                                            "line-through",
+                                                            'line-through',
                                                     )}
                                                 >
                                                     {money(sale.totalMinor)}
@@ -609,7 +615,7 @@ export default function Sales({
                 {sales.last_page > 1 && (
                     <div className="flex items-center justify-between gap-2 border-t px-3 py-2 text-xs text-muted-foreground">
                         <span className="tabular-nums">
-                            {sales.from}–{sales.to} of{" "}
+                            {sales.from}–{sales.to} of{' '}
                             {sales.total.toLocaleString()}
                         </span>
                         <div className="flex items-center gap-1">
@@ -642,7 +648,7 @@ function Timeline({
     oneDay,
     money,
 }: {
-    rows: Summary["hours"];
+    rows: Summary['hours'];
     oneDay: boolean;
     money: (minor: number) => string;
 }) {
@@ -661,15 +667,15 @@ function Timeline({
         for (let hour = first; hour <= last; hour++) {
             data.push(
                 by.get(hour) ?? {
-                    label: String(hour).padStart(2, "0"),
+                    label: String(hour).padStart(2, '0'),
                     totalMinor: 0,
                     count: 0,
                 },
             );
         }
     }
-    const label = (row: Summary["hours"][number]) =>
-        oneDay ? `${row.label.padStart(2, "0")}:00` : shortDate(row.label);
+    const label = (row: Summary['hours'][number]) =>
+        oneDay ? `${row.label.padStart(2, '0')}:00` : shortDate(row.label);
     const peak = data.reduce((top, row) =>
         row.totalMinor > top.totalMinor ? row : top,
     );
@@ -678,10 +684,10 @@ function Timeline({
         <div>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs text-muted-foreground">
-                    {oneDay ? "Busiest hour" : "Best day"}{" "}
+                    {oneDay ? 'Busiest hour' : 'Best day'}{' '}
                     <span className="font-medium text-foreground">
                         {label(peak)}
-                    </span>{" "}
+                    </span>{' '}
                     · {money(peak.totalMinor)} from {peak.count} sales
                 </p>
                 <ViewToggle table={table} onChange={setTable} />
@@ -692,7 +698,7 @@ function Timeline({
                         <thead className="sticky top-0 bg-card text-xs text-muted-foreground">
                             <tr>
                                 <th className="py-1.5 text-left font-medium">
-                                    {oneDay ? "Hour" : "Day"}
+                                    {oneDay ? 'Hour' : 'Day'}
                                 </th>
                                 <th className="py-1.5 font-medium">Sales</th>
                                 <th className="py-1.5 font-medium">Amount</th>
@@ -717,7 +723,7 @@ function Timeline({
                 <div
                     className="h-64"
                     role="img"
-                    aria-label={`Sales ${oneDay ? "by hour" : "by day"}`}
+                    aria-label={`Sales ${oneDay ? 'by hour' : 'by day'}`}
                 >
                     <ResponsiveContainer width="100%" height="100%">
                         <BarChart
@@ -733,31 +739,31 @@ function Timeline({
                                 dataKey="label"
                                 tickFormatter={(value: string) =>
                                     oneDay
-                                        ? value.padStart(2, "0")
+                                        ? value.padStart(2, '0')
                                         : shortDate(value)
                                 }
                                 minTickGap={oneDay ? 4 : 24}
                                 stroke="var(--viz-grid)"
-                                tick={{ fill: "var(--viz-axis)", fontSize: 11 }}
+                                tick={{ fill: 'var(--viz-axis)', fontSize: 11 }}
                                 tickLine={false}
                             />
                             <YAxis
                                 tickFormatter={(minor: number) =>
                                     new Intl.NumberFormat(undefined, {
-                                        notation: "compact",
+                                        notation: 'compact',
                                         maximumFractionDigits: 1,
                                     }).format(minor / 100)
                                 }
                                 width={44}
                                 axisLine={false}
                                 tickLine={false}
-                                tick={{ fill: "var(--viz-axis)", fontSize: 11 }}
+                                tick={{ fill: 'var(--viz-axis)', fontSize: 11 }}
                             />
                             <Tooltip
-                                cursor={{ fill: "var(--muted)", opacity: 0.6 }}
+                                cursor={{ fill: 'var(--muted)', opacity: 0.6 }}
                                 content={({ active, payload }) => {
                                     const row = payload?.[0]?.payload as
-                                        Summary["hours"][number] | undefined;
+                                        Summary['hours'][number] | undefined;
                                     if (!active || !row) {
                                         return null;
                                     }
@@ -847,7 +853,7 @@ function PaymentChip({
             className="inline-flex max-w-56 items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs"
             title={detail ?? undefined}
         >
-            <Swatch color={method?.color ?? "var(--viz-axis)"} round />
+            <Swatch color={method?.color ?? 'var(--viz-axis)'} round />
             <span>{method?.label ?? payment.kind}</span>
             {split && (
                 <span className="text-muted-foreground tabular-nums">
@@ -912,8 +918,8 @@ function Select({
             value={value}
             onChange={(event) => onChange(event.target.value)}
             className={cn(
-                "h-8 border bg-background px-2 text-sm",
-                value !== "" && "border-primary text-primary",
+                'h-8 border bg-background px-2 text-sm',
+                value !== '' && 'border-primary text-primary',
             )}
         >
             <option value="">{all}</option>
@@ -937,7 +943,7 @@ function RangeButton({
 }) {
     return (
         <Button
-            variant={on ? "default" : "ghost"}
+            variant={on ? 'default' : 'ghost'}
             size="sm"
             aria-pressed={on}
             onClick={onClick}
@@ -973,8 +979,8 @@ function Th({ children, right }: { children: ReactNode; right?: boolean }) {
     return (
         <th
             className={cn(
-                "px-3 py-2 font-medium whitespace-nowrap",
-                right ? "text-right" : "text-left",
+                'px-3 py-2 font-medium whitespace-nowrap',
+                right ? 'text-right' : 'text-left',
             )}
         >
             {children}
@@ -986,8 +992,8 @@ function Td({ children, right }: { children: ReactNode; right?: boolean }) {
     return (
         <td
             className={cn(
-                "px-3 py-2 whitespace-nowrap",
-                right && "text-right tabular-nums",
+                'px-3 py-2 whitespace-nowrap',
+                right && 'text-right tabular-nums',
             )}
         >
             {children}
@@ -999,10 +1005,10 @@ function Swatch({ color, round }: { color?: string; round?: boolean }) {
     return (
         <span
             className={cn(
-                "size-2.5 shrink-0",
-                round ? "rounded-full" : "rounded-sm",
+                'size-2.5 shrink-0',
+                round ? 'rounded-full' : 'rounded-sm',
             )}
-            style={{ background: color ?? "var(--viz-axis)" }}
+            style={{ background: color ?? 'var(--viz-axis)' }}
             aria-hidden
         />
     );
@@ -1015,18 +1021,18 @@ function days(from: string, to: string): number {
 
 /** "Saturday 14 November" from "2026-11-14". */
 function longDate(date: string): string {
-    const [y, m, d] = date.split("-").map(Number);
+    const [y, m, d] = date.split('-').map(Number);
 
     return new Date(y, m - 1, d).toLocaleDateString([], {
-        weekday: "long",
-        day: "numeric",
-        month: "long",
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
     });
 }
 
 function time(iso: string): string {
     return new Date(iso).toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
+        hour: '2-digit',
+        minute: '2-digit',
     });
 }

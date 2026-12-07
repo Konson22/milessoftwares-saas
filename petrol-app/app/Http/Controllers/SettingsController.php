@@ -5,7 +5,11 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\WorksInBranch;
 use App\Models\FuelPrice;
 use App\Models\FuelProduct;
+use App\Models\MeterReading;
 use App\Models\PaymentMethod;
+use App\Models\PriceChangeReading;
+use App\Models\Shift;
+use App\Models\ShiftAssignment;
 use App\Models\ShiftSchedule;
 use App\Models\Station;
 use App\Models\Workspace;
@@ -21,6 +25,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Miles\PlatformClient\Access\CurrentAccess;
@@ -69,6 +74,8 @@ class SettingsController extends Controller
                 'priceMinor' => $price->selling_price_minor,
                 'currency' => $price->currency,
             ]),
+            // While a shift is open a price change reads the meters of that grade (G1).
+            'shiftNozzles' => $this->shiftNozzles($branchId),
             'methods' => PaymentMethod::query()->where('branch_id', $branchId)->orderBy('name')->get()->map(fn (PaymentMethod $method) => [
                 'id' => $method->id,
                 'name' => $method->name,
@@ -82,6 +89,35 @@ class SettingsController extends Controller
             'branding' => $this->brandingForm(),
             'canBrand' => $this->canSetTolerances(),
         ]);
+    }
+
+    /**
+     * Nozzles on the open shift, with the grade and the last meter the shift knows.
+     *
+     * @return list<array{id: string, code: string, productId: string, lastLitres: string}>
+     */
+    private function shiftNozzles(string $branchId): array
+    {
+        $shift = Station::billsOnlyAt($branchId) ? Shift::query()->where('branch_id', $branchId)->where('status', Shift::OPEN)->first() : null;
+        if ($shift === null) {
+            return [];
+        }
+        $rows = [];
+        foreach (MeterReading::query()->with('nozzle')->where('shift_id', $shift->id)->where('kind', MeterReading::OPENING)->get() as $opening) {
+            $last = max(
+                (int) $opening->reading_milli,
+                (int) PriceChangeReading::query()->where('shift_id', $shift->id)->where('nozzle_id', $opening->nozzle_id)->max('reading_milli'),
+                (int) ShiftAssignment::query()->where('shift_id', $shift->id)->where('nozzle_id', $opening->nozzle_id)->max('opening_milli'),
+            );
+            $rows[] = [
+                'id' => $opening->nozzle_id,
+                'code' => $opening->nozzle->code,
+                'productId' => $opening->nozzle->fuel_product_id,
+                'lastLitres' => Volume::toLitres($last),
+            ];
+        }
+
+        return $rows;
     }
 
     /**
@@ -271,9 +307,23 @@ class SettingsController extends Controller
             'fuel_product_id' => ['required', 'uuid'],
             'selling_price' => ['required', Money::anyRule()],
             'currency' => ['nullable', Rule::in(app(Currencies::class)->acceptedCodes($this->branchId()))],
+            'readings' => ['nullable', 'array'],
+            'readings.*.nozzle_id' => ['required', 'uuid'],
+            'readings.*.reading' => ['nullable', 'string', 'max:20'],
         ]);
         $product = FuelProduct::query()->whereKey($validated['fuel_product_id'])->where('active', true)->firstOrFail();
-        $setup->setPrice($this->branchId(), $product, Money::input($validated['selling_price'], $validated['currency'] ?? null, 'selling_price'), $this->member($request), $validated['currency'] ?? null);
+        $readings = [];
+        foreach ($validated['readings'] ?? [] as $row) {
+            if (($row['reading'] ?? '') === '' || $row['reading'] === null) {
+                continue;
+            }
+            try {
+                $readings[$row['nozzle_id']] = Volume::toMilli($row['reading']);
+            } catch (\InvalidArgumentException $e) {
+                throw ValidationException::withMessages(['readings' => $e->getMessage()]);
+            }
+        }
+        $setup->setPrice($this->branchId(), $product, Money::input($validated['selling_price'], $validated['currency'] ?? null, 'selling_price'), $this->member($request), $validated['currency'] ?? null, $readings);
 
         return back()->with('success', "Price for {$product->name} saved.");
     }

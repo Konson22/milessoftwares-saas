@@ -305,6 +305,11 @@ class Accountability
             'closing_milli' => $closingMilli,
             'verified_by' => $assignment->verified_by ?? $by->id,
         ])->save();
+        // Bills-only: the interval's cash litres leave stock now (G9).
+        $shift = Shift::query()->whereKey($assignment->shift_id)->first();
+        if ($shift !== null) {
+            app(MeteredSales::class)->syncAssignment($shift, $assignment, $by);
+        }
     }
 
     private function begin(Shift $shift, Attendant $attendant, Nozzle $nozzle, int $openingMilli, User $by, ?string $verifiedBy, string $notes): ShiftAssignment
@@ -367,6 +372,7 @@ class Accountability
         $sold = (int) FuelSale::query()
             ->where('shift_id', $shift->id)
             ->where('status', FuelSale::POSTED)
+            ->where('source', '!=', FuelSale::METERED)
             ->where('attendant_id', $assignment->attendant_id)
             ->where('nozzle_id', $assignment->nozzle_id)
             ->where(function ($query) use ($assignment) {

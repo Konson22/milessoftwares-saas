@@ -4,6 +4,7 @@ namespace App\Petrol;
 
 use App\Models\AttendantHandover;
 use App\Models\BankDeposit;
+use App\Models\CashCarry;
 use App\Models\CashCount;
 use App\Models\CashTransfer;
 use App\Models\CreditEntry;
@@ -175,7 +176,7 @@ class Executive
             ->whereIn('sale_reversals.branch_id', $branchIds)
             ->where('sale_reversals.status', SaleReversal::PENDING)
             ->get(['fuel_sales.total_minor', 'fuel_sales.currency']);
-        $expenses = Expense::query()->whereIn('branch_id', $branchIds)->where('approval_status', Expense::PENDING);
+        $expenses = Expense::query()->whereIn('branch_id', $branchIds)->whereIn('approval_status', Expense::OPEN);
         $holding = Device::query()->whereIn('branch_id', $branchIds)->where('pending_count', '>', 0)->where('last_seen_at', '>=', now()->subDay());
 
         return [
@@ -282,6 +283,7 @@ class Executive
 
         $expenses = (int) Expense::query()
             ->whereIn('branch_id', $branchIds)
+            ->spent()
             ->whereDate('incurred_on', '>=', $from)
             ->whereDate('incurred_on', '<=', $to)
             ->sum(DB::raw('coalesce(reporting_amount_minor, amount_minor)'));
@@ -1023,10 +1025,11 @@ class Executive
         return [
             'expensesMinor' => (int) Expense::query()
                 ->whereIn('branch_id', $branchIds)
+                ->spent()
                 ->whereDate('incurred_on', '>=', $from)
                 ->whereDate('incurred_on', '<=', $to)
                 ->sum(DB::raw('coalesce(reporting_amount_minor, amount_minor)')),
-            'pendingExpenses' => Expense::query()->whereIn('branch_id', $branchIds)->where('approval_status', 'recorded')->count(),
+            'pendingExpenses' => Expense::query()->whereIn('branch_id', $branchIds)->whereIn('approval_status', Expense::OPEN)->count(),
             'serviceOpen' => (clone $orders)->whereIn('status', [WorkOrder::OPEN, WorkOrder::IN_PROGRESS])->count(),
             'serviceCompleted' => (clone $orders)->where('status', WorkOrder::COMPLETED)->whereDate('completed_at', '>=', $from)->whereDate('completed_at', '<=', $to)->count(),
             'serviceRevenueMinor' => (int) WorkPayment::query()
@@ -1071,6 +1074,7 @@ class Executive
         $openShifts = Shift::query()->whereIn('branch_id', $branchIds)->where('status', Shift::OPEN)->pluck('id');
         $seen = [];
         $attendantHeld = 0;
+        $attendantOver = 0;
         $assignments = ShiftAssignment::query()->whereIn('shift_id', $openShifts)->get();
         foreach ($assignments as $assignment) {
             $key = $assignment->shift_id.'|'.$assignment->attendant_id;
@@ -1078,7 +1082,10 @@ class Executive
                 continue;
             }
             $seen[$key] = true;
-            $attendantHeld += max(0, $custody->attendantHeld($assignment->shift_id, $assignment->attendant_id, $books));
+            // G19: an attendant who handed in more than owed is an overage, not zero.
+            $held = $custody->attendantHeld($assignment->shift_id, $assignment->attendant_id, $books);
+            $attendantHeld += max(0, $held);
+            $attendantOver += max(0, -$held);
         }
 
         $cashierHeld = 0;
@@ -1086,6 +1093,8 @@ class Executive
         foreach ($openShifts as $shiftId) {
             $cashierHeld += $cashbook->drawer((string) $shiftId, $books);
         }
+        // G5: cash left in the drawer at the last closing, not yet counted into the next float.
+        $cashierHeld += (int) CashCarry::query()->whereIn('branch_id', $branchIds)->where('status', CashCarry::PENDING)->where('currency', $books)->sum('carried_minor');
 
         $safeHeld = 0;
         foreach (Safe::query()->whereIn('branch_id', $branchIds)->where('status', Safe::OPEN)->get() as $safe) {
@@ -1099,7 +1108,7 @@ class Executive
             if (($deposit->currency ?: $books) !== $books) {
                 continue;
             }
-            if ($deposit->status === BankDeposit::SUBMITTED) {
+            if ($deposit->status === BankDeposit::SUBMITTED || $deposit->return_pending) {
                 $inTransit += (int) $deposit->amount_minor;
             }
             if ($deposit->status === BankDeposit::CONFIRMED) {
@@ -1123,7 +1132,7 @@ class Executive
         }
 
         $shortage = 0;
-        $overage = 0;
+        $overage = $attendantOver;
         foreach (CashCount::query()->whereIn('branch_id', $branchIds)->get() as $count) {
             if (($count->currency ?: $books) !== $books) {
                 continue;
@@ -1189,6 +1198,7 @@ class Executive
         foreach ($openShifts as $shiftId) {
             $cashier += $cashbook->drawer((string) $shiftId, $currency);
         }
+        $cashier += (int) CashCarry::query()->whereIn('branch_id', $branchIds)->where('status', CashCarry::PENDING)->where('currency', $currency)->sum('carried_minor');
         $safe = 0;
         foreach (Safe::query()->whereIn('branch_id', $branchIds)->where('status', Safe::OPEN)->get() as $row) {
             $safe += $custody->safeBalance($row, $currency);
@@ -1200,7 +1210,7 @@ class Executive
             if (! $matches($deposit->currency)) {
                 continue;
             }
-            if ($deposit->status === BankDeposit::SUBMITTED) {
+            if ($deposit->status === BankDeposit::SUBMITTED || $deposit->return_pending) {
                 $transit += (int) $deposit->amount_minor;
             }
             if ($deposit->status === BankDeposit::CONFIRMED) {

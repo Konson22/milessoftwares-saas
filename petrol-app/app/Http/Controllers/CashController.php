@@ -17,6 +17,7 @@ use App\Petrol\Currencies;
 use App\Petrol\Custody;
 use App\Petrol\Permissions;
 use App\Support\Money;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -78,6 +79,8 @@ class CashController extends Controller
                 'number' => $shift->number,
                 'drawerMinor' => $cashbook->drawer($shift->id),
                 'openedBy' => $shift->opened_by,
+                // The cashier on duty (Cash desk); hand-ins go to them, not to the manager who opened the shift.
+                'cashierId' => $shift->cashier_user_id,
                 'drawers' => $lines(fn (string $code) => $cashbook->drawer($shift->id, $code)),
             ],
             'currency' => $books,
@@ -106,6 +109,7 @@ class CashController extends Controller
                 'bankName' => $row->bank_name,
                 'confirmedMinor' => $row->confirmed_amount_minor,
                 'slip' => $row->slip_reference,
+                'returnPending' => (bool) $row->return_pending,
             ]),
             'movements' => CashMovement::query()->where('branch_id', $branchId)->latest('occurred_at')->limit(40)->get()->map(fn (CashMovement $movement) => [
                 'id' => $movement->id,
@@ -150,7 +154,9 @@ class CashController extends Controller
             'currency' => ['nullable', 'string', 'size:3', Rule::in(app(Currencies::class)->acceptedCodes($this->branchId()))],
             'idempotency_key' => ['nullable', 'uuid'],
             'notes' => ['nullable', 'string', 'max:500'],
+            'settles' => ['nullable', 'boolean'],
         ]);
+        $settles = (bool) ($validated['settles'] ?? false);
         $shift = $this->openShift();
         $member = $this->member($request);
         // From the phone an attendant hands in their own cash, to the cashier on duty.
@@ -169,6 +175,21 @@ class CashController extends Controller
             422,
             'That attendant is not on this shift.',
         );
+        // G12: the cashier on duty records cash an attendant without a phone hands over.
+        if ($attendant->user_id !== $member->id && $shift->cashier_user_id === $member->id && $this->canHere(Permissions::CASH_CONFIRM)) {
+            $received = $custody->receiveForAttendant(
+                $shift,
+                $attendant,
+                Money::input($validated['amount'], $validated['currency'] ?? null),
+                $validated['currency'] ?? null,
+                $member,
+                $validated['idempotency_key'] ?? (string) Str::uuid(),
+                $validated['notes'] ?? null,
+                $settles,
+            );
+
+            return back()->with('success', 'Hand-in '.$received->number.' counted into the drawer. Print the slip for '.$attendant->name.' to sign.');
+        }
         $custody->submitRemittance(
             $shift,
             $attendant,
@@ -178,6 +199,7 @@ class CashController extends Controller
             $member,
             $validated['idempotency_key'] ?? (string) Str::uuid(),
             $validated['notes'] ?? null,
+            $settles,
         );
 
         return back()->with('success', 'Cash submitted. It stays with the attendant until the cashier counts it.');
@@ -385,7 +407,60 @@ class CashController extends Controller
         $validated = $request->validate(['notes' => ['required', 'string', 'max:500']]);
         $custody->rejectDeposit($deposit, $this->member($request), $validated['notes']);
 
-        return back()->with('success', 'Deposit rejected. The cash is back in the safe.');
+        return back()->with('success', $deposit->fresh()?->return_pending
+            ? 'Deposit refused. The cash is in transit until the safe custodian counts it back.'
+            : 'Deposit refused. The cash had not left the safe.');
+    }
+
+    public function reverse(CashTransfer $transfer, Request $request, Custody $custody): RedirectResponse
+    {
+        $this->sameBranch($transfer->branch_id);
+        $validated = $request->validate(['reason' => ['required', 'string', 'max:250']]);
+        $custody->reverse($transfer, $this->member($request), $validated['reason']);
+
+        return back()->with('success', 'Transfer reversed. The cash is back with whoever sent it; the original stays on record.');
+    }
+
+    public function reopenDeposit(BankDeposit $deposit, Request $request, Custody $custody): RedirectResponse
+    {
+        $this->sameBranch($deposit->branch_id);
+        $validated = $request->validate(['reason' => ['required', 'string', 'max:250']]);
+        $custody->reopenDeposit($deposit, $this->member($request), $validated['reason']);
+
+        return back()->with('success', 'Bank confirmation undone. The deposit is in transit again.');
+    }
+
+    public function acknowledge(CashTransfer $transfer, Request $request, Custody $custody): RedirectResponse
+    {
+        $this->sameBranch($transfer->branch_id);
+        $custody->acknowledge($transfer, $this->member($request));
+
+        return back()->with('success', 'Thank you. The hand-in is acknowledged.');
+    }
+
+    /** A printable hand-in slip for the attendant to sign (G12). */
+    public function slip(CashTransfer $transfer): View
+    {
+        $this->sameBranch($transfer->branch_id);
+        abort_unless($transfer->kind === CashTransfer::REMITTANCE, 404);
+        $currency = $transfer->currency ?: Money::currency();
+
+        return view('cash.slip', [
+            'transfer' => $transfer,
+            'attendant' => Attendant::query()->whereKey($transfer->source_id)->value('name'),
+            'cashier' => User::query()->whereKey($transfer->confirmed_by ?? $transfer->destination_id)->value('name'),
+            'amount' => Money::format((int) ($transfer->counted_minor ?? $transfer->declared_minor), $currency),
+            'shift' => Shift::query()->whereKey($transfer->shift_id)->value('number'),
+        ]);
+    }
+
+    public function returnDeposit(BankDeposit $deposit, Request $request, Custody $custody): RedirectResponse
+    {
+        $this->sameBranch($deposit->branch_id);
+        $validated = $request->validate(['counted' => ['required', Money::anyRule()]]);
+        $custody->confirmReturn($deposit, Money::input($validated['counted'], $deposit->currency, 'counted'), $this->member($request));
+
+        return back()->with('success', 'Returned cash counted into the safe.');
     }
 
     public function count(Request $request, Custody $custody): RedirectResponse

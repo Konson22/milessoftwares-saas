@@ -1053,9 +1053,13 @@ it('keeps attendant cash until the cashier counts it, then moves only the counte
     $this->post(at("cash/deposits/{$returned->id}/submit"))->assertSessionHasNoErrors();
     $this->actingAsMember('acme', petrolPermissions(), user: $seller, branch: $this->juba);
     $this->post(at("cash/deposits/{$returned->id}/reject"), ['notes' => 'Slip did not match'])->assertSessionHasNoErrors();
-    expect($this->asTenant('acme', fn () => app(Custody::class)->safeBalance($safe->fresh(), 'SSP')))->toBe(3000);
+    // Refused after it left the safe: in transit until the custodian counts it back (audit 2026-12-07, G7).
+    expect($this->asTenant('acme', fn () => app(Custody::class)->safeBalance($safe->fresh(), 'SSP')))->toBe(2000);
+    $this->post(at("cash/deposits/{$returned->id}/returned"), ['counted' => '10.00'])->assertSessionHasErrors('deposit');
 
     $this->actingAsMember('acme', petrolPermissions(), user: $custodian, branch: $this->juba);
+    $this->post(at("cash/deposits/{$returned->id}/returned"), ['counted' => '10.00'])->assertSessionHasNoErrors();
+    expect($this->asTenant('acme', fn () => app(Custody::class)->safeBalance($safe->fresh(), 'SSP')))->toBe(3000);
     $this->post(at('cash/counts'), [
         'holder_type' => 'safe',
         'holder_id' => $safe->id,

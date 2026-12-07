@@ -6,11 +6,18 @@ use App\Models\Attendant;
 use App\Models\AttendantStation;
 use App\Models\FuelPrice;
 use App\Models\FuelProduct;
+use App\Models\MeterReading;
+use App\Models\Nozzle;
 use App\Models\PaymentMethod;
+use App\Models\PriceChangeReading;
+use App\Models\Shift;
+use App\Models\ShiftAssignment;
+use App\Models\ShiftException;
 use App\Models\ShiftSchedule;
 use App\Models\Station;
 use App\Models\User;
 use App\Support\Money;
+use App\Support\Volume;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Miles\PlatformClient\Access\CurrentAccess;
@@ -119,7 +126,16 @@ class StationSetup
         return $product;
     }
 
-    public function setPrice(string $branchId, FuelProduct $product, int $minor, User $by, ?string $currency = null): FuelPrice
+    /**
+     * A new selling price. While a shift is open, the meter of every nozzle of
+     * this grade is read at the change, so the litres before it keep the old
+     * price and the litres after it take the new one (audit 2026-12-07, G1).
+     * A nozzle nobody read is estimated from what it recorded and flagged as a
+     * critical `reading_estimated` exception for a manager to correct.
+     *
+     * @param  array<string, int>  $readings  nozzle id => meter reading in millilitres
+     */
+    public function setPrice(string $branchId, FuelProduct $product, int $minor, User $by, ?string $currency = null, array $readings = []): FuelPrice
     {
         if ($minor < 1) {
             throw ValidationException::withMessages(['selling_price' => 'Enter a price.']);
@@ -128,26 +144,97 @@ class StationSetup
         $currency = strtoupper($currency ?? Money::currency());
         app(Currencies::class)->assertAccepted($branchId, $currency);
 
-        return DB::transaction(function () use ($branchId, $product, $minor, $by, $currency) {
-            FuelPrice::query()
+        return DB::transaction(function () use ($branchId, $product, $minor, $by, $currency, $readings) {
+            $open = FuelPrice::query()
                 ->where('branch_id', $branchId)
                 ->where('fuel_product_id', $product->id)
                 ->whereNull('effective_to')
-                ->update(['effective_to' => now()]);
+                ->lockForUpdate()
+                ->get();
+
+            // Only a bills-only station prices litres from the meter; where every
+            // sale is recorded, each sale already carries its own price.
+            $shift = Station::billsOnlyAt($branchId)
+                ? Shift::query()->where('branch_id', $branchId)->where('status', Shift::OPEN)->lockForUpdate()->first()
+                : null;
+            $nozzles = $shift === null ? collect() : Nozzle::query()
+                ->where('branch_id', $branchId)
+                ->where('fuel_product_id', $product->id)
+                ->whereIn('id', MeterReading::query()->where('shift_id', $shift->id)->where('kind', MeterReading::OPENING)->select('nozzle_id'))
+                ->get();
+
+            if ($nozzles->isNotEmpty() && $open->contains(fn (FuelPrice $price) => strtoupper((string) ($price->currency ?: Money::currency())) !== $currency)) {
+                throw ValidationException::withMessages(['currency' => 'Change the price currency between shifts, not while one is open: the litres sold so far are priced in the old currency.']);
+            }
+
+            $now = now();
+            FuelPrice::query()->whereIn('id', $open->pluck('id'))->update(['effective_to' => $now]);
 
             $price = FuelPrice::query()->create([
                 'branch_id' => $branchId,
                 'fuel_product_id' => $product->id,
                 'selling_price_minor' => $minor,
                 'currency' => $currency,
-                'effective_from' => now(),
+                'effective_from' => $now,
                 'created_by' => $by->id,
             ]);
 
             $this->audit->record($by, 'price.set', $price, null, ['selling_price_minor' => $minor], $branchId);
 
+            foreach ($nozzles as $nozzle) {
+                $this->readAtPriceChange($shift, $nozzle, $price, $readings[$nozzle->id] ?? null, $by, $now);
+            }
+
             return $price;
         });
+    }
+
+    private function readAtPriceChange(Shift $shift, Nozzle $nozzle, FuelPrice $price, ?int $given, User $by, \DateTimeInterface $at): void
+    {
+        $opening = (int) MeterReading::query()->where('shift_id', $shift->id)->where('nozzle_id', $nozzle->id)->where('kind', MeterReading::OPENING)->value('reading_milli');
+        $known = max(
+            $opening,
+            (int) PriceChangeReading::query()->where('shift_id', $shift->id)->where('nozzle_id', $nozzle->id)->max('reading_milli'),
+            (int) ShiftAssignment::query()->where('shift_id', $shift->id)->where('nozzle_id', $nozzle->id)->max('opening_milli'),
+        );
+
+        $estimated = $given === null;
+        if ($estimated) {
+            $active = ShiftAssignment::query()->where('shift_id', $shift->id)->where('nozzle_id', $nozzle->id)
+                ->whereNull('ended_at')->where('status', ShiftAssignment::ACTIVE)->latest('started_at')->first();
+            $reading = max($known, $active === null ? $known : app(MeterEstimate::class)->forAssignment($active));
+        } else {
+            if ($given < $known) {
+                throw ValidationException::withMessages(['readings' => $nozzle->code.': the meter cannot be below '.Volume::toLitres($known).' L, its last reading on this shift.']);
+            }
+            $reading = $given;
+        }
+
+        $row = PriceChangeReading::query()->create([
+            'branch_id' => $shift->branch_id,
+            'shift_id' => $shift->id,
+            'nozzle_id' => $nozzle->id,
+            'price_id' => $price->id,
+            'reading_milli' => $reading,
+            'estimated' => $estimated,
+            'recorded_by' => $by->id,
+            'recorded_at' => $at,
+        ]);
+        $this->audit->record($by, 'price.reading', $row, null, ['nozzle' => $nozzle->code, 'reading_milli' => $reading, 'estimated' => $estimated], $shift->branch_id);
+
+        if ($estimated) {
+            app(ShiftExceptions::class)->raise($shift->branch_id, $shift, MeterEstimate::EXCEPTION, ShiftException::CRITICAL,
+                $nozzle->code.': the price changed with no meter reading. '.Volume::toLitres($reading).' L was assumed; read the meter history and correct it, or the litres before the change carry the wrong price.',
+                $by, 'price_reading:'.$row->id, [
+                    'source_type' => 'nozzle',
+                    'source_id' => $nozzle->id,
+                    'nozzle_id' => $nozzle->id,
+                    'expected' => null,
+                    'actual' => $reading,
+                    'unit' => ShiftException::LITRES,
+                    'evidence' => ['price_id' => $price->id, 'price_change_reading_id' => $row->id],
+                ]);
+        }
     }
 
     public function saveSchedule(string $branchId, string $name, string $starts, string $ends, bool $active, ?ShiftSchedule $schedule): ShiftSchedule

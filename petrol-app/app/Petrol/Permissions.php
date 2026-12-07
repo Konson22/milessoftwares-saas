@@ -94,6 +94,9 @@ final class Permissions
 
     public const EXPENSE_CATEGORIES = 'petrol.expenses.categories';
 
+    /** Approve, refuse or reverse an expense someone else asked for, within the approver's limit. */
+    public const EXPENSES_APPROVE = 'petrol.expenses.approve';
+
     public const RATES_MANAGE = 'petrol.rates.manage';
 
     public const CURRENCIES_VIEW = 'petrol.currencies.view';
