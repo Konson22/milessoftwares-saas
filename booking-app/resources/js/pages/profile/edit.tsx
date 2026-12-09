@@ -10,6 +10,12 @@ import {
     TextInput,
 } from '@/components/ui';
 import type { PersonRow } from '@/pages/people/index';
+import {
+    CreateFeedButton,
+    FeedHelp,
+    FeedLink,
+} from '@/components/calendar-feeds';
+import type { CalendarFeed } from '@/components/calendar-feeds';
 import { appUrl } from '@/lib/url';
 
 /**
@@ -19,14 +25,17 @@ import { appUrl } from '@/lib/url';
 export default function Profile({
     profile,
     departments,
+    feeds,
 }: {
     profile: PersonRow & {
         department_id: number | null;
         roles: string[];
-        managedHalls: string[];
+        managedResources: string[];
     };
     departments: { id: number; name: string }[];
+    feeds: CalendarFeed[];
 }) {
+    const mine = feeds.find((f) => f.resourceId === null);
     const form = useForm({
         department_id: profile.department_id ?? ('' as number | ''),
         phone: profile.phone ?? '',
@@ -122,7 +131,7 @@ export default function Profile({
                                 ],
                                 [
                                     'Manages',
-                                    profile.managedHalls.join(', ') || null,
+                                    profile.managedResources.join(', ') || null,
                                 ],
                             ]}
                         />
@@ -130,6 +139,31 @@ export default function Profile({
                             Your name, e-mail, password and roles belong to your
                             workspace account and are changed in the workspace.
                         </Notice>
+                    </PanelBody>
+                </Panel>
+                <Panel className="lg:col-span-2">
+                    <PanelHeader
+                        title="Calendar subscriptions"
+                        description="See your bookings in Google Calendar, Outlook or Apple Calendar"
+                    />
+                    <PanelBody className="grid gap-3">
+                        {mine ? (
+                            <FeedLink feed={mine} />
+                        ) : (
+                            <div className="flex flex-wrap items-center gap-3">
+                                <CreateFeedButton label="Make my bookings link" />
+                                <span className="text-sm text-muted-foreground">
+                                    Your requests and confirmed bookings, kept
+                                    up to date in your calendar.
+                                </span>
+                            </div>
+                        )}
+                        {feeds
+                            .filter((f) => f.resourceId !== null)
+                            .map((f) => (
+                                <FeedLink key={f.id} feed={f} />
+                            ))}
+                        <FeedHelp />
                     </PanelBody>
                 </Panel>
             </div>

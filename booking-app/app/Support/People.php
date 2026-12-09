@@ -17,9 +17,9 @@ use Miles\PlatformClient\Tenancy\CurrentTenant;
  * keeps them. People sign in, get roles and lose access in the workspace
  * (Central); Booking only reads that:
  *  - the signed-in person's access comes with the request (platform.access);
- *  - anyone else's (an organizer, a hall's managers) is asked of the
+ *  - anyone else's (an organizer, a resource's managers) is asked of the
  *    platform, which caches it for up to a minute;
- *  - the list of people to choose from (organizers, hall managers) is the
+ *  - the list of people to choose from (organizers, resource managers) is the
  *    application's members, mirrored into users so bookings can point at
  *    them.
  *
@@ -108,7 +108,7 @@ final class People
      * The people who may use Booking in this workspace (a live role here and
      * sign-in not disabled), as local users, by name. Rows are created or
      * refreshed from the platform's list, so anyone listed can be chosen as
-     * an organizer or hall manager before their first sign-in. Empty when
+     * an organizer or resource manager before their first sign-in. Empty when
      * the platform cannot be reached.
      *
      * @return Collection<int, User>

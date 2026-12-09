@@ -41,7 +41,7 @@ abstract class TestCase extends BaseTestCase
 
     /**
      * Someone with one of Booking's roles in the workspace: administrator,
-     * hall_manager, staff or guest (catalog role booking_<role>).
+     * resource_manager, staff or guest (catalog role booking_<role>).
      *
      * @param  array<string, mixed>  $attributes
      */

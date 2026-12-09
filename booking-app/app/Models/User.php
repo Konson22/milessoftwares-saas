@@ -40,7 +40,7 @@ class User extends Authenticatable
     protected $fillable = ['name', 'email'];
 
     /** @var list<int>|null */
-    private ?array $managedHallCache = null;
+    private ?array $managedResourceCache = null;
 
     protected function casts(): array
     {
@@ -59,10 +59,10 @@ class User extends Authenticatable
         return $this->hasOne(Member::class);
     }
 
-    /** @return BelongsToMany<Hall, $this> */
-    public function managedHalls(): BelongsToMany
+    /** @return BelongsToMany<\App\Models\Resource, $this> */
+    public function managedResources(): BelongsToMany
     {
-        return $this->belongsToMany(Hall::class, 'hall_managers');
+        return $this->belongsToMany(Resource::class, 'resource_managers');
     }
 
     /**
@@ -82,23 +82,23 @@ class User extends Authenticatable
     }
 
     /**
-     * Ids of the halls this person runs (in the current workspace).
+     * Ids of the resources this person runs (in the current workspace).
      *
      * @return list<int>
      */
-    public function managedHallIds(): array
+    public function managedResourceIds(): array
     {
-        return $this->managedHallCache ??= array_values($this->managedHalls()->pluck('halls.id')->map(fn ($id) => (int) $id)->all());
+        return $this->managedResourceCache ??= array_values($this->managedResources()->pluck('resources.id')->map(fn ($id) => (int) $id)->all());
     }
 
-    public function manages(Hall|int $hall): bool
+    public function manages(Resource|int $resource): bool
     {
-        return in_array($hall instanceof Hall ? $hall->id : $hall, $this->managedHallIds(), true);
+        return in_array($resource instanceof Resource ? $resource->id : $resource, $this->managedResourceIds(), true);
     }
 
     public function forgetAccessCache(): void
     {
-        $this->managedHallCache = null;
+        $this->managedResourceCache = null;
         People::forget($this->id);
     }
 

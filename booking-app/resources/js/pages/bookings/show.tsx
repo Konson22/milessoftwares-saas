@@ -24,15 +24,33 @@ import {
 } from '@/components/ui';
 import { Changes } from '@/components/changes';
 import { humanAction } from '@/lib/format';
-import type { BookingRow, BookingStatus } from '@/types';
+import type {
+    BookingRow,
+    BookingStatus,
+    LineApproval,
+    ResourceKind,
+} from '@/types';
 import { appUrl } from '@/lib/url';
 
 type Detail = BookingRow & {
     createdBy: string;
     updatedAt: string;
-    additionalRequirements: string | null;
     remarks: string | null;
-    equipment: { name: string; quantity: number; countable: boolean }[];
+    lines: {
+        id: number;
+        resourceId: number;
+        name: string;
+        type: string;
+        kind: ResourceKind;
+        quantity: number;
+        pooled: boolean;
+        seats: number | null;
+        approval: LineApproval | null;
+        approvalLabel: string | null;
+        decidedBy: string | null;
+        decidedAt: string | null;
+        canDecide: boolean;
+    }[];
     decidedBy: string | null;
     decidedAt: string | null;
     decisionReason: string | null;
@@ -40,7 +58,6 @@ type Detail = BookingRow & {
     cancelledAt: string | null;
     cancellationReason: string | null;
     completedAt: string | null;
-    capacity: number;
     series: {
         id: number;
         reference: string;
@@ -180,8 +197,9 @@ export default function BookingShow({
             {b.status === 'pending' && (
                 <div className="mb-3">
                     <Notice tone="warning">
-                        This request is <strong>pending</strong>: the hall is
-                        not reserved until a hall manager approves it.
+                        This request is <strong>pending</strong>: nothing is
+                        reserved until every resource that needs approval is
+                        approved by its manager.
                         {competing.length > 0 &&
                             ` ${competing.length} other pending request(s) ask for an overlapping time; only one can be approved.`}
                     </Notice>
@@ -197,7 +215,8 @@ export default function BookingShow({
                     <ul className="mt-1 list-disc pl-6">
                         {conflicts.map((c) => (
                             <li key={c.id}>
-                                {c.reference ?? ''} {c.title}, {c.start}–{c.end}
+                                {c.reference ?? ''} {c.title}, {c.dateLabel}{' '}
+                                {c.start}–{c.end} ({c.resourceLabel})
                             </li>
                         ))}
                     </ul>
@@ -212,40 +231,15 @@ export default function BookingShow({
                             <DefinitionList
                                 items={[
                                     [
-                                        'Hall',
-                                        <Link
-                                            key="h"
-                                            href={appUrl(`/halls/${b.hall.id}`)}
-                                            className="text-primary hover:underline"
-                                        >
-                                            {b.hall.name} ({b.hall.code})
-                                        </Link>,
+                                        'When',
+                                        b.multiDay
+                                            ? `${b.dateLabel} ${b.start} – ${b.endDateLabel} ${b.end}`
+                                            : `${b.dateLabel}, ${b.start} – ${b.end}`,
                                     ],
-                                    ['Date', b.dateLabel],
-                                    ['Time', `${b.start} – ${b.end}`],
-                                    [
-                                        'Participants',
-                                        `${b.participants} (hall seats ${b.capacity})`,
-                                    ],
+                                    ['Participants', b.participants],
                                     ['Organizer', b.organizer?.name],
                                     ['Department', b.department?.name],
                                     ['Purpose', b.purpose],
-                                    [
-                                        'Equipment',
-                                        b.equipment.length
-                                            ? b.equipment
-                                                  .map((e) =>
-                                                      e.countable
-                                                          ? `${e.name} × ${e.quantity}`
-                                                          : e.name,
-                                                  )
-                                                  .join(', ')
-                                            : 'None requested',
-                                    ],
-                                    [
-                                        'Additional requirements',
-                                        b.additionalRequirements,
-                                    ],
                                     ['Remarks', b.remarks],
                                     [
                                         'Created',
@@ -255,6 +249,67 @@ export default function BookingShow({
                                 ]}
                             />
                         </PanelBody>
+                    </Panel>
+
+                    <Panel>
+                        <PanelHeader
+                            title="What is booked"
+                            description="Each resource is approved by its own managers"
+                        />
+                        <DataTable>
+                            <thead>
+                                <tr>
+                                    <th>Resource</th>
+                                    <th>Type</th>
+                                    <th className="text-right">Units</th>
+                                    <th>Approval</th>
+                                    <th>Decided</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {b.lines.map((l) => (
+                                    <tr
+                                        key={l.id}
+                                        className={
+                                            l.canDecide ? 'bg-amber-50' : ''
+                                        }
+                                    >
+                                        <td>
+                                            <Link
+                                                href={appUrl(
+                                                    `/resources/${l.resourceId}`,
+                                                )}
+                                                className="text-primary hover:underline"
+                                            >
+                                                {l.name}
+                                            </Link>
+                                            {l.seats !== null &&
+                                                b.participants !== null &&
+                                                b.participants > l.seats && (
+                                                    <p className="text-xs text-red-700">
+                                                        Seats {l.seats}, fewer
+                                                        than the participants
+                                                    </p>
+                                                )}
+                                        </td>
+                                        <td>{l.type}</td>
+                                        <td className="text-right tabular-nums">
+                                            {l.pooled ? l.quantity : '—'}
+                                        </td>
+                                        <td>
+                                            {l.canDecide
+                                                ? 'Yours to decide'
+                                                : (l.approvalLabel ?? '—')}
+                                        </td>
+                                        <td className="text-xs whitespace-nowrap">
+                                            {l.decidedAt
+                                                ? `${l.decidedAt}${l.decidedBy ? ` by ${l.decidedBy}` : ''}`
+                                                : '—'}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </DataTable>
                     </Panel>
 
                     {occurrences && b.series && (
@@ -273,7 +328,7 @@ export default function BookingShow({
                                     <tr>
                                         <th>Date</th>
                                         <th>Time</th>
-                                        <th>Hall</th>
+                                        <th>Resources</th>
                                         <th>Status</th>
                                     </tr>
                                 </thead>
@@ -300,7 +355,7 @@ export default function BookingShow({
                                             <td className="tabular-nums">
                                                 {o.start}–{o.end}
                                             </td>
-                                            <td>{o.hall.name}</td>
+                                            <td>{o.resourceLabel}</td>
                                             <td>
                                                 <BookingStatusBadge
                                                     status={o.status}
@@ -376,9 +431,9 @@ export default function BookingShow({
                                     [
                                         'Approval',
                                         b.approvalMethod === 'automatic'
-                                            ? 'Automatic (hall policy)'
+                                            ? 'Automatic (resource policy)'
                                             : b.approvalMethod === 'manual'
-                                              ? 'By a hall manager'
+                                              ? 'By a resource manager'
                                               : 'Not decided',
                                     ],
                                     ...(b.decidedAt

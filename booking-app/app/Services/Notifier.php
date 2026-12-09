@@ -2,7 +2,10 @@
 
 namespace App\Services;
 
+use App\Enums\BookingStatus;
+use App\Enums\LineApproval;
 use App\Models\Booking;
+use App\Models\BookingLine;
 use App\Models\User;
 use App\Notifications\BookingEmail;
 use App\Notifications\BookingNotice;
@@ -29,7 +32,7 @@ final class Notifier
         }
 
         DB::afterCommit(function () use ($event, $booking, $actor, $note, $lines) {
-            $booking->loadMissing('hall', 'organizer');
+            $booking->loadMissing('lines.resource.managers', 'organizer');
             $recipients = $this->recipients($event, $booking)
                 ->reject(fn (User $user) => $actor !== null && $user->id === $actor->id && $event !== 'submitted')
                 ->filter(fn (User $user) => People::canUseBooking($user))
@@ -39,10 +42,31 @@ final class Notifier
                 $payload = $this->payload($event, $booking, $note, $lines);
                 $user->notify(new BookingNotice($payload));
                 if (Settings::get('email_notifications')) {
-                    $user->notify(new BookingEmail($payload));
+                    $user->notify(new BookingEmail($payload + ['ics' => $this->invite($event, $booking, $user)]));
                 }
             }
         });
+    }
+
+    /**
+     * The calendar invite for the organizer and creator (ADR-0043): added
+     * when the booking is confirmed or changed while confirmed, withdrawn
+     * when it is cancelled or goes back for approval. Other recipients get
+     * the notice only.
+     */
+    private function invite(string $event, Booking $booking, User $user): ?string
+    {
+        if ($user->id !== $booking->organizer_id && $user->id !== $booking->created_by) {
+            return null;
+        }
+
+        return match (true) {
+            $event === 'approved', $event === 'modified' && $booking->status === BookingStatus::Approved => app(BookingCalendar::class)->invite($booking, $user, cancel: false),
+            // Cancelled, or changed and waiting for approval again: nothing
+            // is held until it is approved, which sends the invite anew.
+            $event === 'cancelled', $event === 'modified' => app(BookingCalendar::class)->invite($booking, $user, cancel: true),
+            default => null,
+        };
     }
 
     /**
@@ -58,7 +82,7 @@ final class Notifier
 
         return match ($event) {
             'approval_request' => $this->approvers($booking),
-            'cancelled', 'modified' => $owner->merge($this->approvers($booking)),
+            'cancelled', 'modified' => $owner->merge($this->approvers($booking, pendingOnly: false)),
             default => $owner,
         };
     }
@@ -66,12 +90,14 @@ final class Notifier
     /**
      * @return Collection<int, User>
      */
-    public function approvers(Booking $booking): Collection
+    public function approvers(Booking $booking, bool $pendingOnly = true): Collection
     {
-        $managers = $booking->hall->managers()->get()
-            ->filter(fn (User $user) => $user->hasPermission('approvals.manage') || $user->hasPermission('approvals.manage_all'));
+        $lines = $booking->lines->filter(fn (BookingLine $l) => ! $pendingOnly || $l->approval === LineApproval::Pending);
+        $managers = $lines->flatMap(fn (BookingLine $l) => $l->resource->managers)
+            ->filter(fn (User $user) => $user->hasPermission('approvals.manage') || $user->hasPermission('approvals.manage_all'))
+            ->unique('id');
 
-        // No one runs the hall: whoever approves for every hall is told.
+        // No one runs those resources: whoever approves everything is told.
         if ($managers->isEmpty()) {
             $managers = People::all()
                 ->filter(fn (User $user) => $user->hasPermission('approvals.manage_all'));
@@ -86,18 +112,23 @@ final class Notifier
      */
     private function payload(string $event, Booking $booking, ?string $note, array $lines): array
     {
-        $when = Clock::date($booking->starts_at).', '.Clock::time($booking->starts_at).'–'.Clock::time($booking->ends_at);
-        $what = "“{$booking->title}” in {$booking->hall->name} on {$when}";
+        $sameDay = Clock::date($booking->starts_at) === Clock::date($booking->ends_at);
+        $when = $sameDay
+            ? Clock::date($booking->starts_at).', '.Clock::time($booking->starts_at).'–'.Clock::time($booking->ends_at)
+            : Clock::dateTime($booking->starts_at).' to '.Clock::dateTime($booking->ends_at);
+        $what = "“{$booking->title}” ({$booking->describeResources()}) on {$when}";
 
         [$title, $message] = match ($event) {
             'submitted' => ["Booking request {$booking->reference} submitted", "Your request for {$what} was received and is waiting for approval. It is not confirmed yet."],
-            'approval_request' => ["Approval needed: {$booking->reference}", "{$booking->organizer->name} asked for {$what} ({$booking->participants} participants)."],
+            'approval_request' => ["Approval needed: {$booking->reference}", "{$booking->organizer->name} asked for {$what}".($booking->participants ? " ({$booking->participants} people)." : '.')],
             'approved' => ["Booking {$booking->reference} approved", "Your booking for {$what} is confirmed."],
             'rejected' => ["Booking {$booking->reference} rejected", "Your request for {$what} was rejected."],
             'modified' => ["Booking {$booking->reference} changed", "The booking {$what} was modified."],
             'cancelled' => ["Booking {$booking->reference} cancelled", "The booking {$what} was cancelled."],
-            'reminder' => ["Reminder: {$booking->title}", "Your meeting {$what} is coming up."],
-            'closure' => ["Hall closure affects {$booking->reference}", "{$booking->hall->name} will be unavailable during your booking {$what}."],
+            'reminder' => ["Reminder: {$booking->title}", "Your booking {$what} is coming up."],
+            'closure' => ["Unavailability affects {$booking->reference}", "Something in your booking {$what} will be unavailable during it."],
+            'slot_taken' => ["Slot taken: {$booking->reference}", "Another booking was approved for what you asked for {$what}. Your request stays pending but cannot be approved as it is: change the time or what you book, or cancel it."],
+            'expired' => ["Request {$booking->reference} expired", "Your request for {$what} was not approved before it was due to start, so it has expired. Nothing was reserved for you."],
             default => ["Booking {$booking->reference}", $what],
         };
 

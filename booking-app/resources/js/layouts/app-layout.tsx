@@ -111,7 +111,7 @@ export default function AppLayout({ children }: PropsWithChildren) {
                         onNavigate={onNavigate}
                         footer={
                             <p className="px-2 py-1 text-[11px] leading-tight text-sidebar-foreground">
-                                Meeting Hall Booking
+                                Booking and reservations
                                 <br />
                                 Miles Global Softwares
                             </p>

@@ -2,8 +2,8 @@
 
 namespace App\Platform;
 
-use App\Models\Hall;
 use App\Models\Member;
+use App\Models\Resource;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\URL;
@@ -30,7 +30,7 @@ final class Workspaces
     public static function each(Closure $work, ?string $only = null): array
     {
         $ids = DB::query()->fromSub(
-            Hall::acrossTenants()->select('organization_id')
+            Resource::acrossTenants()->select('organization_id')
                 ->union(Member::acrossTenants()->select('organization_id'))
                 ->union(DB::table('settings')->select('organization_id')),
             'known',

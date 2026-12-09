@@ -28,7 +28,7 @@ type Props = {
         email: string | null;
         jobTitle: string | null;
     }[];
-    byHall: { hall: string; meetings: number; hours: number }[];
+    byResource: { resource: string; bookings: number; hours: number }[];
     byStatus: Partial<Record<BookingStatus, number>>;
     recent: BookingRow[];
     generatedAt: string;
@@ -37,7 +37,7 @@ type Props = {
 export default function DepartmentShow({
     department,
     users,
-    byHall,
+    byResource,
     byStatus,
     recent,
     generatedAt,
@@ -47,6 +47,7 @@ export default function DepartmentShow({
         'completed',
         'pending',
         'rejected',
+        'expired',
         'cancelled',
     ];
     return (
@@ -65,13 +66,13 @@ export default function DepartmentShow({
                 <div className="grid content-start gap-3 xl:col-span-2">
                     <Panel>
                         <PanelHeader
-                            title="Hall usage"
+                            title="Resource usage"
                             description={`Approved and completed bookings · as of ${generatedAt}`}
                         />
                         <PanelBody>
-                            {byHall.length === 0 ? (
+                            {byResource.length === 0 ? (
                                 <p className="text-sm text-muted-foreground">
-                                    No meetings yet.
+                                    No bookings yet.
                                 </p>
                             ) : (
                                 <div className="h-56">
@@ -80,7 +81,7 @@ export default function DepartmentShow({
                                         height="100%"
                                     >
                                         <BarChart
-                                            data={byHall}
+                                            data={byResource}
                                             margin={{
                                                 top: 4,
                                                 right: 8,
@@ -93,7 +94,7 @@ export default function DepartmentShow({
                                                 vertical={false}
                                             />
                                             <XAxis
-                                                dataKey="hall"
+                                                dataKey="resource"
                                                 tick={{ fontSize: 11 }}
                                             />
                                             <YAxis tick={{ fontSize: 11 }} />
@@ -115,8 +116,8 @@ export default function DepartmentShow({
                             <thead>
                                 <tr>
                                     <th>Date</th>
-                                    <th>Meeting</th>
-                                    <th>Hall</th>
+                                    <th>Booking</th>
+                                    <th>Resources</th>
                                     <th>Organizer</th>
                                     <th>Status</th>
                                 </tr>
@@ -141,7 +142,7 @@ export default function DepartmentShow({
                                                 b.title
                                             )}
                                         </td>
-                                        <td>{b.hall.name}</td>
+                                        <td>{b.resourceLabel}</td>
                                         <td>{b.organizer?.name}</td>
                                         <td>
                                             <BookingStatusBadge

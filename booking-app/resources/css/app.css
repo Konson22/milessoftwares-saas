@@ -117,12 +117,14 @@ select.field-input {
     color: var(--st-completed-text) !important;
 }
 .booking-calendar .ev-rejected,
+.booking-calendar .ev-expired,
 .booking-calendar .ev-cancelled {
     background: var(--st-cancelled-bg) !important;
     border-left: 3px solid var(--st-cancelled-border) !important;
     text-decoration: line-through;
 }
 .booking-calendar .ev-rejected .fc-event-main,
+.booking-calendar .ev-expired .fc-event-main,
 .booking-calendar .ev-cancelled .fc-event-main {
     color: var(--st-cancelled-text) !important;
 }

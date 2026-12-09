@@ -19,11 +19,24 @@ import {
 } from '@/components/ui';
 import { WEEKDAYS, minutesLabel } from '@/lib/format';
 import { postJson } from '@/lib/http';
-import type { Availability, BookingRow, HallSummary } from '@/types';
+import type {
+    Availability,
+    BookingRow,
+    ResourceSummary,
+    RuleKey,
+} from '@/types';
+import {
+    CreateFeedButton,
+    FeedHelp,
+    FeedLink,
+} from '@/components/calendar-feeds';
+import type { CalendarFeed } from '@/components/calendar-feeds';
 import { appUrl } from '@/lib/url';
 
-type Hall = HallSummary & {
+type Resource = ResourceSummary & {
     description: string | null;
+    capacityLabel: string;
+    hoursLabel: string;
     contact: {
         name: string | null;
         phone: string | null;
@@ -32,14 +45,11 @@ type Hall = HallSummary & {
     autoApproveMaxMinutes: number | null;
     availability: Availability;
     hours: { weekday: number; opens: string; closes: string }[];
-    equipment: {
-        id: number;
-        name: string;
-        quantity: number;
-        countable: boolean;
-    }[];
-    managers: { id: number; name: string; email: string }[];
-    autoApprovers: { id: number; name: string }[];
+    details: { key: string; label: string; value: string | number }[];
+    rules: Record<RuleKey, number>;
+    ownRules: Partial<Record<RuleKey, number>>;
+    managers: { id: string; name: string; email: string | null }[];
+    autoApprovers: { id: string; name: string }[];
     photos: { id: number; caption: string | null; url: string }[];
 };
 
@@ -49,6 +59,7 @@ type Block = {
     reasonLabel: string;
     title: string;
     notes: string | null;
+    units: number | null;
     startsAt: string;
     endsAt: string;
     active: boolean;
@@ -57,19 +68,36 @@ type Block = {
 };
 
 type Props = {
-    hall: Hall;
+    resource: Resource;
     upcoming: BookingRow[];
     blocks: Block[];
     blockReasons: { value: string; label: string }[];
-    can: { update: boolean; block: boolean; book: boolean };
+    ruleLabels: Record<RuleKey, string>;
+    can: {
+        update: boolean;
+        block: boolean;
+        book: boolean;
+        subscribe: boolean;
+    };
+    feed: CalendarFeed | null;
 };
 
-export default function HallShow({
-    hall,
+function ruleValue(key: RuleKey, value: number): string {
+    if (key === 'max_advance_days') {
+        return `${value} days`;
+    }
+
+    return value === 0 ? 'None' : minutesLabel(value);
+}
+
+export default function ResourceShow({
+    resource,
     upcoming,
     blocks,
     blockReasons,
+    ruleLabels,
     can,
+    feed,
 }: Props) {
     const confirm = useConfirm();
     const { errors } = usePage().props;
@@ -78,7 +106,7 @@ export default function HallShow({
         if (
             await confirm({
                 title: 'Lift this block?',
-                message: `${block.title} (${block.startsAt} → ${block.endsAt}). The hall can be booked for that period again.`,
+                message: `${block.title} (${block.startsAt} → ${block.endsAt}). It can be booked for that period again.`,
                 confirmLabel: 'Lift block',
             })
         ) {
@@ -97,7 +125,7 @@ export default function HallShow({
                 destructive: true,
             })
         ) {
-            router.delete(appUrl(`/halls/${hall.id}/photos/${id}`), {
+            router.delete(appUrl(`/resources/${resource.id}/photos/${id}`), {
                 preserveScroll: true,
             });
         }
@@ -105,21 +133,23 @@ export default function HallShow({
 
     return (
         <>
-            <Head title={hall.name} />
+            <Head title={resource.name} />
             <PageHeader
-                title={hall.name}
+                title={resource.name}
                 badges={
                     <>
                         <span className="text-sm text-muted-foreground">
-                            {hall.code}
+                            {resource.type} · {resource.code}
                         </span>
-                        <AvailabilityBadge availability={hall.availability} />
+                        <AvailabilityBadge
+                            availability={resource.availability}
+                        />
                     </>
                 }
                 actions={
                     <>
                         <Link
-                            href={appUrl(`/calendar?hall=${hall.id}`)}
+                            href={appUrl(`/calendar?resource=${resource.id}`)}
                             className="inline-flex h-8 items-center gap-1.5 border bg-white px-3 text-sm hover:bg-accent"
                         >
                             <CalendarDays className="size-4" /> Calendar
@@ -127,14 +157,14 @@ export default function HallShow({
                         {can.block && (
                             <ModalButton
                                 label="Block period"
-                                title={`Make ${hall.name} unavailable`}
+                                title={`Make ${resource.name} unavailable`}
                                 variant="outline"
                                 size="default"
                                 maxWidth="2xl"
                             >
                                 {(close) => (
                                     <BlockForm
-                                        hallId={hall.id}
+                                        resource={resource}
                                         reasons={blockReasons}
                                         close={close}
                                     />
@@ -143,7 +173,7 @@ export default function HallShow({
                         )}
                         {can.update && (
                             <Link
-                                href={appUrl(`/halls/${hall.id}/edit`)}
+                                href={appUrl(`/resources/${resource.id}/edit`)}
                                 className="inline-flex h-8 items-center gap-1.5 border bg-white px-3 text-sm hover:bg-accent"
                             >
                                 <Pencil className="size-4" /> Edit
@@ -152,11 +182,11 @@ export default function HallShow({
                         {can.book && (
                             <Link
                                 href={appUrl(
-                                    `/bookings/create?hall=${hall.id}`,
+                                    `/bookings/create?resource=${resource.id}`,
                                 )}
                                 className="inline-flex h-8 items-center bg-primary px-3 text-sm font-medium text-white hover:bg-blue-700"
                             >
-                                Book this hall
+                                Book
                             </Link>
                         )}
                     </>
@@ -171,45 +201,65 @@ export default function HallShow({
             <div className="grid gap-3 xl:grid-cols-3">
                 <div className="grid content-start gap-3 xl:col-span-2">
                     <Panel>
-                        <PanelHeader title="About this hall" />
+                        <PanelHeader title="About" />
                         <PanelBody className="grid gap-3">
-                            {hall.description && (
+                            {resource.description && (
                                 <p className="text-sm whitespace-pre-line">
-                                    {hall.description}
+                                    {resource.description}
                                 </p>
                             )}
                             <DefinitionList
                                 items={[
-                                    ['Status', hall.statusLabel],
-                                    ['Capacity', `${hall.capacity} seats`],
-                                    ['Location', hall.location],
+                                    ['Status', resource.statusLabel],
+                                    ['Type', resource.type],
+                                    [
+                                        'Booked as',
+                                        resource.pooled
+                                            ? `${resource.quantity} identical units`
+                                            : resource.capacityLabel,
+                                    ],
+                                    [
+                                        'Seats',
+                                        resource.seats !== null
+                                            ? `${resource.seats} people`
+                                            : null,
+                                    ],
+                                    ['Location', resource.location],
+                                    ['Opening hours', resource.hoursLabel],
+                                    ...resource.details.map(
+                                        (d) =>
+                                            [d.label, String(d.value)] as [
+                                                string,
+                                                string,
+                                            ],
+                                    ),
                                     [
                                         'Approval',
-                                        hall.approvalLabel +
-                                            (hall.autoApproveMaxMinutes
-                                                ? ` (automatic up to ${minutesLabel(hall.autoApproveMaxMinutes)})`
+                                        resource.approvalLabel +
+                                            (resource.autoApproveMaxMinutes
+                                                ? ` (automatic up to ${minutesLabel(resource.autoApproveMaxMinutes)})`
                                                 : ''),
                                     ],
                                     [
                                         'Auto-approved people',
-                                        hall.approvalPolicy === 'authorized'
-                                            ? hall.autoApprovers
+                                        resource.approvalPolicy === 'authorized'
+                                            ? resource.autoApprovers
                                                   .map((a) => a.name)
                                                   .join(', ') || 'None'
                                             : null,
                                     ],
                                     [
-                                        'Hall managers',
-                                        hall.managers
+                                        'Managers',
+                                        resource.managers
                                             .map((m) => m.name)
                                             .join(', ') || 'None assigned',
                                     ],
                                     [
                                         'Contact',
                                         [
-                                            hall.contact.name,
-                                            hall.contact.phone,
-                                            hall.contact.email,
+                                            resource.contact.name,
+                                            resource.contact.phone,
+                                            resource.contact.email,
                                         ]
                                             .filter(Boolean)
                                             .join(' · ') || null,
@@ -232,9 +282,8 @@ export default function HallShow({
                             <DataTable>
                                 <thead>
                                     <tr>
-                                        <th>Date</th>
-                                        <th>Time</th>
-                                        <th>Meeting</th>
+                                        <th>When</th>
+                                        <th>Booking</th>
                                         <th>Organizer</th>
                                         <th>Status</th>
                                     </tr>
@@ -242,11 +291,11 @@ export default function HallShow({
                                 <tbody>
                                     {upcoming.map((b) => (
                                         <tr key={b.id}>
-                                            <td className="whitespace-nowrap">
-                                                {b.dateLabel}
-                                            </td>
                                             <td className="whitespace-nowrap tabular-nums">
-                                                {b.start}–{b.end}
+                                                {b.dateLabel} {b.start}–
+                                                {b.multiDay
+                                                    ? `${b.endDateLabel} ${b.end}`
+                                                    : b.end}
                                             </td>
                                             <td>
                                                 {b.visibility === 'full' ? (
@@ -260,6 +309,21 @@ export default function HallShow({
                                                     </Link>
                                                 ) : (
                                                     b.title
+                                                )}
+                                                {b.resources.length > 1 && (
+                                                    <p className="text-xs text-muted-foreground">
+                                                        {b.resourceLabel}
+                                                    </p>
+                                                )}
+                                                {resource.pooled && (
+                                                    <p className="text-xs text-muted-foreground">
+                                                        {b.resources.find(
+                                                            (x) =>
+                                                                x.id ===
+                                                                resource.id,
+                                                        )?.quantity ?? 1}{' '}
+                                                        of {resource.quantity}
+                                                    </p>
                                                 )}
                                             </td>
                                             <td>{b.organizer?.name ?? '—'}</td>
@@ -309,6 +373,13 @@ export default function HallShow({
                                             <td>{b.reasonLabel}</td>
                                             <td>
                                                 {b.title}
+                                                {b.units !== null && (
+                                                    <span className="text-xs text-muted-foreground">
+                                                        {' '}
+                                                        ({b.units} of{' '}
+                                                        {resource.quantity})
+                                                    </span>
+                                                )}
                                                 {b.notes && (
                                                     <p className="text-xs text-muted-foreground no-underline">
                                                         {b.notes}
@@ -342,77 +413,112 @@ export default function HallShow({
                 </div>
 
                 <div className="grid content-start gap-3">
+                    {can.subscribe && (
+                        <Panel>
+                            <PanelHeader
+                                title="In your calendar"
+                                description="Its confirmed bookings and unavailability"
+                            />
+                            <PanelBody className="grid gap-3">
+                                {feed ? (
+                                    <FeedLink feed={feed} />
+                                ) : (
+                                    <div>
+                                        <CreateFeedButton
+                                            resourceId={resource.id}
+                                        />
+                                    </div>
+                                )}
+                                <FeedHelp />
+                            </PanelBody>
+                        </Panel>
+                    )}
                     <Panel>
                         <PanelHeader title="Opening hours" />
-                        <ul className="divide-y text-sm">
-                            {WEEKDAYS.map((w) => {
-                                const h = hall.hours.find(
-                                    (x) => x.weekday === w.value,
-                                );
-                                return (
-                                    <li
-                                        key={w.value}
-                                        className="flex justify-between px-3 py-1.5"
-                                    >
-                                        <span>{w.long}</span>
-                                        <span
-                                            className={
-                                                h
-                                                    ? 'tabular-nums'
-                                                    : 'text-muted-foreground'
-                                            }
-                                        >
-                                            {h
-                                                ? `${h.opens} – ${h.closes}`
-                                                : 'Closed'}
-                                        </span>
-                                    </li>
-                                );
-                            })}
-                        </ul>
-                    </Panel>
-                    <Panel>
-                        <PanelHeader title="Equipment" />
-                        {hall.equipment.length === 0 ? (
+                        {resource.hoursMode === 'always' ? (
                             <p className="px-3 py-4 text-sm text-muted-foreground">
-                                None listed.
+                                Available around the clock.
                             </p>
                         ) : (
                             <ul className="divide-y text-sm">
-                                {hall.equipment.map((e) => (
-                                    <li
-                                        key={e.id}
-                                        className="flex justify-between px-3 py-1.5"
-                                    >
-                                        <span>{e.name}</span>
-                                        {e.countable && (
-                                            <span className="tabular-nums text-muted-foreground">
-                                                × {e.quantity}
+                                {WEEKDAYS.map((w) => {
+                                    const h = resource.hours.find(
+                                        (x) => x.weekday === w.value,
+                                    );
+                                    return (
+                                        <li
+                                            key={w.value}
+                                            className="flex justify-between px-3 py-1.5"
+                                        >
+                                            <span>{w.long}</span>
+                                            <span
+                                                className={
+                                                    h
+                                                        ? 'tabular-nums'
+                                                        : 'text-muted-foreground'
+                                                }
+                                            >
+                                                {h
+                                                    ? `${h.opens} – ${h.closes}`
+                                                    : 'Closed'}
                                             </span>
-                                        )}
-                                    </li>
-                                ))}
+                                        </li>
+                                    );
+                                })}
                             </ul>
                         )}
                     </Panel>
                     <Panel>
                         <PanelHeader
+                            title="Booking rules"
+                            description="Set on the resource, else its type, else the workspace"
+                        />
+                        <ul className="divide-y text-sm">
+                            {(Object.keys(ruleLabels) as RuleKey[]).map(
+                                (key) => (
+                                    <li
+                                        key={key}
+                                        className="flex justify-between gap-3 px-3 py-1.5"
+                                    >
+                                        <span>{ruleLabels[key]}</span>
+                                        <span className="tabular-nums whitespace-nowrap">
+                                            {ruleValue(
+                                                key,
+                                                resource.rules[key],
+                                            )}
+                                            {resource.ownRules[key] !==
+                                                undefined && (
+                                                <span className="text-xs text-muted-foreground">
+                                                    {' '}
+                                                    (own)
+                                                </span>
+                                            )}
+                                        </span>
+                                    </li>
+                                ),
+                            )}
+                        </ul>
+                    </Panel>
+                    <Panel>
+                        <PanelHeader
                             title="Photos"
                             actions={
-                                can.update && <PhotoUpload hallId={hall.id} />
+                                can.update && (
+                                    <PhotoUpload resourceId={resource.id} />
+                                )
                             }
                         />
-                        {hall.photos.length === 0 ? (
+                        {resource.photos.length === 0 ? (
                             <p className="px-3 py-4 text-sm text-muted-foreground">
                                 No photos.
                             </p>
                         ) : (
                             <div className="grid grid-cols-2 gap-2 p-3">
-                                {hall.photos.map((p) => (
+                                {resource.photos.map((p) => (
                                     <figure key={p.id} className="relative">
                                         <img
                                             src={p.url}
-                                            alt={p.caption ?? hall.name}
+                                            alt={p.caption ?? resource.name}
                                             className="h-28 w-full border object-cover"
                                         />
                                         {p.caption && (
@@ -443,15 +549,21 @@ export default function HallShow({
     );
 }
 
-function PhotoUpload({ hallId }: { hallId: number }) {
+function PhotoUpload({ resourceId }: { resourceId: number }) {
     return (
         <ModalButton label="Add photo" variant="outline" maxWidth="md">
-            {(close) => <PhotoForm hallId={hallId} close={close} />}
+            {(close) => <PhotoForm resourceId={resourceId} close={close} />}
         </ModalButton>
     );
 }
 
-function PhotoForm({ hallId, close }: { hallId: number; close: () => void }) {
+function PhotoForm({
+    resourceId,
+    close,
+}: {
+    resourceId: number;
+    close: () => void;
+}) {
     const form = useForm<{ photo: File | null; caption: string }>({
         photo: null,
         caption: '',
@@ -461,7 +573,7 @@ function PhotoForm({ hallId, close }: { hallId: number; close: () => void }) {
             className="grid gap-3"
             onSubmit={(e) => {
                 e.preventDefault();
-                form.post(appUrl(`/halls/${hallId}/photos`), {
+                form.post(appUrl(`/resources/${resourceId}/photos`), {
                     forceFormData: true,
                     preserveScroll: true,
                     onSuccess: close,
@@ -503,11 +615,11 @@ function PhotoForm({ hallId, close }: { hallId: number; close: () => void }) {
 }
 
 function BlockForm({
-    hallId,
+    resource,
     reasons,
     close,
 }: {
-    hallId: number;
+    resource: Resource;
     reasons: { value: string; label: string }[];
     close: () => void;
 }) {
@@ -520,6 +632,7 @@ function BlockForm({
         start_time: '08:00',
         end_date: today,
         end_time: '17:00',
+        quantity: '' as number | '',
         resolve: [] as number[],
     });
     const [affected, setAffected] = useState<{
@@ -537,7 +650,7 @@ function BlockForm({
             pending: number;
             errors?: Record<string, string[]>;
             message?: string;
-        }>(appUrl(`/halls/${hallId}/blocks/check`), form.data);
+        }>(appUrl(`/resources/${resource.id}/blocks/check`), form.data);
         setChecking(false);
         if (!result.ok) {
             setCheckError(
@@ -563,7 +676,7 @@ function BlockForm({
             className="grid gap-3"
             onSubmit={(e) => {
                 e.preventDefault();
-                form.post(appUrl(`/halls/${hallId}/blocks`), {
+                form.post(appUrl(`/resources/${resource.id}/blocks`), {
                     preserveScroll: true,
                     onSuccess: close,
                 });
@@ -645,6 +758,30 @@ function BlockForm({
                         required
                     />
                 </Field>
+                {resource.pooled && (
+                    <Field
+                        label={`Units taken out (of ${resource.quantity})`}
+                        error={form.errors.quantity}
+                        hint="Leave empty to block all of them."
+                        className="sm:col-span-2"
+                    >
+                        <TextInput
+                            type="number"
+                            min={1}
+                            max={resource.quantity}
+                            value={form.data.quantity}
+                            onChange={(e) => {
+                                form.setData(
+                                    'quantity',
+                                    e.target.value
+                                        ? Number(e.target.value)
+                                        : '',
+                                );
+                                setAffected(null);
+                            }}
+                        />
+                    </Field>
+                )}
                 <Field
                     label="Notes"
                     className="sm:col-span-2"
@@ -669,7 +806,7 @@ function BlockForm({
                     <Notice tone="success">
                         No approved booking falls in this period.
                         {affected.pending > 0 &&
-                            ` ${affected.pending} pending request(s) will be told the hall is closed.`}
+                            ` ${affected.pending} pending request(s) will be told it is unavailable.`}
                     </Notice>
                 ) : (
                     <div className="grid gap-2 border border-amber-300 bg-amber-50 p-3 text-sm">
@@ -710,8 +847,11 @@ function BlockForm({
                                         />
                                         <span>
                                             {b.reference} · {b.title} ·{' '}
-                                            {b.dateLabel} {b.start}–{b.end} ·{' '}
-                                            {b.organizer?.name}
+                                            {b.dateLabel} {b.start}–
+                                            {b.multiDay
+                                                ? `${b.endDateLabel} ${b.end}`
+                                                : b.end}{' '}
+                                            · {b.organizer?.name}
                                         </span>
                                     </label>
                                 </li>

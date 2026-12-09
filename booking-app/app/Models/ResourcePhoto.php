@@ -6,11 +6,11 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * @property int $id
- * @property int $hall_id
+ * @property int $resource_id
  * @property string $path
  * @property string|null $caption
  */
-class HallPhoto extends Model
+class ResourcePhoto extends Model
 {
     protected $fillable = ['path', 'caption', 'sort_order'];
 }

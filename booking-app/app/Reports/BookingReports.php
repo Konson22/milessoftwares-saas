@@ -4,9 +4,11 @@ namespace App\Reports;
 
 use App\Enums\BookingStatus;
 use App\Models\Booking;
+use App\Models\BookingLine;
 use App\Models\Department;
-use App\Models\Hall;
-use App\Models\HallBlock;
+use App\Models\Resource;
+use App\Models\ResourceBlock;
+use App\Models\ResourceType;
 use App\Models\User;
 use App\Support\Clock;
 use App\Support\Present;
@@ -16,32 +18,33 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 /**
- * Every report, computed from booking, hall and block records. One scope
- * applies to the page and its exports alike:
- *  - reports.view_all: every hall, department and user;
- *  - reports.view: the halls the person manages;
+ * Every report, computed from booking, resource and block records. One
+ * scope applies to the page and its exports alike:
+ *  - reports.view_all: every resource, department and user;
+ *  - reports.view: the resources the person manages;
  *  - reports.view_own: the person's own bookings.
  *
- * Reserved utilization = approved + completed booked hours / available
- * operating hours (opening hours minus blocks). Completed hours are shown
- * apart as "held (completed)": a proxy for use, not verified attendance.
- * Rejected and cancelled bookings never count toward utilization.
+ * Reserved utilization = approved + completed booked unit-hours / available
+ * unit-hours (opening hours, or the whole day for resources available
+ * around the clock, minus blocks; times the units of a pooled resource).
+ * Completed hours are shown apart as "held (completed)": a proxy for use,
+ * not verified attendance. Rejected and cancelled bookings never count.
  */
 final class BookingReports
 {
     public const TYPES = [
         'summary' => 'General booking summary',
-        'utilization' => 'Hall utilization',
+        'utilization' => 'Resource utilization',
         'departments' => 'Department booking statistics',
         'users' => 'User booking statistics',
         'operations' => 'Approvals and cancellations',
         'history' => 'Booking history',
     ];
 
-    /** @var array{level: string, halls: list<int>|null, user: string|null} */
+    /** @var array{level: string, resources: list<int>|null, user: string|null} */
     public readonly array $scope;
 
-    /** @var array{from: string, to: string, hall: int|null, department: int|null, user: string|null, status: string|null, group: string} */
+    /** @var array{from: string, to: string, resource: int|null, resource_type: int|null, department: int|null, user: string|null, status: string|null, group: string} */
     public readonly array $filters;
 
     /**
@@ -65,7 +68,8 @@ final class BookingReports
         $this->filters = [
             'from' => $from,
             'to' => $to,
-            'hall' => isset($input['hall']) && $input['hall'] !== '' ? (int) $input['hall'] : null,
+            'resource' => isset($input['resource']) && $input['resource'] !== '' ? (int) $input['resource'] : null,
+            'resource_type' => isset($input['resource_type']) && $input['resource_type'] !== '' ? (int) $input['resource_type'] : null,
             'department' => $this->scope['level'] === 'all' && isset($input['department']) && $input['department'] !== '' ? (int) $input['department'] : null,
             'user' => $this->scope['level'] !== 'own' && is_string($input['user'] ?? null) && Str::isUuid($input['user']) ? $input['user'] : null,
             'status' => in_array($input['status'] ?? null, BookingStatus::values(), true) ? $input['status'] : null,
@@ -74,14 +78,14 @@ final class BookingReports
     }
 
     /**
-     * @return array{level: string, halls: list<int>|null, user: string|null}|null
+     * @return array{level: string, resources: list<int>|null, user: string|null}|null
      */
     public static function scopeFor(User $user): ?array
     {
         return match (true) {
-            $user->hasPermission('reports.view_all') => ['level' => 'all', 'halls' => null, 'user' => null],
-            $user->hasPermission('reports.view') && $user->managedHallIds() !== [] => ['level' => 'halls', 'halls' => $user->managedHallIds(), 'user' => null],
-            $user->hasPermission('reports.view_own') => ['level' => 'own', 'halls' => null, 'user' => $user->id],
+            $user->hasPermission('reports.view_all') => ['level' => 'all', 'resources' => null, 'user' => null],
+            $user->hasPermission('reports.view') && $user->managedResourceIds() !== [] => ['level' => 'resources', 'resources' => $user->managedResourceIds(), 'user' => null],
+            $user->hasPermission('reports.view_own') => ['level' => 'own', 'resources' => null, 'user' => $user->id],
             default => null,
         };
     }
@@ -95,22 +99,24 @@ final class BookingReports
 
         return Booking::query()
             ->where('starts_at', '>=', $from)->where('starts_at', '<', $to)
-            ->when($this->scope['halls'] !== null, fn (Builder $q) => $q->whereIn('hall_id', $this->scope['halls']))
+            ->when($this->scope['resources'] !== null, fn (Builder $q) => $q->forResources($this->scope['resources']))
             ->when($this->scope['user'] !== null, fn (Builder $q) => $q->where(fn (Builder $w) => $w->where('organizer_id', $this->scope['user'])->orWhere('created_by', $this->scope['user'])))
-            ->when($this->filters['hall'], fn (Builder $q, $hall) => $q->where('hall_id', $hall))
+            ->when($this->filters['resource'], fn (Builder $q, $resource) => $q->forResources([$resource]))
+            ->when($this->filters['resource_type'], fn (Builder $q, $type) => $q->whereHas('lines.resource', fn (Builder $r) => $r->where('resource_type_id', $type)))
             ->when($this->filters['department'], fn (Builder $q, $d) => $q->where('department_id', $d))
             ->when($this->filters['user'], fn (Builder $q, $u) => $q->where('organizer_id', $u))
             ->when($this->filters['status'], fn (Builder $q, $s) => $q->where('status', $s));
     }
 
     /**
-     * @return Collection<int, Hall>
+     * @return \Illuminate\Database\Eloquent\Collection<int, \App\Models\Resource>
      */
-    public function halls(): Collection
+    public function resources(): \Illuminate\Database\Eloquent\Collection
     {
-        return Hall::query()->with('schedules')
-            ->when($this->scope['halls'] !== null, fn (Builder $q) => $q->whereKey($this->scope['halls']))
-            ->when($this->filters['hall'], fn (Builder $q, $hall) => $q->whereKey($hall))
+        return Resource::query()->with('type', 'schedules')
+            ->when($this->scope['resources'] !== null, fn (Builder $q) => $q->whereKey($this->scope['resources']))
+            ->when($this->filters['resource'], fn (Builder $q, $resource) => $q->whereKey($resource))
+            ->when($this->filters['resource_type'], fn (Builder $q, $type) => $q->where('resource_type_id', $type))
             ->orderBy('name')->get();
     }
 
@@ -140,7 +146,7 @@ final class BookingReports
      */
     private function summary(): array
     {
-        $bookings = $this->bookings()->get(['id', 'status', 'starts_at', 'ends_at', 'hall_id']);
+        $bookings = $this->bookings()->get(['id', 'status', 'starts_at', 'ends_at']);
         $tz = Clock::tz();
         $group = $this->filters['group'];
 
@@ -157,7 +163,7 @@ final class BookingReports
 
         $rows = $periods->map(function (Collection $items, string $period) use ($group) {
             $counts = $items->countBy(fn (Booking $b) => $b->status->value);
-            $held = $items->filter(fn (Booking $b) => $b->status->holdsHall());
+            $held = $items->filter(fn (Booking $b) => $b->status->holdsResources());
 
             return [
                 'period' => match ($group) {
@@ -171,13 +177,14 @@ final class BookingReports
                 'approved' => $counts['approved'] ?? 0,
                 'completed' => $counts['completed'] ?? 0,
                 'rejected' => $counts['rejected'] ?? 0,
+                'expired' => $counts['expired'] ?? 0,
                 'cancelled' => $counts['cancelled'] ?? 0,
                 'hours' => round($held->sum(fn (Booking $b) => $b->durationMinutes()) / 60, 1),
             ];
         })->values()->all();
 
         $counts = $bookings->countBy(fn (Booking $b) => $b->status->value);
-        $held = $bookings->filter(fn (Booking $b) => $b->status->holdsHall());
+        $held = $bookings->filter(fn (Booking $b) => $b->status->holdsResources());
         $heldMinutes = $held->sum(fn (Booking $b) => $b->durationMinutes());
 
         return [
@@ -190,6 +197,7 @@ final class BookingReports
                 ['key' => 'approved', 'label' => 'Approved', 'align' => 'right'],
                 ['key' => 'completed', 'label' => 'Completed', 'align' => 'right'],
                 ['key' => 'rejected', 'label' => 'Rejected', 'align' => 'right'],
+                ['key' => 'expired', 'label' => 'Expired', 'align' => 'right'],
                 ['key' => 'cancelled', 'label' => 'Cancelled', 'align' => 'right'],
                 ['key' => 'hours', 'label' => 'Reserved hours', 'align' => 'right'],
             ],
@@ -201,6 +209,7 @@ final class BookingReports
                 'approved' => $counts['approved'] ?? 0,
                 'completed' => $counts['completed'] ?? 0,
                 'rejected' => $counts['rejected'] ?? 0,
+                'expired' => $counts['expired'] ?? 0,
                 'cancelled' => $counts['cancelled'] ?? 0,
                 'hours' => round($heldMinutes / 60, 1),
             ],
@@ -208,72 +217,81 @@ final class BookingReports
                 ['label' => 'Bookings', 'value' => (string) $bookings->count()],
                 ['label' => 'Confirmed (approved + completed)', 'value' => (string) $held->count()],
                 ['label' => 'Reserved hours', 'value' => (string) round($heldMinutes / 60, 1)],
-                ['label' => 'Average meeting length', 'value' => $held->isEmpty() ? '—' : round($heldMinutes / $held->count()).' min'],
+                ['label' => 'Average booking length', 'value' => $held->isEmpty() ? '—' : round($heldMinutes / $held->count()).' min'],
             ],
             'chart' => [
                 'kind' => 'bar',
                 'x' => 'period',
-                'series' => [['key' => 'approved', 'label' => 'Approved'], ['key' => 'completed', 'label' => 'Completed'], ['key' => 'pending', 'label' => 'Pending'], ['key' => 'cancelled', 'label' => 'Cancelled'], ['key' => 'rejected', 'label' => 'Rejected']],
+                'series' => [['key' => 'approved', 'label' => 'Approved'], ['key' => 'completed', 'label' => 'Completed'], ['key' => 'pending', 'label' => 'Pending'], ['key' => 'cancelled', 'label' => 'Cancelled'], ['key' => 'rejected', 'label' => 'Rejected'], ['key' => 'expired', 'label' => 'Expired']],
                 'stacked' => true,
             ],
         ];
     }
 
     /**
-     * Opening hours, blocks and bookings per hall over the period.
+     * Opening hours, blocks and approved lines per resource over the period,
+     * in unit-hours (a pooled resource of 6 open 10 hours offers 60).
      *
      * @return array<string, mixed>
      */
     private function utilization(): array
     {
         $tz = Clock::tz();
-        $halls = $this->halls();
+        $resources = $this->resources();
+        $ids = $resources->modelKeys();
         [$from, $to] = Clock::range($this->filters['from'], $this->filters['to']);
-        $blocks = HallBlock::query()->active()->whereIn('hall_id', $halls->pluck('id'))
-            ->where('starts_at', '<', $to)->where('ends_at', '>', $from)->get()->groupBy('hall_id');
-        $held = Booking::query()->holding()->whereIn('hall_id', $halls->pluck('id'))
+        $blocks = ResourceBlock::query()->active()->whereIn('resource_id', $ids)
+            ->where('starts_at', '<', $to)->where('ends_at', '>', $from)->get()->groupBy('resource_id');
+        $held = BookingLine::query()->holding()->with('booking:id,status,department_id,organizer_id')->whereIn('resource_id', $ids)
             ->where('starts_at', '>=', $from)->where('starts_at', '<', $to)
-            ->when($this->filters['department'], fn (Builder $q, $d) => $q->where('department_id', $d))
-            ->when($this->scope['user'] !== null, fn (Builder $q) => $q->where('organizer_id', $this->scope['user']))
-            ->get()->groupBy('hall_id');
+            ->when($this->filters['department'], fn (Builder $q, $d) => $q->whereHas('booking', fn (Builder $b) => $b->where('department_id', $d)))
+            ->when($this->scope['user'] !== null, fn (Builder $q) => $q->whereHas('booking', fn (Builder $b) => $b->where('organizer_id', $this->scope['user'])))
+            ->get()->groupBy('resource_id');
 
         $rows = [];
-        foreach ($halls as $hall) {
+        foreach ($resources as $resource) {
             $available = 0;
             $blocked = 0;
             $day = CarbonImmutable::parse($this->filters['from'], $tz);
             $last = CarbonImmutable::parse($this->filters['to'], $tz);
-            $hallBlocks = $blocks->get($hall->id, collect());
+            $own = $blocks->get($resource->id, collect());
 
             while ($day->lessThanOrEqualTo($last)) {
-                $schedule = $hall->scheduleFor($day->isoWeekday());
-                if ($schedule !== null) {
-                    $open = CarbonImmutable::parse($day->toDateString().' '.$schedule->opens(), $tz);
-                    $close = CarbonImmutable::parse($day->toDateString().' '.$schedule->closes(), $tz);
-                    $available += (int) $open->diffInMinutes($close);
-                    $blocked += self::coveredMinutes(array_values($hallBlocks->map(fn (HallBlock $b) => [$b->starts_at, $b->ends_at])->all()), $open, $close);
+                [$open, $close] = $this->openingOn($resource, $day);
+                if ($open !== null) {
+                    $available += (int) $open->diffInMinutes($close) * $resource->quantity;
+                    if ($resource->isPooled()) {
+                        // Blocks of some units: their units times the time they cover.
+                        foreach ($own as $block) {
+                            $blocked += self::coveredMinutes([[$block->starts_at, $block->ends_at]], $open, $close) * $block->unitsOf($resource);
+                        }
+                    } else {
+                        $blocked += self::coveredMinutes(array_values($own->map(fn (ResourceBlock $b) => [$b->starts_at, $b->ends_at])->all()), $open, $close);
+                    }
                 }
                 $day = $day->addDay();
             }
 
-            $bookings = $held->get($hall->id, collect());
-            $reserved = $bookings->sum(fn (Booking $b) => $b->durationMinutes());
-            $completed = $bookings->where('status', BookingStatus::Completed)->sum(fn (Booking $b) => $b->durationMinutes());
+            $lines = $held->get($resource->id, collect());
+            $minutes = fn (BookingLine $l) => (int) $l->starts_at->diffInMinutes($l->ends_at) * $l->quantity;
+            $reserved = $lines->sum($minutes);
+            $completed = $lines->filter(fn (BookingLine $l) => $l->booking->status === BookingStatus::Completed)->sum($minutes);
             $net = max(0, $available - $blocked);
-            $peakHour = $bookings->countBy(fn (Booking $b) => $b->starts_at->setTimezone($tz)->format('H:00'))->sortDesc()->keys()->first();
-            $peakDay = $bookings->countBy(fn (Booking $b) => $b->starts_at->setTimezone($tz)->format('l'))->sortDesc()->keys()->first();
+            $peakHour = $lines->countBy(fn (BookingLine $l) => $l->starts_at->setTimezone($tz)->format('H:00'))->sortDesc()->keys()->first();
+            $peakDay = $lines->countBy(fn (BookingLine $l) => $l->starts_at->setTimezone($tz)->format('l'))->sortDesc()->keys()->first();
 
             $rows[] = [
-                'hall' => $hall->name,
-                'capacity' => $hall->capacity,
-                'bookings' => $bookings->count(),
+                'resource' => $resource->name,
+                'type' => $resource->type->name,
+                'units' => $resource->quantity,
+                'bookings' => $lines->count(),
                 'operating' => round($available / 60, 1),
                 'blocked' => round($blocked / 60, 1),
                 'available' => round($net / 60, 1),
                 'reserved' => round($reserved / 60, 1),
                 'completed' => round($completed / 60, 1),
                 'free' => round(max(0, $net - $reserved) / 60, 1),
-                'utilization' => $net > 0 ? round($reserved / $net * 100, 1) : 0.0,
+                'utilization' => $net > 0 ? round(min($reserved, $net) / $net * 100, 1) : 0.0,
                 'peak' => $peakDay ? "{$peakDay}s, {$peakHour}" : '—',
             ];
         }
@@ -283,8 +301,9 @@ final class BookingReports
 
         return [
             'columns' => [
-                ['key' => 'hall', 'label' => 'Hall'],
-                ['key' => 'capacity', 'label' => 'Seats', 'align' => 'right'],
+                ['key' => 'resource', 'label' => 'Resource'],
+                ['key' => 'type', 'label' => 'Type'],
+                ['key' => 'units', 'label' => 'Units', 'align' => 'right'],
                 ['key' => 'bookings', 'label' => 'Bookings', 'align' => 'right'],
                 ['key' => 'operating', 'label' => 'Operating h', 'align' => 'right'],
                 ['key' => 'blocked', 'label' => 'Unavailable h', 'align' => 'right'],
@@ -297,7 +316,7 @@ final class BookingReports
             ],
             'rows' => $rows,
             'totals' => [
-                'hall' => 'All halls', 'capacity' => '', 'bookings' => array_sum(array_column($rows, 'bookings')),
+                'resource' => 'All resources', 'type' => '', 'units' => '', 'bookings' => array_sum(array_column($rows, 'bookings')),
                 'operating' => $sum('operating'), 'blocked' => $sum('blocked'), 'available' => $net,
                 'reserved' => $sum('reserved'), 'completed' => $sum('completed'), 'free' => $sum('free'),
                 'utilization' => $net > 0 ? round($sum('reserved') / $net * 100, 1) : 0.0, 'peak' => '',
@@ -308,12 +327,34 @@ final class BookingReports
                 ['label' => 'Available operating hours', 'value' => (string) $net],
                 ['label' => 'Unavailable (blocks)', 'value' => $sum('blocked').' h'],
             ],
-            'chart' => ['kind' => 'bar', 'x' => 'hall', 'series' => [['key' => 'utilization', 'label' => 'Reserved utilization %']], 'stacked' => false],
+            'chart' => ['kind' => 'bar', 'x' => 'resource', 'series' => [['key' => 'utilization', 'label' => 'Reserved utilization %']], 'stacked' => false],
             'notes' => [
-                'Reserved utilization = approved and completed booking hours ÷ available operating hours (opening hours minus maintenance, cleaning and closure blocks).',
-                'Held (completed) hours are meetings marked completed: a proxy for actual use, not verified attendance (the system records no check-in).',
+                'Reserved utilization = approved and completed booking hours ÷ available operating hours (opening hours minus maintenance, repair and closure blocks). Resources available around the clock count 24 hours a day.',
+                'For resources with several identical units, hours are unit-hours: 2 projectors for 3 hours is 6 hours.',
+                'Bookings that run across several days count once, from their start date. Held (completed) hours are bookings marked completed: a proxy for actual use, not verified attendance.',
                 'Rejected and cancelled bookings are not counted.',
             ],
+        ];
+    }
+
+    /**
+     * When the resource can be used on a day: [open, close], or [null, null].
+     *
+     * @return array{0: CarbonImmutable|null, 1: CarbonImmutable|null}
+     */
+    private function openingOn(Resource $resource, CarbonImmutable $day): array
+    {
+        if ($resource->hours_mode->value === 'always') {
+            return [$day->startOfDay(), $day->startOfDay()->addDay()];
+        }
+        $schedule = $resource->scheduleFor($day->isoWeekday());
+        if ($schedule === null) {
+            return [null, null];
+        }
+
+        return [
+            CarbonImmutable::parse($day->toDateString().' '.$schedule->opens(), $day->getTimezone()),
+            CarbonImmutable::parse($day->toDateString().' '.$schedule->closes(), $day->getTimezone()),
         ];
     }
 
@@ -356,11 +397,11 @@ final class BookingReports
      */
     private function departments(): array
     {
-        $bookings = $this->bookings()->with('hall')->get();
+        $bookings = $this->bookings()->with('lines.resource')->get();
         $names = Department::query()->pluck('name', 'id');
 
         $rows = $bookings->groupBy(fn (Booking $b) => $b->department_id ?? 0)->map(function (Collection $items, int $id) use ($names) {
-            $held = $items->filter(fn (Booking $b) => $b->status->holdsHall());
+            $held = $items->filter(fn (Booking $b) => $b->status->holdsResources());
 
             return [
                 'department' => $id ? ($names[$id] ?? 'Unknown') : 'No department',
@@ -371,7 +412,7 @@ final class BookingReports
                 'rejected' => $items->where('status', BookingStatus::Rejected)->count(),
                 'hours' => round($held->sum(fn (Booking $b) => $b->durationMinutes()) / 60, 1),
                 'cancellationRate' => $items->count() ? round($items->where('status', BookingStatus::Cancelled)->count() / $items->count() * 100, 1) : 0,
-                'topHall' => $held->countBy(fn (Booking $b) => $b->hall->name)->sortDesc()->keys()->first() ?? '—',
+                'topResource' => self::mostUsed($held),
             ];
         })->sortByDesc('bookings')->values()->all();
 
@@ -384,7 +425,7 @@ final class BookingReports
             ['key' => 'rejected', 'label' => 'Rejected', 'align' => 'right'],
             ['key' => 'hours', 'label' => 'Reserved hours', 'align' => 'right'],
             ['key' => 'cancellationRate', 'label' => 'Cancellation %', 'align' => 'right'],
-            ['key' => 'topHall', 'label' => 'Most used hall'],
+            ['key' => 'topResource', 'label' => 'Most used resource'],
         ], 'department', ['kind' => 'bar', 'x' => 'department', 'series' => [['key' => 'hours', 'label' => 'Reserved hours']], 'stacked' => false]);
     }
 
@@ -393,21 +434,21 @@ final class BookingReports
      */
     private function users(): array
     {
-        $bookings = $this->bookings()->with('hall', 'organizer', 'department')->get();
+        $bookings = $this->bookings()->with('lines.resource', 'organizer.member.department', 'department')->get();
 
         $rows = $bookings->groupBy('organizer_id')->map(function (Collection $items) {
-            $held = $items->filter(fn (Booking $b) => $b->status->holdsHall());
+            $held = $items->filter(fn (Booking $b) => $b->status->holdsResources());
             $first = $items->first();
 
             return [
                 'user' => $first->organizer->name,
-                'department' => $first->organizer->department->name ?? ($first->department->name ?? '—'),
+                'department' => $first->organizer->member?->department->name ?? ($first->department->name ?? '—'),
                 'bookings' => $items->count(),
                 'confirmed' => $held->count(),
                 'cancelled' => $items->where('status', BookingStatus::Cancelled)->count(),
                 'rejected' => $items->where('status', BookingStatus::Rejected)->count(),
                 'hours' => round($held->sum(fn (Booking $b) => $b->durationMinutes()) / 60, 1),
-                'topHall' => $items->countBy(fn (Booking $b) => $b->hall->name)->sortDesc()->keys()->first() ?? '—',
+                'topResource' => self::mostUsed($items),
             ];
         })->sortByDesc('bookings')->values()->all();
 
@@ -419,7 +460,7 @@ final class BookingReports
             ['key' => 'cancelled', 'label' => 'Cancelled', 'align' => 'right'],
             ['key' => 'rejected', 'label' => 'Rejected', 'align' => 'right'],
             ['key' => 'hours', 'label' => 'Reserved hours', 'align' => 'right'],
-            ['key' => 'topHall', 'label' => 'Most used hall'],
+            ['key' => 'topResource', 'label' => 'Most used resource'],
         ], 'user', null);
     }
 
@@ -428,15 +469,24 @@ final class BookingReports
      */
     private function operations(): array
     {
-        $bookings = $this->bookings()->with('hall')->get();
+        $bookings = $this->bookings()->with('lines.resource')->get();
         $decided = $bookings->filter(fn (Booking $b) => $b->decided_at !== null && $b->approval_method === 'manual');
 
-        $rows = $bookings->groupBy(fn (Booking $b) => $b->hall->name)->sortKeys()->map(function (Collection $items, string $hall) {
+        // A booking of several resources counts under each of them.
+        $byResource = [];
+        foreach ($bookings as $booking) {
+            foreach ($booking->lines as $line) {
+                $byResource[$line->resource->name][$booking->id] = $booking;
+            }
+        }
+        ksort($byResource);
+
+        $rows = collect($byResource)->map(fn (array $items) => collect($items))->map(function (Collection $items, string $resource) {
             $manual = $items->filter(fn (Booking $b) => $b->decided_at !== null && $b->approval_method === 'manual');
             $hours = $manual->map(fn (Booking $b) => $b->created_at->diffInMinutes($b->decided_at) / 60)->sort()->values();
 
             return [
-                'hall' => $hall,
+                'resource' => $resource,
                 'requests' => $items->count(),
                 'pending' => $items->where('status', BookingStatus::Pending)->count(),
                 'approvedManual' => $manual->filter(fn (Booking $b) => in_array($b->status, [BookingStatus::Approved, BookingStatus::Completed, BookingStatus::Cancelled], true))->count(),
@@ -455,7 +505,7 @@ final class BookingReports
 
         return [
             'columns' => [
-                ['key' => 'hall', 'label' => 'Hall'],
+                ['key' => 'resource', 'label' => 'Resource'],
                 ['key' => 'requests', 'label' => 'Requests', 'align' => 'right'],
                 ['key' => 'pending', 'label' => 'Pending', 'align' => 'right'],
                 ['key' => 'approvedManual', 'label' => 'Approved by manager', 'align' => 'right'],
@@ -467,11 +517,11 @@ final class BookingReports
             ],
             'rows' => $rows,
             'totals' => [
-                'hall' => 'All halls',
+                'resource' => 'All bookings',
                 'requests' => $bookings->count(),
                 'pending' => $bookings->where('status', BookingStatus::Pending)->count(),
-                'approvedManual' => array_sum(array_column($rows, 'approvedManual')),
-                'approvedAuto' => array_sum(array_column($rows, 'approvedAuto')),
+                'approvedManual' => $decided->filter(fn (Booking $b) => in_array($b->status, [BookingStatus::Approved, BookingStatus::Completed, BookingStatus::Cancelled], true))->count(),
+                'approvedAuto' => $bookings->where('approval_method', 'automatic')->count(),
                 'rejected' => $bookings->where('status', BookingStatus::Rejected)->count(),
                 'cancelled' => $bookings->where('status', BookingStatus::Cancelled)->count(),
                 'avgTurnaround' => $all->isEmpty() ? '—' : round($all->avg(), 1),
@@ -489,7 +539,7 @@ final class BookingReports
                 'columns' => [['key' => 'reason', 'label' => 'Reason'], ['key' => 'count', 'label' => 'Cancellations', 'align' => 'right']],
                 'rows' => $reasons->map(fn ($count, $reason) => ['reason' => $reason, 'count' => $count])->values()->all(),
             ],
-            'notes' => ['Approval time runs from the request to the manager\'s decision; automatic approvals are excluded from it.'],
+            'notes' => ['Approval time runs from the request to the final decision; automatic approvals are excluded from it.', 'A booking of several resources is counted under each of them; the totals count it once.'],
         ];
     }
 
@@ -499,7 +549,7 @@ final class BookingReports
     private function history(): array
     {
         $limit = (int) config('booking.hard_limits.report_rows');
-        $bookings = $this->bookings()->with('hall', 'organizer', 'department')->orderBy('starts_at')->limit($limit + 1)->get();
+        $bookings = $this->bookings()->with('lines.resource.type', 'organizer', 'department')->orderBy('starts_at')->limit($limit + 1)->get();
         $truncated = $bookings->count() > $limit;
 
         $rows = $bookings->take($limit)->map(function (Booking $b) {
@@ -508,8 +558,8 @@ final class BookingReports
             return [
                 'reference' => $p['reference'] ?? '—',
                 'date' => $p['dateLabel'],
-                'time' => $p['start'].'–'.$p['end'],
-                'hall' => $p['hall']['name'],
+                'time' => $p['multiDay'] ? $p['start'].' – '.$p['endDateLabel'].' '.$p['end'] : $p['start'].'–'.$p['end'],
+                'resources' => $p['resourceLabel'],
                 'title' => $p['title'],
                 'organizer' => $p['organizer']['name'] ?? '—',
                 'department' => $p['department']['code'] ?? '—',
@@ -524,8 +574,8 @@ final class BookingReports
                 ['key' => 'reference', 'label' => 'Reference'],
                 ['key' => 'date', 'label' => 'Date'],
                 ['key' => 'time', 'label' => 'Time'],
-                ['key' => 'hall', 'label' => 'Hall'],
-                ['key' => 'title', 'label' => 'Meeting'],
+                ['key' => 'resources', 'label' => 'Resources'],
+                ['key' => 'title', 'label' => 'Booking'],
                 ['key' => 'organizer', 'label' => 'Organizer'],
                 ['key' => 'department', 'label' => 'Dept.'],
                 ['key' => 'participants', 'label' => 'People', 'align' => 'right'],
@@ -533,7 +583,7 @@ final class BookingReports
                 ['key' => 'hours', 'label' => 'Hours', 'align' => 'right'],
             ],
             'rows' => $rows,
-            'totals' => ['reference' => 'Total', 'date' => count($rows).' bookings', 'time' => '', 'hall' => '', 'title' => '', 'organizer' => '', 'department' => '', 'participants' => '', 'status' => '', 'hours' => round(array_sum(array_column($rows, 'hours')), 2)],
+            'totals' => ['reference' => 'Total', 'date' => count($rows).' bookings', 'time' => '', 'resources' => '', 'title' => '', 'organizer' => '', 'department' => '', 'participants' => '', 'status' => '', 'hours' => round(array_sum(array_column($rows, 'hours')), 2)],
             'cards' => [],
             'chart' => null,
             'notes' => $truncated ? ["Only the first {$limit} bookings are listed; narrow the filters to see the rest."] : [],
@@ -574,8 +624,11 @@ final class BookingReports
     public function describeFilters(): array
     {
         $lines = ['Period: '.CarbonImmutable::parse($this->filters['from'])->format('j M Y').' – '.CarbonImmutable::parse($this->filters['to'])->format('j M Y')];
-        if ($this->filters['hall']) {
-            $lines[] = 'Hall: '.Hall::query()->whereKey($this->filters['hall'])->value('name');
+        if ($this->filters['resource']) {
+            $lines[] = 'Resource: '.Resource::query()->whereKey($this->filters['resource'])->value('name');
+        }
+        if ($this->filters['resource_type']) {
+            $lines[] = 'Type: '.ResourceType::query()->whereKey($this->filters['resource_type'])->value('name');
         }
         if ($this->filters['department']) {
             $lines[] = 'Department: '.Department::query()->whereKey($this->filters['department'])->value('name');
@@ -587,12 +640,23 @@ final class BookingReports
             $lines[] = 'Status: '.ucfirst((string) $this->filters['status']);
         }
         $lines[] = 'Scope: '.match ($this->scope['level']) {
-            'all' => 'all halls',
-            'halls' => 'halls managed by '.$this->viewer->name,
+            'all' => 'all resources',
+            'resources' => 'resources managed by '.$this->viewer->name,
             default => 'bookings of '.$this->viewer->name,
         };
 
         return $lines;
+    }
+
+    /**
+     * The resource booked most often among these bookings (lines loaded).
+     *
+     * @param  Collection<int, Booking>  $bookings
+     */
+    private static function mostUsed(Collection $bookings): string
+    {
+        return (string) ($bookings->flatMap(fn (Booking $b) => $b->lines->map(fn (BookingLine $l) => $l->resource->name))
+            ->countBy()->sortDesc()->keys()->first() ?? '—');
     }
 
     private static function date(mixed $value): ?string

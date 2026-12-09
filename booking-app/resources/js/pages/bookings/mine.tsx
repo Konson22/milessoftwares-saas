@@ -28,6 +28,7 @@ const TABS = [
     ['rejected', 'Rejected'],
     ['cancelled', 'Cancelled'],
     ['completed', 'Completed'],
+    ['expired', 'Expired'],
     ['history', 'History'],
 ] as const;
 
@@ -94,7 +95,7 @@ export default function MyBookings({ tab, counts, q, bookings }: Props) {
                                 href={appUrl('/bookings/create')}
                                 className="text-sm text-primary hover:underline"
                             >
-                                Book a meeting hall
+                                Make a booking
                             </Link>
                         }
                     >

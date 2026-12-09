@@ -19,18 +19,27 @@ type Props = {
     bookings: Paginated<BookingRow>;
     filters: Partial<
         Record<
-            'q' | 'status' | 'hall' | 'department' | 'from' | 'to' | 'sort',
+            | 'q'
+            | 'status'
+            | 'resource'
+            | 'type'
+            | 'department'
+            | 'from'
+            | 'to'
+            | 'sort',
             string
         >
     >;
-    halls: Option[];
+    resources: Option[];
+    types: Option[];
     departments: Option[];
 };
 
 export default function BookingsIndex({
     bookings,
     filters,
-    halls,
+    resources,
+    types,
     departments,
 }: Props) {
     return (
@@ -43,7 +52,8 @@ export default function BookingsIndex({
                     initial={{
                         q: filters.q ?? '',
                         status: filters.status ?? '',
-                        hall: filters.hall ?? '',
+                        resource: filters.resource ?? '',
+                        type: filters.type ?? '',
                         department: filters.department ?? '',
                         from: filters.from ?? '',
                         to: filters.to ?? '',
@@ -75,6 +85,7 @@ export default function BookingsIndex({
                                         'approved',
                                         'completed',
                                         'rejected',
+                                        'expired',
                                         'cancelled',
                                     ].map((s) => (
                                         <option key={s} value={s}>
@@ -83,17 +94,32 @@ export default function BookingsIndex({
                                     ))}
                                 </Select>
                             </FilterField>
-                            <FilterField label="Hall">
+                            <FilterField label="Type">
                                 <Select
-                                    value={v.hall}
+                                    value={v.type}
                                     onChange={(e) =>
-                                        set('hall', e.target.value)
+                                        set('type', e.target.value)
                                     }
                                 >
                                     <option value="">Any</option>
-                                    {halls.map((h) => (
-                                        <option key={h.id} value={h.id}>
-                                            {h.name}
+                                    {types.map((t) => (
+                                        <option key={t.id} value={t.id}>
+                                            {t.name}
+                                        </option>
+                                    ))}
+                                </Select>
+                            </FilterField>
+                            <FilterField label="Resource">
+                                <Select
+                                    value={v.resource}
+                                    onChange={(e) =>
+                                        set('resource', e.target.value)
+                                    }
+                                >
+                                    <option value="">Any</option>
+                                    {resources.map((r) => (
+                                        <option key={r.id} value={r.id}>
+                                            {r.name}
                                         </option>
                                     ))}
                                 </Select>
@@ -179,10 +205,10 @@ export function BookingTable({
             <thead>
                 <tr>
                     <th>Reference</th>
-                    <th>Meeting</th>
+                    <th>Booking</th>
                     <th>Date</th>
                     <th>Time</th>
-                    <th>Hall</th>
+                    <th>Resources</th>
                     <th>Organizer</th>
                     <th className="text-right">People</th>
                     <th>Status</th>
@@ -229,9 +255,10 @@ export function BookingTable({
                         </td>
                         <td className="whitespace-nowrap">{b.dateLabel}</td>
                         <td className="whitespace-nowrap tabular-nums">
-                            {b.start}–{b.end}
+                            {b.start}–
+                            {b.multiDay ? `${b.endDateLabel} ${b.end}` : b.end}
                         </td>
-                        <td className="whitespace-nowrap">{b.hall.name}</td>
+                        <td className="min-w-40">{b.resourceLabel}</td>
                         <td className="whitespace-nowrap">
                             {b.organizer?.name}
                         </td>

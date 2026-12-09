@@ -4,11 +4,11 @@ namespace App\Enums;
 
 enum ApprovalPolicy: string
 {
-    /** A hall manager approves every request. */
+    /** A resource manager approves every request. */
     case Manual = 'manual';
     /** Every valid request is approved at once. */
     case Automatic = 'automatic';
-    /** Approved at once for authorized users (permission, hall list, managers); others wait. */
+    /** Approved at once for authorized users (permission, resource list, managers); others wait. */
     case Authorized = 'authorized';
 
     public function label(): string

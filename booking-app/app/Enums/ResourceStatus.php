@@ -3,10 +3,10 @@
 namespace App\Enums;
 
 /**
- * Administrative status set by managers. Whether a hall is free or occupied
- * right now is derived from bookings, hours and blocks (HallAvailability).
+ * Administrative status set by managers. Whether a resource is free right
+ * now is derived from bookings, hours and blocks (ResourceAvailability).
  */
-enum HallStatus: string
+enum ResourceStatus: string
 {
     case Active = 'active';
     case Maintenance = 'maintenance';

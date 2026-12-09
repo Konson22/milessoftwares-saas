@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\CalendarFeed;
 use App\Models\Department;
 use App\Models\Member;
 use App\Models\User;
@@ -24,15 +25,17 @@ class ProfileController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $user->load('member.department', 'managedHalls');
+        $user->load('member.department', 'managedResources');
 
         return Inertia::render('profile/edit', [
             'profile' => Present::user($user) + [
                 'department_id' => $user->member?->department_id,
                 'roles' => People::roleNames($user->id),
-                'managedHalls' => $user->managedHalls->pluck('name'),
+                'managedResources' => $user->managedResources->pluck('name'),
             ],
             'departments' => Department::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'feeds' => CalendarFeed::query()->with('resource')->where('user_id', $user->id)->orderByRaw('resource_id is not null')->orderBy('id')->get()
+                ->map(fn (CalendarFeed $f) => $f->present())->values(),
         ]);
     }
 

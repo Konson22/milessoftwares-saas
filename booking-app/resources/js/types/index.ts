@@ -20,7 +20,7 @@ export type SharedProps = {
     /** For showing and hiding UI only: the server authorizes every action. */
     access: {
         permissions: string[];
-        managesHalls: boolean;
+        managesResources: boolean;
         seesAllBookings: boolean;
         approves: boolean;
     } | null;
@@ -38,16 +38,17 @@ export type Conflict = {
 export type Problem = { code: string; message: string };
 
 export type Alternative = {
-    hall_id: number;
-    hall: string;
+    resource_id: number;
+    resource: string;
     date: string;
     start: string;
+    end_date: string;
     end: string;
     label: string;
 };
 
 export type BookingStatus =
-    'pending' | 'approved' | 'rejected' | 'cancelled' | 'completed';
+    'pending' | 'approved' | 'rejected' | 'cancelled' | 'completed' | 'expired';
 
 export type BookingRow = {
     id: number;
@@ -56,11 +57,15 @@ export type BookingRow = {
     title: string;
     purpose: string | null;
     status: BookingStatus;
-    hall: { id: number; name: string; code: string };
+    resources: BookingResource[];
+    resourceLabel: string;
     organizer: { id: string; name: string } | null;
     department: { id: number; name: string; code: string } | null;
     date: string;
     dateLabel: string;
+    endDate: string;
+    endDateLabel: string;
+    multiDay: boolean;
     start: string;
     end: string;
     startsAt: string;
@@ -72,24 +77,72 @@ export type BookingRow = {
     createdAt: string | null;
 };
 
-export type HallSummary = {
+export type ResourceKind = 'space' | 'asset' | 'provider';
+
+export type LineApproval = 'not_required' | 'pending' | 'approved' | 'rejected';
+
+/** One line of a booking: a resource and how many units of it. */
+export type BookingResource = {
     id: number;
     name: string;
     code: string;
+    kind: ResourceKind;
+    type: string;
+    quantity: number;
+    pooled: boolean;
+    approval: LineApproval | null;
+};
+
+export type ResourceSummary = {
+    id: number;
+    name: string;
+    code: string;
+    typeId: number;
+    type: string;
+    kind: ResourceKind;
     location: string | null;
-    capacity: number;
+    pooled: boolean;
+    quantity: number;
+    seats: number | null;
+    hoursMode: 'within_hours' | 'pickup_return' | 'always';
     status: 'active' | 'maintenance' | 'inactive';
     statusLabel: string;
     approvalPolicy: string;
     approvalLabel: string;
 };
 
+export type ResourceTypeSummary = {
+    id: number;
+    name: string;
+    code: string;
+    kind: ResourceKind;
+    kindLabel: string;
+    description: string | null;
+    capacityMode: 'exclusive' | 'pooled';
+    hoursMode: 'within_hours' | 'pickup_return' | 'always';
+    approvalPolicy: string | null;
+    rules: Partial<Record<RuleKey, number>>;
+    fields: { key: string; label: string; type: 'text' | 'number' }[];
+    isActive: boolean;
+};
+
+export type RuleKey =
+    | 'min_duration_minutes'
+    | 'max_duration_minutes'
+    | 'min_notice_minutes'
+    | 'max_advance_days'
+    | 'buffer_minutes';
+
 export type Availability = {
     state: 'available' | 'occupied' | 'reserved_later' | 'unavailable';
     label: string;
     detail: string;
     until: string | null;
+    /** Pooled resources: units free now. */
+    free: number | null;
 };
+
+export type ValueOption = { value: string; label: string };
 
 export type Paginated<T> = {
     data: T[];

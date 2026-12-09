@@ -23,7 +23,7 @@
     </style>
 </head>
 <body>
-<footer>Miles Booking — Meeting Hall Booking System · {{ $organization }} · Generated {{ $generated }}</footer>
+<footer>Miles Booking — Resource Booking System · {{ $organization }} · Generated {{ $generated }}</footer>
 <header>
     <table>
         <tr>

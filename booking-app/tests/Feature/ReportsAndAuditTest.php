@@ -3,18 +3,18 @@
 use App\Enums\ApprovalPolicy;
 use App\Models\AuditLog;
 use App\Models\Booking;
-use App\Models\Hall;
+use App\Models\Resource;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use OpenSpout\Reader\XLSX\Reader;
 
 beforeEach(function () {
-    $this->hall = Hall::factory()->create(['approval_policy' => ApprovalPolicy::Automatic]);
+    $this->room = Resource::factory()->create(['approval_policy' => ApprovalPolicy::Automatic]);
     $this->alice = $this->userWithRole('staff');
     $this->bob = $this->userWithRole('staff');
-    $this->actingAs($this->alice)->post('/bookings', bookingPayload($this->hall, ['start_time' => '09:00', 'end_time' => '10:00']));
-    $this->actingAs($this->alice)->post('/bookings', bookingPayload($this->hall, ['start_time' => '11:00', 'end_time' => '12:30']));
-    $this->actingAs($this->bob)->post('/bookings', bookingPayload($this->hall, ['start_time' => '14:00', 'end_time' => '15:00']));
+    $this->actingAs($this->alice)->post('/bookings', bookingPayload($this->room, ['start_time' => '09:00', 'end_time' => '10:00']));
+    $this->actingAs($this->alice)->post('/bookings', bookingPayload($this->room, ['start_time' => '11:00', 'end_time' => '12:30']));
+    $this->actingAs($this->bob)->post('/bookings', bookingPayload($this->room, ['start_time' => '14:00', 'end_time' => '15:00']));
     $this->range = ['from' => futureDate(), 'to' => futureDate()];
 });
 
@@ -93,5 +93,5 @@ it('keeps each report\'s own notes', function () {
     $this->actingAs($this->userWithRole('administrator'))
         ->get('/reports?'.http_build_query(['type' => 'operations'] + $this->range))
         ->assertOk()
-        ->assertInertia(fn ($page) => $page->has('report.notes', 1));
+        ->assertInertia(fn ($page) => $page->has('report.notes', 2)->where('report.notes.1', fn ($note) => str_contains($note, 'several resources')));
 });

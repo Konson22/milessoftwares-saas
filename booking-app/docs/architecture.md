@@ -32,7 +32,10 @@ nearest free slots in the same hall and the same time in other halls.
 
 ## Lifecycle
 
-`pending → approved | rejected | cancelled`, `approved → cancelled | completed`. Anything else
+`pending → approved | rejected | cancelled | expired`, `approved → cancelled | completed`.
+A request still pending at its start time becomes `expired` (`booking:expire-pending`, every
+five minutes) and its organizer is told; approving a booking tells the organizers of pending
+requests for the same slot that it was taken (`slot_taken`). Anything else
 is refused (`InvalidTransition`). Every transition writes `booking_status_history` and the
 audit trail. A material change (hall, date, time, more participants, equipment) to an approved
 booking sends it back to pending unless the hall approves it automatically.
@@ -69,4 +72,6 @@ booking sends it back to pending unless the hall approves it automatically.
 | `notifications` | in-app notifications (jsonb) |
 | `jobs`, `failed_jobs`, `cache` | queue and cache |
 
-References are generated from sequences: `BK-YYYY-00001` (bookings), `SR-YYYY-0001` (series).
+References are numbered per workspace and per year (`reference_counters`, incremented in the
+writing transaction, so no gaps): `BK-YYYY-00001` (bookings), `SR-YYYY-0001` (series). They are
+unique within a workspace.

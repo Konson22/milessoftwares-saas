@@ -2,7 +2,7 @@
 
 namespace App\Platform;
 
-use App\Models\Equipment;
+use App\Models\ResourceType;
 use App\Support\Settings;
 use Miles\PlatformClient\Api\Organization;
 use Miles\PlatformClient\Provisioning\ProvisionsTenants;
@@ -11,22 +11,18 @@ use Miles\PlatformClient\Provisioning\ProvisionsTenants;
  * Runs when the platform provisions an organization for Booking (POST
  * /booking/platform/tenants: a trial or subscription starts), inside the
  * tenant and a transaction. Safe to run again: settings someone already
- * changed and equipment already there are kept.
+ * changed and resource types already there are kept.
  */
 class SetUpWorkspace implements ProvisionsTenants
 {
-    /** The standard equipment catalog every workspace starts with: code => [name, countable]. */
-    public const EQUIPMENT = [
-        'projector' => ['Projector', false],
-        'sound-system' => ['Sound system', false],
-        'microphone' => ['Microphones', true],
-        'video-conference' => ['Video conferencing equipment', false],
-        'display-screen' => ['Television / display screen', false],
-        'whiteboard' => ['Whiteboard', false],
-        'internet' => ['Internet connectivity', false],
-        'air-conditioning' => ['Air conditioning', false],
-        'conference-furniture' => ['Conference furniture', false],
-        'flip-chart' => ['Flip chart', true],
+    /**
+     * The resource types every workspace starts with (ADR-0042): code =>
+     * [name, kind, capacity mode, hours mode, rules, detail fields].
+     */
+    public const TYPES = [
+        'meeting-room' => ['Meeting room', 'space', 'exclusive', 'within_hours', null, [['key' => 'floor', 'label' => 'Floor', 'type' => 'text']]],
+        'vehicle' => ['Vehicle', 'asset', 'exclusive', 'pickup_return', ['max_duration_minutes' => 60 * 24 * 14], [['key' => 'plate_number', 'label' => 'Plate number', 'type' => 'text'], ['key' => 'seats_available', 'label' => 'Passenger seats', 'type' => 'number']]],
+        'equipment' => ['Equipment', 'asset', 'pooled', 'pickup_return', ['max_duration_minutes' => 60 * 24 * 7], [['key' => 'model', 'label' => 'Model', 'type' => 'text']]],
     ];
 
     public function provision(Organization $organization): void
@@ -44,8 +40,18 @@ class SetUpWorkspace implements ProvisionsTenants
             Settings::put($first);
         }
 
-        foreach (self::EQUIPMENT as $code => [$name, $countable]) {
-            Equipment::query()->firstOrCreate(['code' => $code], ['name' => $name, 'countable' => $countable, 'is_active' => true]);
+        $order = 0;
+        foreach (self::TYPES as $code => [$name, $kind, $capacity, $hours, $rules, $fields]) {
+            ResourceType::query()->firstOrCreate(['code' => $code], [
+                'name' => $name,
+                'kind' => $kind,
+                'capacity_mode' => $capacity,
+                'hours_mode' => $hours,
+                'rules' => $rules,
+                'fields' => $fields,
+                'is_active' => true,
+                'sort_order' => $order++,
+            ]);
         }
     }
 }

@@ -17,29 +17,29 @@ return [
     'permissions' => [
         'Overview' => [
             'dashboard.view' => 'View the dashboard',
-            'calendar.view' => 'View the booking calendar (meeting details follow booking visibility)',
+            'calendar.view' => 'View the booking calendar (booking details follow booking visibility)',
         ],
         'Bookings' => [
             'bookings.create' => 'Create booking requests',
             'bookings.view_all' => 'See every booking in full, including confidential details',
             'bookings.manage_all' => 'Modify, cancel and complete any booking',
-            'bookings.auto_approve' => 'Bookings are approved automatically in halls that allow authorized users',
+            'bookings.auto_approve' => 'Bookings are approved automatically where resources allow authorized people',
         ],
         'Approvals' => [
-            'approvals.manage' => 'Approve and reject requests for the halls they manage',
-            'approvals.manage_all' => 'Approve and reject requests for every hall',
+            'approvals.manage' => 'Approve and reject requests for the resources they manage',
+            'approvals.manage_all' => 'Approve and reject requests for every resource',
         ],
         'Resources' => [
-            'halls.manage' => 'Create and configure every meeting hall',
-            'halls.manage_assigned' => 'Configure the halls they manage (details, hours, equipment)',
-            'blocks.manage' => 'Block halls they manage (or every hall with "Create and configure every meeting hall")',
+            'resources.manage' => 'Create and configure every resource and resource type',
+            'resources.manage_assigned' => 'Configure the resources they manage (details, hours, rules, photos)',
+            'blocks.manage' => 'Block resources they manage (or every resource with "Create and configure every resource")',
             'departments.manage' => 'Manage departments and units',
         ],
         'Management' => [
             'people.manage' => "Set people's department, phone and job title in Booking",
             'reports.view_own' => 'Reports on their own bookings',
-            'reports.view' => 'Reports for the halls they manage',
-            'reports.view_all' => 'Reports for every hall, department and user',
+            'reports.view' => 'Reports for the resources they manage',
+            'reports.view_all' => 'Reports for every resource, department and user',
             'audit.view' => 'Review the audit trail',
         ],
         'System' => [

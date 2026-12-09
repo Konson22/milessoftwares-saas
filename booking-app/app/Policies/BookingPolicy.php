@@ -3,8 +3,11 @@
 namespace App\Policies;
 
 use App\Enums\BookingStatus;
+use App\Enums\LineApproval;
 use App\Models\Booking;
+use App\Models\BookingLine;
 use App\Models\User;
+use App\Services\BookingService;
 use App\Services\BookingVisibility;
 use App\Support\Settings;
 use Illuminate\Auth\Access\Response;
@@ -26,12 +29,12 @@ class BookingPolicy
         return $user->hasPermission('bookings.create');
     }
 
-    /** Runs the bookings of this hall: approvals or full booking control. */
+    /** Runs this booking: full booking control, or approves one of its resources. */
     private function runs(User $user, Booking $booking): bool
     {
         return $user->hasPermission('bookings.manage_all')
             || $user->hasPermission('approvals.manage_all')
-            || ($user->hasPermission('approvals.manage') && $user->manages($booking->hall_id));
+            || ($user->hasPermission('approvals.manage') && BookingVisibility::managesAny($user, $booking));
     }
 
     private function owns(User $user, Booking $booking): bool
@@ -45,7 +48,7 @@ class BookingPolicy
             return Response::deny('Only pending or approved bookings can be modified.');
         }
         if ($booking->starts_at->isPast()) {
-            return Response::deny('A meeting that has started can no longer be modified.');
+            return Response::deny('A booking that has started can no longer be modified.');
         }
         if ($this->runs($user, $booking)) {
             return Response::allow();
@@ -68,7 +71,7 @@ class BookingPolicy
             return Response::deny('This booking can no longer be cancelled.');
         }
         if ($booking->ends_at->isPast()) {
-            return Response::deny('This meeting is over; mark it completed instead.');
+            return Response::deny('This booking is over; mark it completed instead.');
         }
         if ($this->runs($user, $booking)) {
             return Response::allow();
@@ -79,7 +82,7 @@ class BookingPolicy
 
         $notice = (int) Settings::get('cancellation_notice_minutes');
         if ($notice > 0 && $booking->starts_at->lessThan(now()->addMinutes($notice))) {
-            return Response::deny("Bookings can be cancelled until {$notice} minutes before they start. Ask a hall manager.");
+            return Response::deny("Bookings can be cancelled until {$notice} minutes before they start. Ask a resource manager.");
         }
 
         return Response::allow();
@@ -97,19 +100,18 @@ class BookingPolicy
             return Response::deny('Only pending requests can be approved or rejected.');
         }
 
-        return $user->hasPermission('approvals.manage_all')
-            || ($user->hasPermission('approvals.manage') && $user->manages($booking->hall_id))
+        return $booking->lines()->get()->contains(fn (BookingLine $l) => $l->approval === LineApproval::Pending && BookingService::canDecide($user, $l))
             ? Response::allow()
-            : Response::deny('You do not approve requests for this hall.');
+            : Response::deny('Nothing in this booking is waiting for your decision.');
     }
 
     public function complete(User $user, Booking $booking): Response
     {
         if ($booking->status !== BookingStatus::Approved) {
-            return Response::deny('Only approved meetings can be marked completed.');
+            return Response::deny('Only approved bookings can be marked completed.');
         }
         if ($booking->starts_at->isFuture()) {
-            return Response::deny('The meeting has not started yet.');
+            return Response::deny('The booking has not started yet.');
         }
 
         return $this->runs($user, $booking) || $this->owns($user, $booking)

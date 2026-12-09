@@ -1,7 +1,7 @@
 <?php
 
 use App\Models\Department;
-use App\Models\Hall;
+use App\Models\Resource;
 
 /*
  * Every screen opens for the roles that may use it, and is refused to those
@@ -10,7 +10,7 @@ use App\Models\Hall;
 
 it('opens every page for an administrator', function () {
     $admin = $this->userWithRole('administrator');
-    $hall = Hall::factory()->create();
+    $room = Resource::factory()->create();
     $department = Department::query()->create(['name' => 'Finance', 'code' => 'FIN']);
     $this->actingAs($admin);
 
@@ -21,11 +21,11 @@ it('opens every page for an administrator', function () {
         '/my-bookings' => 'bookings/mine',
         '/bookings/create' => 'bookings/form',
         '/approvals' => 'approvals/index',
-        '/halls' => 'halls/index',
-        '/halls/create' => 'halls/form',
-        "/halls/{$hall->id}" => 'halls/show',
-        "/halls/{$hall->id}/edit" => 'halls/form',
-        '/equipment' => 'halls/equipment',
+        '/resources' => 'resources/index',
+        '/resources/create' => 'resources/form',
+        "/resources/{$room->id}" => 'resources/show',
+        "/resources/{$room->id}/edit" => 'resources/form',
+        '/resource-types' => 'resources/types',
         '/departments' => 'departments/index',
         "/departments/{$department->id}" => 'departments/show',
         '/people' => 'people/index',
@@ -50,11 +50,11 @@ it('gives staff their own screens and refuses the management ones', function () 
     $staff = $this->userWithRole('staff');
     $this->actingAs($staff);
 
-    foreach (['/', '/calendar', '/my-bookings', '/bookings/create', '/halls', '/notifications', '/profile', '/reports'] as $url) {
+    foreach (['/', '/calendar', '/my-bookings', '/bookings/create', '/resources', '/notifications', '/profile', '/reports'] as $url) {
         $this->get($url)->assertOk();
     }
 
-    foreach (['/bookings', '/approvals', '/people', '/audit', '/settings', '/equipment', '/halls/create'] as $url) {
+    foreach (['/bookings', '/approvals', '/people', '/audit', '/settings', '/resource-types', '/resources/create'] as $url) {
         $this->get($url)->assertForbidden();
     }
 });
@@ -63,8 +63,8 @@ it('shows staff the staff dashboard and managers the operations dashboard', func
     $this->actingAs($this->userWithRole('staff'))->get('/')
         ->assertInertia(fn ($page) => $page->where('mode', 'staff'));
 
-    $manager = $this->userWithRole('hall_manager');
-    hallManagedBy($manager);
+    $manager = $this->userWithRole('resource_manager');
+    resourceManagedBy($manager);
     $this->actingAs($manager)->get('/')
         ->assertInertia(fn ($page) => $page->where('mode', 'operations'));
 });
@@ -75,13 +75,13 @@ it('keeps guests to read-only occupancy', function () {
 
     $this->get('/calendar')->assertOk();
     $this->get('/bookings/create')->assertForbidden();
-    $this->post('/bookings', bookingPayload(Hall::factory()->create()))->assertForbidden();
+    $this->post('/bookings', bookingPayload(Resource::factory()->create()))->assertForbidden();
 });
 
-it('serves the calendar feed and the combined hall schedule as JSON', function () {
+it('serves the calendar feed and the combined resource schedule as JSON', function () {
     $this->actingAs($this->userWithRole('staff'));
-    Hall::factory()->create();
+    Resource::factory()->create();
 
     $this->getJson('/calendar/events?start='.futureDate().'T00:00:00Z&end='.futureDate(14).'T00:00:00Z')->assertOk()->assertJsonIsArray();
-    $this->getJson('/calendar/schedule?date='.futureDate())->assertOk()->assertJsonStructure(['date', 'halls']);
+    $this->getJson('/calendar/schedule?date='.futureDate())->assertOk()->assertJsonStructure(['date', 'resources']);
 });

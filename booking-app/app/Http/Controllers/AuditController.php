@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AuditLog;
 use App\Models\User;
 use App\Support\Clock;
+use App\Support\Search;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -19,7 +20,8 @@ class AuditController extends Controller
         $query = AuditLog::query()->orderByDesc('id');
 
         if ($search = $request->string('q')->trim()->toString()) {
-            $query->where(fn (Builder $q) => $q->where('entity_label', 'ilike', "%{$search}%")->orWhere('user_name', 'ilike', "%{$search}%")->orWhere('action', 'ilike', "%{$search}%"));
+            $like = Search::contains($search);
+            $query->where(fn (Builder $q) => $q->where('entity_label', 'ilike', $like)->orWhere('user_name', 'ilike', $like)->orWhere('action', 'ilike', $like));
         }
         if ($type = $request->query('type')) {
             $query->where('entity_type', $type);

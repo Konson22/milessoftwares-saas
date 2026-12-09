@@ -30,7 +30,7 @@ class HandleInertiaRequests extends Middleware
             ...parent::share($request),
             'app' => [
                 'name' => 'Miles Booking',
-                'title' => 'Meeting Hall Booking',
+                'title' => 'Booking',
                 'developer' => 'Miles Global Softwares',
                 // Where the app's links start: /booking on the workspace host.
                 'base' => '/'.app(PlatformConfig::class)->path(),
@@ -61,9 +61,9 @@ class HandleInertiaRequests extends Middleware
             // again on the server.
             'access' => fn () => $user === null ? null : [
                 'permissions' => $user->permissions(),
-                'managesHalls' => $user->managedHallIds() !== [],
+                'managesResources' => $user->managedResourceIds() !== [],
                 'seesAllBookings' => BookingVisibility::seesOthers($user),
-                'approves' => $user->hasPermission('approvals.manage_all') || ($user->hasPermission('approvals.manage') && $user->managedHallIds() !== []),
+                'approves' => $user->hasPermission('approvals.manage_all') || ($user->hasPermission('approvals.manage') && $user->managedResourceIds() !== []),
             ],
             'counts' => fn () => $user === null ? null : [
                 'unread' => $user->unreadNotifications()->where('organization_id', app(CurrentTenant::class)->id())->count(),
@@ -82,8 +82,10 @@ class HandleInertiaRequests extends Middleware
             return Booking::query()->where('status', BookingStatus::Pending->value)->where('starts_at', '>', now())->count();
         }
 
-        if ($user->hasPermission('approvals.manage') && ($halls = $user->managedHallIds()) !== []) {
-            return Booking::query()->where('status', BookingStatus::Pending->value)->where('starts_at', '>', now())->whereIn('hall_id', $halls)->count();
+        if ($user->hasPermission('approvals.manage') && ($resources = $user->managedResourceIds()) !== []) {
+            // Requests with a line of theirs still waiting.
+            return Booking::query()->where('status', BookingStatus::Pending->value)->where('starts_at', '>', now())
+                ->whereHas('lines', fn ($l) => $l->where('approval', 'pending')->whereIn('resource_id', $resources))->count();
         }
 
         return 0;

@@ -9,7 +9,7 @@ use Miles\PlatformClient\Tenancy\BelongsToTenant;
 /**
  * What Booking keeps about a person in one workspace. Roles and sign-in are
  * the platform's; this is only the department their bookings default to,
- * and contact details hall managers may need.
+ * and contact details resource managers may need.
  *
  * @property int $id
  * @property string $organization_id

@@ -5,17 +5,16 @@ namespace App\Models;
 use App\Enums\RecurrenceFrequency;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Miles\PlatformClient\Tenancy\BelongsToTenant;
 
 /**
- * A recurring meeting: the rule, and its occurrences as ordinary bookings.
+ * A recurring booking: the rule, what each occurrence books (`lines`), and
+ * its occurrences as ordinary bookings.
  *
  * @property int $id
  * @property string $organization_id
  * @property string $reference
- * @property int $hall_id
  * @property string $organizer_id
  * @property string $title
  * @property RecurrenceFrequency $frequency
@@ -26,6 +25,8 @@ use Miles\PlatformClient\Tenancy\BelongsToTenant;
  * @property int|null $max_occurrences
  * @property string $start_time
  * @property string $end_time
+ * @property int $span_days
+ * @property list<array{resource_id: int, quantity: int}> $lines
  * @property list<string>|null $excluded_dates
  */
 class BookingSeries extends Model
@@ -35,8 +36,8 @@ class BookingSeries extends Model
     protected $table = 'booking_series';
 
     protected $fillable = [
-        'reference', 'hall_id', 'organizer_id', 'created_by', 'title', 'frequency', 'interval', 'weekdays',
-        'starts_on', 'until', 'max_occurrences', 'start_time', 'end_time', 'excluded_dates',
+        'reference', 'organizer_id', 'created_by', 'title', 'frequency', 'interval', 'weekdays',
+        'starts_on', 'until', 'max_occurrences', 'start_time', 'end_time', 'span_days', 'lines', 'excluded_dates',
     ];
 
     protected function casts(): array
@@ -46,6 +47,8 @@ class BookingSeries extends Model
             'interval' => 'integer',
             'weekdays' => 'array',
             'excluded_dates' => 'array',
+            'lines' => 'array',
+            'span_days' => 'integer',
             'starts_on' => 'immutable_date',
             'until' => 'immutable_date',
             'max_occurrences' => 'integer',
@@ -56,12 +59,6 @@ class BookingSeries extends Model
     public function bookings(): HasMany
     {
         return $this->hasMany(Booking::class, 'series_id')->orderBy('starts_at');
-    }
-
-    /** @return BelongsTo<Hall, $this> */
-    public function hall(): BelongsTo
-    {
-        return $this->belongsTo(Hall::class);
     }
 
     public function describe(): string

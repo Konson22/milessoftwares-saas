@@ -1,6 +1,7 @@
 import {
     BarChart3,
     Bell,
+    Boxes,
     Building2,
     CalendarDays,
     CheckSquare,
@@ -67,10 +68,16 @@ const sections: { title: string; items: NavItem[] }[] = [
         title: 'Resources',
         items: [
             {
-                title: 'Meeting Halls',
-                href: appUrl('/halls'),
+                title: 'Resources',
+                href: appUrl('/resources'),
                 icon: Building2,
                 visible: () => true,
+            },
+            {
+                title: 'Resource Types',
+                href: appUrl('/resource-types'),
+                icon: Boxes,
+                visible: (a) => has(a, 'resources.manage'),
             },
             {
                 title: 'Departments',
@@ -79,7 +86,7 @@ const sections: { title: string; items: NavItem[] }[] = [
                 visible: (a) =>
                     has(a, 'departments.manage') ||
                     has(a, 'reports.view_all') ||
-                    (has(a, 'reports.view') && a.managesHalls),
+                    (has(a, 'reports.view') && a.managesResources),
             },
         ],
     },

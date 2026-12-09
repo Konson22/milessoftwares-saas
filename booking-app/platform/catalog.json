@@ -6,7 +6,7 @@
         "kind": "standalone",
         "status": "beta"
     },
-    "version": "1.1.0",
+    "version": "2.0.0",
     "permissions": [
         {
             "key": "booking.dashboard.view",
@@ -19,7 +19,7 @@
         {
             "key": "booking.calendar.view",
             "name": "View the booking calendar",
-            "description": "Hall occupancy; meeting details follow each booking's visibility.",
+            "description": "Resource occupancy; booking details follow each booking's visibility.",
             "sensitivity": 1,
             "scopes": [
                 "organization"
@@ -36,7 +36,7 @@
         {
             "key": "booking.bookings.view_all",
             "name": "See every booking in full",
-            "description": "Including confidential meeting details.",
+            "description": "Including confidential booking details.",
             "sensitivity": 3,
             "scopes": [
                 "organization"
@@ -52,8 +52,8 @@
         },
         {
             "key": "booking.bookings.auto_approve",
-            "name": "Bookings approved automatically",
-            "description": "In halls that approve authorized users on their own.",
+            "name": "Bookings approved automatically where resources allow authorized people",
+            "description": "In resources that approve authorized users on their own.",
             "sensitivity": 2,
             "scopes": [
                 "organization"
@@ -61,7 +61,7 @@
         },
         {
             "key": "booking.approvals.manage",
-            "name": "Approve and reject requests for the halls they manage",
+            "name": "Approve and reject requests for the resources they manage",
             "sensitivity": 2,
             "scopes": [
                 "organization"
@@ -69,23 +69,23 @@
         },
         {
             "key": "booking.approvals.manage_all",
-            "name": "Approve and reject requests for every hall",
+            "name": "Approve and reject requests for every resource",
             "sensitivity": 3,
             "scopes": [
                 "organization"
             ]
         },
         {
-            "key": "booking.halls.manage",
-            "name": "Create and configure every meeting hall",
+            "key": "booking.resources.manage",
+            "name": "Create and configure every resource and resource type",
             "sensitivity": 3,
             "scopes": [
                 "organization"
             ]
         },
         {
-            "key": "booking.halls.manage_assigned",
-            "name": "Configure the halls they manage",
+            "key": "booking.resources.manage_assigned",
+            "name": "Configure the resources they manage",
             "description": "Details, opening hours and equipment.",
             "sensitivity": 2,
             "scopes": [
@@ -94,8 +94,8 @@
         },
         {
             "key": "booking.blocks.manage",
-            "name": "Block halls for maintenance or events",
-            "description": "Halls they manage, or every hall with Create and configure every meeting hall.",
+            "name": "Block resources for maintenance, repair or closure",
+            "description": "Resources they manage, or every resource with Create and configure every resource.",
             "sensitivity": 2,
             "scopes": [
                 "organization"
@@ -128,7 +128,7 @@
         },
         {
             "key": "booking.reports.view",
-            "name": "Reports for the halls they manage",
+            "name": "Reports for the resources they manage",
             "sensitivity": 2,
             "scopes": [
                 "organization"
@@ -136,7 +136,7 @@
         },
         {
             "key": "booking.reports.view_all",
-            "name": "Reports for every hall, department and user",
+            "name": "Reports for every resource, department and user",
             "sensitivity": 3,
             "scopes": [
                 "organization"
@@ -163,7 +163,7 @@
         {
             "key": "booking_administrator",
             "name": "System Administrator",
-            "description": "Full control of halls, bookings, users, reports and settings.",
+            "description": "Full control of resources, bookings, users, reports and settings.",
             "sensitivity": 4,
             "delegable": false,
             "scopes": [
@@ -178,8 +178,8 @@
                 "booking.bookings.auto_approve",
                 "booking.approvals.manage",
                 "booking.approvals.manage_all",
-                "booking.halls.manage",
-                "booking.halls.manage_assigned",
+                "booking.resources.manage",
+                "booking.resources.manage_assigned",
                 "booking.blocks.manage",
                 "booking.departments.manage",
                 "booking.people.manage",
@@ -191,9 +191,9 @@
             ]
         },
         {
-            "key": "booking_hall_manager",
-            "name": "Hall Manager",
-            "description": "Runs the halls assigned to them: approvals, schedules, maintenance blocks and reports.",
+            "key": "booking_resource_manager",
+            "name": "Resource Manager",
+            "description": "Runs the resources assigned to them: approvals, hours, blocks and reports.",
             "sensitivity": 2,
             "delegable": true,
             "scopes": [
@@ -205,7 +205,7 @@
                 "booking.bookings.create",
                 "booking.bookings.auto_approve",
                 "booking.approvals.manage",
-                "booking.halls.manage_assigned",
+                "booking.resources.manage_assigned",
                 "booking.blocks.manage",
                 "booking.reports.view_own",
                 "booking.reports.view"
@@ -230,7 +230,7 @@
         {
             "key": "booking_guest",
             "name": "Visitor / Guest",
-            "description": "Read-only view of hall occupancy.",
+            "description": "Read-only view of resource occupancy.",
             "sensitivity": 1,
             "delegable": true,
             "scopes": [

@@ -37,6 +37,24 @@ Artisan::command('booking:complete-past {--workspace= : One organization id only
 })->purpose('Mark approved meetings that have ended as completed, in every workspace');
 
 /*
+ * Pending requests whose start time has passed: nobody can approve them
+ * any more, so they become Expired and their organizers are told.
+ */
+Artisan::command('booking:expire-pending {--workspace= : One organization id only}', function (BookingService $bookings) {
+    $count = 0;
+    $result = Workspaces::each(function () use ($bookings, &$count) {
+        Booking::query()->where('status', BookingStatus::Pending->value)->where('starts_at', '<=', now())
+            ->orderBy('id')->each(function (Booking $booking) use ($bookings, &$count) {
+                $count += $bookings->expire($booking) ? 1 : 0;
+            });
+    }, is_string($only = $this->option('workspace')) ? $only : null);
+
+    $this->info("{$count} requests expired in {$result['done']} workspaces.");
+
+    return $result['failed'] === 0 ? 0 : 1;
+})->purpose('Expire pending requests nobody decided before their start time, in every workspace');
+
+/*
  * Reminders before approved meetings, at each interval in Settings. A row
  * in booking_reminders is written first (primary key booking + interval),
  * so a re-run or retried job never sends the same reminder twice.
@@ -49,7 +67,7 @@ Artisan::command('booking:send-reminders {--workspace= : One organization id onl
             return;
         }
 
-        Booking::query()->with('hall', 'organizer')
+        Booking::query()->with('lines.resource', 'organizer')
             ->where('status', BookingStatus::Approved->value)
             ->where('starts_at', '>', now())
             ->where('starts_at', '<=', now()->addMinutes(max($intervals)))
@@ -76,7 +94,7 @@ Artisan::command('booking:send-reminders {--workspace= : One organization id onl
 })->purpose('Send upcoming meeting reminders, in every workspace');
 
 /*
- * Fictional demonstration halls, people and meetings in one workspace
+ * Fictional demonstration resources, people and bookings in one workspace
  * (slug or organization id). Never in production.
  */
 Artisan::command('booking:demo-data {workspace : Workspace slug or organization id}', function (PlatformApi $platform) {
@@ -101,3 +119,4 @@ Artisan::command('booking:demo-data {workspace : Workspace slug or organization 
 
 Schedule::command('booking:send-reminders')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('booking:complete-past')->everyFifteenMinutes()->withoutOverlapping();
+Schedule::command('booking:expire-pending')->everyFiveMinutes()->withoutOverlapping();

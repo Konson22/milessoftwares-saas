@@ -3,12 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Enums\ApprovalPolicy;
+use App\Services\BookingService;
 use App\Support\Audit;
 use App\Support\Settings;
 use App\Support\Tenant;
 use DateTimeZone;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -37,7 +39,7 @@ class SettingsController extends Controller
         ]);
     }
 
-    public function update(Request $request, string $section): RedirectResponse
+    public function update(Request $request, string $section, BookingService $bookings): RedirectResponse
     {
         $rules = match ($section) {
             'organization' => [
@@ -94,12 +96,23 @@ class SettingsController extends Controller
                 ->mapWithKeys(fn ($key) => [$key => (bool) ($values['notification_events'][$key] ?? false)])->all();
         }
 
-        [$old, $new] = Settings::put($values);
+        // A new buffer also moves the held span of every booking still to
+        // come, in the same transaction (refused if bookings would collide).
+        $buffered = null;
+        [$old, $new] = DB::transaction(function () use ($section, $values, $bookings, &$buffered) {
+            if ($section === 'booking' && (int) $values['buffer_minutes'] !== (int) Settings::get('buffer_minutes')) {
+                $buffered = $bookings->applyBuffer((int) $values['buffer_minutes']);
+            }
+
+            return Settings::put($values);
+        });
         if ($new !== []) {
-            Audit::record('settings.updated', null, $old, $new, 'Settings: '.$section);
+            Audit::record('settings.updated', null, $old, $new + ($buffered !== null ? ['bookings_rebuffered' => $buffered] : []), 'Settings: '.$section);
         }
 
-        return back()->with('success', 'Settings saved.');
+        return back()->with('success', $buffered !== null
+            ? "Settings saved. The new buffer applies to {$buffered} upcoming booking(s)."
+            : 'Settings saved.');
     }
 
     public function logo(Request $request): RedirectResponse

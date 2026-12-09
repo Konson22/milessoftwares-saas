@@ -41,7 +41,8 @@ type Report = Table & {
 type Filters = {
     from: string;
     to: string;
-    hall: number | null;
+    resource: number | null;
+    resource_type: number | null;
     department: number | null;
     user: string | null;
     status: string | null;
@@ -52,9 +53,10 @@ type Props = {
     report: Report;
     types: { value: string; label: string }[];
     filters: Filters;
-    scope: 'all' | 'halls' | 'own';
+    scope: 'all' | 'resources' | 'own';
     filterText: string;
-    halls: Option[];
+    resources: Option[];
+    resourceTypes: Option[];
     departments: Option[];
     users: Option[];
 };
@@ -65,6 +67,7 @@ const COLORS: Record<string, string> = {
     pending: '#d99a00',
     cancelled: '#9aa5b4',
     rejected: '#c62828',
+    expired: '#6b7280',
 };
 const FALLBACK = ['#0058f5', '#0a2260', '#d99a00', '#1d8a4d', '#6a4bb3'];
 
@@ -74,7 +77,8 @@ export default function Reports({
     filters,
     scope,
     filterText,
-    halls,
+    resources,
+    resourceTypes,
     departments,
     users,
 }: Props) {
@@ -82,7 +86,8 @@ export default function Reports({
         type: report.type,
         from: filters.from,
         to: filters.to,
-        hall: filters.hall,
+        resource: filters.resource,
+        resource_type: filters.resource_type,
         department: filters.department,
         user: filters.user,
         status: filters.status,
@@ -92,7 +97,10 @@ export default function Reports({
         type: report.type,
         from: filters.from,
         to: filters.to,
-        hall: filters.hall ? String(filters.hall) : '',
+        resource: filters.resource ? String(filters.resource) : '',
+        resource_type: filters.resource_type
+            ? String(filters.resource_type)
+            : '',
         department: filters.department ? String(filters.department) : '',
         user: filters.user ? String(filters.user) : '',
         status: filters.status ?? '',
@@ -107,9 +115,9 @@ export default function Reports({
                 badges={
                     <span className="text-sm text-muted-foreground">
                         {scope === 'all'
-                            ? 'All halls'
-                            : scope === 'halls'
-                              ? 'Halls you manage'
+                            ? 'All resources'
+                            : scope === 'resources'
+                              ? 'Resources you manage'
                               : 'Your own bookings'}
                     </span>
                 }
@@ -175,17 +183,32 @@ export default function Reports({
                                     onChange={(e) => set('to', e.target.value)}
                                 />
                             </FilterField>
-                            <FilterField label="Hall">
+                            <FilterField label="Resource type">
                                 <Select
-                                    value={v.hall}
+                                    value={v.resource_type}
                                     onChange={(e) =>
-                                        set('hall', e.target.value)
+                                        set('resource_type', e.target.value)
                                     }
                                 >
                                     <option value="">All</option>
-                                    {halls.map((h) => (
-                                        <option key={h.id} value={h.id}>
-                                            {h.name}
+                                    {resourceTypes.map((t) => (
+                                        <option key={t.id} value={t.id}>
+                                            {t.name}
+                                        </option>
+                                    ))}
+                                </Select>
+                            </FilterField>
+                            <FilterField label="Resource">
+                                <Select
+                                    value={v.resource}
+                                    onChange={(e) =>
+                                        set('resource', e.target.value)
+                                    }
+                                >
+                                    <option value="">All</option>
+                                    {resources.map((r) => (
+                                        <option key={r.id} value={r.id}>
+                                            {r.name}
                                         </option>
                                     ))}
                                 </Select>
@@ -238,6 +261,7 @@ export default function Reports({
                                         'approved',
                                         'completed',
                                         'rejected',
+                                        'expired',
                                         'cancelled',
                                     ].map((s) => (
                                         <option key={s} value={s}>

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Booking;
 use App\Models\Department;
+use App\Models\ResourceType;
 use App\Models\User;
 use App\Reports\BookingReports;
 use App\Reports\XlsxExport;
@@ -37,7 +38,8 @@ class ReportController extends Controller
             'filters' => $reports->filters,
             'scope' => $reports->scope['level'],
             'filterText' => $reports->describeFilters(),
-            'halls' => $reports->halls()->map(fn ($h) => ['id' => $h->id, 'name' => $h->name])->values(),
+            'resources' => $reports->resources()->map(fn ($r) => ['id' => $r->id, 'name' => $r->name])->values(),
+            'resourceTypes' => ResourceType::query()->orderBy('sort_order')->orderBy('name')->get(['id', 'name']),
             'departments' => $reports->scope['level'] === 'all' ? Department::query()->orderBy('name')->get(['id', 'name']) : [],
             'users' => $reports->scope['level'] === 'own' ? [] : User::query()->whereIn('id', Booking::query()->select('organizer_id'))->orderBy('name')->get(['id', 'name']),
         ]);

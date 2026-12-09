@@ -1,7 +1,7 @@
 <?php
 
-use App\Models\Equipment;
-use App\Models\Hall;
+use App\Models\Resource;
+use App\Models\ResourceType;
 use App\Models\User;
 use App\Support\Permissions;
 use App\Support\Settings;
@@ -51,7 +51,7 @@ it('sets up a workspace when Central provisions it', function () {
     provisionBooking('globex', 'step-1')->assertCreated();
 
     $this->asTenant('globex', function () {
-        expect(Equipment::query()->count())->toBe(10)
+        expect(ResourceType::query()->pluck('code')->sort()->values()->all())->toBe(['equipment', 'meeting-room', 'vehicle'])
             ->and(Settings::get('organization_name'))->toBe('Globex')
             ->and(Settings::get('timezone'))->toBe('Africa/Juba');
     });
@@ -62,13 +62,13 @@ it('refuses unsigned provisioning calls', function () {
         ->assertUnauthorized();
 });
 
-it('keeps each workspace\'s halls to itself', function () {
-    $theirs = $this->asTenant('globex', fn () => Hall::factory()->create(['name' => 'Globex Boardroom']));
+it('keeps each workspace\'s resources to itself', function () {
+    $theirs = $this->asTenant('globex', fn () => Resource::factory()->create(['name' => 'Globex Boardroom']));
     $admin = $this->userWithRole('administrator');
 
-    $this->actingAs($admin)->get('/halls')->assertOk()->assertDontSee('Globex Boardroom');
-    $this->actingAs($admin)->get("/halls/{$theirs->id}")->assertNotFound();
-    $this->actingAs($admin)->post('/bookings', bookingPayload($theirs))->assertSessionHasErrors('hall_id');
+    $this->actingAs($admin)->get('/resources')->assertOk()->assertDontSee('Globex Boardroom');
+    $this->actingAs($admin)->get("/resources/{$theirs->id}")->assertNotFound();
+    $this->actingAs($admin)->post('/bookings', bookingPayload($theirs))->assertSessionHasErrors('lines.0.resource_id');
 });
 
 it('lets the workspace owner do everything without a Booking role', function () {

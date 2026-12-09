@@ -50,14 +50,15 @@ class DepartmentController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        $byHall = DB::table('bookings')->join('halls', 'halls.id', '=', 'bookings.hall_id')
-            ->where('department_id', $department->id)->whereIn('bookings.status', ['approved', 'completed'])
-            ->selectRaw('halls.name as hall, count(*) as meetings, sum(extract(epoch from ends_at - starts_at)) / 3600 as hours')
-            ->groupBy('halls.name')->orderByDesc('meetings')->get();
+        $byResource = DB::table('bookings')->join('booking_lines', 'booking_lines.booking_id', '=', 'bookings.id')
+            ->join('resources', 'resources.id', '=', 'booking_lines.resource_id')
+            ->where('bookings.department_id', $department->id)->whereIn('bookings.status', ['approved', 'completed'])
+            ->selectRaw('resources.name as resource, count(*) as bookings, sum(extract(epoch from bookings.ends_at - bookings.starts_at)) / 3600 as hours')
+            ->groupBy('resources.name')->orderByDesc('bookings')->get();
         $byStatus = DB::table('bookings')->where('department_id', $department->id)
             ->selectRaw('status, count(*) as n')->groupBy('status')->pluck('n', 'status');
 
-        $recent = BookingVisibility::scopeDetailed(Booking::query(), $user)->with('hall', 'organizer', 'department')
+        $recent = BookingVisibility::scopeDetailed(Booking::query(), $user)->with('lines.resource.type', 'organizer', 'department')
             ->where('department_id', $department->id)->orderByDesc('starts_at')->limit(15)->get();
 
         return Inertia::render('departments/show', [
@@ -66,7 +67,7 @@ class DepartmentController extends Controller
                 'description' => $department->description, 'isActive' => $department->is_active,
             ],
             'users' => $department->members()->with('user.member.department')->get()->map(fn (Member $m) => Present::user($m->user))->sortBy('name')->values(),
-            'byHall' => $byHall->map(fn ($r) => ['hall' => $r->hall, 'meetings' => (int) $r->meetings, 'hours' => round((float) $r->hours, 1)]),
+            'byResource' => $byResource->map(fn ($r) => ['resource' => $r->resource, 'bookings' => (int) $r->bookings, 'hours' => round((float) $r->hours, 1)]),
             'byStatus' => $byStatus,
             'recent' => $recent->map(fn (Booking $b) => Present::booking($b, $user)),
             'generatedAt' => Clock::dateTime(now()),

@@ -5,7 +5,9 @@ import {
     Clock,
     Info,
     Loader2,
+    Plus,
     Repeat,
+    Trash2,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PageHeader } from '@miles/ui/components/page-header';
@@ -22,18 +24,22 @@ import {
 } from '@/components/ui';
 import { WEEKDAYS, minutesLabel, toMinutes } from '@/lib/format';
 import { postJson } from '@/lib/http';
-import type { Alternative, HallSummary, Problem } from '@/types';
+import type {
+    Alternative,
+    Problem,
+    ResourceKind,
+    ResourceSummary,
+    RuleKey,
+} from '@/types';
 import { appUrl } from '@/lib/url';
 
-type HallOption = HallSummary & {
+type ResourceOption = ResourceSummary & {
+    description: string | null;
     hours: { weekday: number; opens: string; closes: string }[];
-    equipment: {
-        id: number;
-        name: string;
-        quantity: number;
-        countable: boolean;
-    }[];
+    rules: Record<RuleKey, number>;
 };
+
+type Line = { resource_id: number | ''; quantity: number };
 
 type Props = {
     mode: 'create' | 'edit';
@@ -43,8 +49,9 @@ type Props = {
         status: string;
         series: { reference: string; rule: string } | null;
     } | null;
-    initial: Partial<FormData> & { equipment?: Record<number, number> };
-    halls: HallOption[];
+    initial: Partial<FormData>;
+    resources: ResourceOption[];
+    types: { id: number; name: string; kind: ResourceKind }[];
     departments: { id: number; name: string; code: string }[];
     organizers:
         { id: string; name: string; department_id: number | null }[] | null;
@@ -59,17 +66,16 @@ type Props = {
 };
 
 type FormData = {
-    hall_id: number | '';
+    lines: Line[];
     title: string;
     purpose: string;
-    date: string;
+    start_date: string;
     start_time: string;
+    end_date: string;
     end_time: string;
     participants: number | '';
     department_id: number | '';
     organizer_id: string;
-    equipment: Record<number, number>;
-    additional_requirements: string;
     remarks: string;
     is_confidential: boolean;
     recurring: boolean;
@@ -112,7 +118,8 @@ export default function BookingForm({
     mode,
     booking,
     initial,
-    halls,
+    resources,
+    types,
     departments,
     organizers,
     defaults,
@@ -123,24 +130,31 @@ export default function BookingForm({
         date ? ((new Date(`${date}T12:00:00`).getDay() + 6) % 7) + 1 : 1;
 
     const form = useForm<FormData>({
-        hall_id: initial.hall_id ?? (halls.length === 1 ? halls[0].id : ''),
+        lines: initial.lines?.length
+            ? initial.lines
+            : [
+                  {
+                      resource_id:
+                          resources.length === 1 ? resources[0].id : '',
+                      quantity: 1,
+                  },
+              ],
         title: initial.title ?? '',
         purpose: initial.purpose ?? '',
-        date: initial.date ?? rules.today,
+        start_date: initial.start_date ?? rules.today,
         start_time: initial.start_time ?? '09:00',
+        end_date: initial.end_date ?? initial.start_date ?? rules.today,
         end_time: initial.end_time ?? '10:00',
         participants: initial.participants ?? '',
         department_id: initial.department_id ?? defaults.department_id ?? '',
         organizer_id: initial.organizer_id ?? defaults.organizer_id,
-        equipment: (initial.equipment as Record<number, number>) ?? {},
-        additional_requirements: initial.additional_requirements ?? '',
         remarks: initial.remarks ?? '',
         is_confidential: initial.is_confidential ?? false,
         recurring: false,
         recurrence: {
             frequency: 'weekly',
             interval: 1,
-            weekdays: [weekdayOf(initial.date ?? rules.today)],
+            weekdays: [weekdayOf(initial.start_date ?? rules.today)],
             end: 'count',
             until: '',
             count: 8,
@@ -149,10 +163,25 @@ export default function BookingForm({
         scope: 'single',
     });
     const d = form.data;
-    const hall = halls.find((h) => h.id === d.hall_id) ?? null;
+    const errors = form.errors as Record<string, string>;
+    const chosen = d.lines
+        .map((l) => resources.find((r) => r.id === l.resource_id))
+        .filter((r): r is ResourceOption => r !== undefined);
+    const hasSpace = chosen.some((r) => r.kind === 'space');
+    const seats = chosen
+        .filter((r) => r.seats !== null)
+        .map((r) => r.seats as number);
+    const days =
+        d.start_date && d.end_date ? daysBetween(d.start_date, d.end_date) : 0;
     const minutes =
-        toMinutes(d.end_time === '24:00' ? '24:00' : d.end_time) -
-        toMinutes(d.start_time);
+        days * 1440 + toMinutes(d.end_time) - toMinutes(d.start_time);
+    const multiDay = days > 0;
+    const setLine = (i: number, patch: Partial<Line>) =>
+        form.setData(
+            'lines',
+            d.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)),
+        );
+    const used = d.lines.map((l) => l.resource_id);
 
     // Live check: debounced, cancelled when the form changes again.
     const [check, setCheck] = useState<Check | null>(null);
@@ -163,10 +192,10 @@ export default function BookingForm({
         [d, booking?.id],
     );
     const ready =
-        d.hall_id !== '' &&
-        d.date !== '' &&
-        d.participants !== '' &&
-        Number(d.participants) > 0 &&
+        d.lines.length > 0 &&
+        d.lines.every((l) => l.resource_id !== '') &&
+        d.start_date !== '' &&
+        (!hasSpace || (d.participants !== '' && Number(d.participants) > 0)) &&
         minutes > 0;
 
     useEffect(() => {
@@ -214,11 +243,15 @@ export default function BookingForm({
     };
 
     const applyAlternative = (alt: Alternative) => {
+        // An alternative moves the whole booking, or swaps its first resource.
         form.setData((data) => ({
             ...data,
-            hall_id: alt.hall_id,
-            date: alt.date,
+            lines: data.lines.map((l, i) =>
+                i === 0 ? { ...l, resource_id: alt.resource_id } : l,
+            ),
+            start_date: alt.date,
             start_time: alt.start,
+            end_date: alt.end_date,
             end_time: alt.end,
         }));
     };
@@ -255,9 +288,9 @@ export default function BookingForm({
                 }
             />
 
-            {halls.length === 0 && (
+            {resources.length === 0 && (
                 <Notice tone="warning">
-                    No meeting hall is open for booking right now.
+                    Nothing is open for booking right now.
                 </Notice>
             )}
 
@@ -282,10 +315,10 @@ export default function BookingForm({
                     )}
 
                     <Panel>
-                        <PanelHeader title="Meeting" />
+                        <PanelHeader title="Booking" />
                         <PanelBody className="grid gap-3 sm:grid-cols-2">
                             <Field
-                                label="Meeting title"
+                                label="Title"
                                 required
                                 error={form.errors.title}
                                 className="sm:col-span-2"
@@ -366,11 +399,11 @@ export default function BookingForm({
                             </Field>
                             <Field
                                 label="Expected participants"
-                                required
+                                required={hasSpace}
                                 error={form.errors.participants}
                                 hint={
-                                    hall
-                                        ? `${hall.name} seats ${hall.capacity}`
+                                    seats.length
+                                        ? `Seats: ${Math.min(...seats)}`
                                         : undefined
                                 }
                             >
@@ -387,12 +420,12 @@ export default function BookingForm({
                                                 : '',
                                         )
                                     }
-                                    required
+                                    required={hasSpace}
                                 />
                             </Field>
                             <div className="flex items-end sm:col-span-2">
                                 <Checkbox
-                                    label="Confidential meeting: colleagues see only that the hall is reserved"
+                                    label="Confidential: colleagues see only that it is reserved"
                                     checked={d.is_confidential}
                                     onChange={(e) =>
                                         form.setData(
@@ -407,142 +440,283 @@ export default function BookingForm({
 
                     <Panel>
                         <PanelHeader
-                            title="Hall and time"
-                            description={
-                                rules.bufferMinutes
-                                    ? `A ${rules.bufferMinutes}-minute preparation buffer is kept after each meeting.`
-                                    : undefined
-                            }
+                            title="What and when"
+                            description="Book several things together, e.g. a room, a vehicle and a projector"
                         />
-                        <PanelBody className="grid gap-3 sm:grid-cols-4">
-                            <Field
-                                label="Meeting hall"
-                                required
-                                error={form.errors.hall_id}
-                                className="sm:col-span-4"
-                            >
-                                <Select
-                                    value={d.hall_id}
-                                    onChange={(e) =>
-                                        form.setData((data) => ({
-                                            ...data,
-                                            hall_id: e.target.value
-                                                ? Number(e.target.value)
-                                                : '',
-                                            equipment: {},
-                                        }))
-                                    }
+                        <PanelBody className="grid gap-3">
+                            <div className="grid gap-2">
+                                {d.lines.map((line, i) => {
+                                    const r = resources.find(
+                                        (x) => x.id === line.resource_id,
+                                    );
+                                    const lineError =
+                                        errors[`lines.${i}.resource_id`] ??
+                                        errors[`lines.${i}.quantity`];
+                                    return (
+                                        <div
+                                            key={i}
+                                            className="grid gap-1 border p-2"
+                                        >
+                                            <div className="flex flex-wrap items-end gap-2">
+                                                <Field
+                                                    label={
+                                                        i === 0
+                                                            ? 'Resource'
+                                                            : 'Also book'
+                                                    }
+                                                    required
+                                                    className="min-w-56 flex-1"
+                                                    error={lineError}
+                                                >
+                                                    <Select
+                                                        value={line.resource_id}
+                                                        onChange={(e) =>
+                                                            setLine(i, {
+                                                                resource_id: e
+                                                                    .target
+                                                                    .value
+                                                                    ? Number(
+                                                                          e
+                                                                              .target
+                                                                              .value,
+                                                                      )
+                                                                    : '',
+                                                                quantity: 1,
+                                                            })
+                                                        }
+                                                        required
+                                                    >
+                                                        <option value="">
+                                                            Choose…
+                                                        </option>
+                                                        {types.map((t) => (
+                                                            <ResourceGroup
+                                                                key={t.id}
+                                                                label={t.name}
+                                                                list={resources.filter(
+                                                                    (x) =>
+                                                                        x.typeId ===
+                                                                        t.id,
+                                                                )}
+                                                                current={
+                                                                    line.resource_id
+                                                                }
+                                                                used={used}
+                                                            />
+                                                        ))}
+                                                    </Select>
+                                                </Field>
+                                                {r?.pooled && (
+                                                    <Field
+                                                        label={`Units (of ${r.quantity})`}
+                                                        className="w-32"
+                                                    >
+                                                        <TextInput
+                                                            type="number"
+                                                            min={1}
+                                                            max={r.quantity}
+                                                            value={
+                                                                line.quantity
+                                                            }
+                                                            onChange={(e) =>
+                                                                setLine(i, {
+                                                                    quantity:
+                                                                        Math.max(
+                                                                            1,
+                                                                            Number(
+                                                                                e
+                                                                                    .target
+                                                                                    .value,
+                                                                            ),
+                                                                        ),
+                                                                })
+                                                            }
+                                                        />
+                                                    </Field>
+                                                )}
+                                                {d.lines.length > 1 && (
+                                                    <button
+                                                        type="button"
+                                                        className="grid size-8 place-items-center border bg-white text-red-700 hover:bg-red-50"
+                                                        onClick={() =>
+                                                            form.setData(
+                                                                'lines',
+                                                                d.lines.filter(
+                                                                    (_, j) =>
+                                                                        j !== i,
+                                                                ),
+                                                            )
+                                                        }
+                                                        aria-label="Remove"
+                                                    >
+                                                        <Trash2 className="size-4" />
+                                                    </button>
+                                                )}
+                                            </div>
+                                            {r && (
+                                                <p className="text-xs text-muted-foreground">
+                                                    {describe(r)}
+                                                </p>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                                {errors.lines && (
+                                    <p className="text-xs text-red-700">
+                                        {errors.lines}
+                                    </p>
+                                )}
+                                <div>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={
+                                            d.lines.length >= 20 ||
+                                            d.lines.length >= resources.length
+                                        }
+                                        onClick={() =>
+                                            form.setData('lines', [
+                                                ...d.lines,
+                                                {
+                                                    resource_id: '',
+                                                    quantity: 1,
+                                                },
+                                            ])
+                                        }
+                                    >
+                                        <Plus className="size-4" /> Add another
+                                        resource
+                                    </Button>
+                                </div>
+                            </div>
+
+                            <div className="grid gap-3 sm:grid-cols-4">
+                                <Field
+                                    label="From"
                                     required
+                                    error={form.errors.start_date}
                                 >
-                                    <option value="">Choose a hall…</option>
-                                    {halls.map((h) => (
-                                        <option key={h.id} value={h.id}>
-                                            {h.name} ({h.code}) — {h.capacity}{' '}
-                                            seats · {h.approvalLabel}
-                                        </option>
-                                    ))}
-                                </Select>
-                            </Field>
-                            <Field
-                                label="Date"
-                                required
-                                error={form.errors.date}
-                            >
-                                <TextInput
-                                    type="date"
-                                    min={
-                                        mode === 'create'
-                                            ? rules.today
-                                            : undefined
-                                    }
-                                    value={d.date}
-                                    onChange={(e) => {
-                                        const date = e.target.value;
-                                        form.setData((data) => ({
-                                            ...data,
-                                            date,
-                                            recurrence: {
-                                                ...data.recurrence,
-                                                weekdays:
-                                                    data.recurrence.weekdays
-                                                        .length > 1
-                                                        ? data.recurrence
-                                                              .weekdays
-                                                        : [weekdayOf(date)],
-                                                excluded_dates: [],
-                                            },
-                                        }));
-                                    }}
+                                    <TextInput
+                                        type="date"
+                                        min={
+                                            mode === 'create'
+                                                ? rules.today
+                                                : undefined
+                                        }
+                                        value={d.start_date}
+                                        onChange={(e) => {
+                                            const date = e.target.value;
+                                            form.setData((data) => ({
+                                                ...data,
+                                                start_date: date,
+                                                // Keep the length of a multi-day booking.
+                                                end_date:
+                                                    date && data.start_date
+                                                        ? shiftDate(
+                                                              date,
+                                                              daysBetween(
+                                                                  data.start_date,
+                                                                  data.end_date ||
+                                                                      data.start_date,
+                                                              ),
+                                                          )
+                                                        : date,
+                                                recurrence: {
+                                                    ...data.recurrence,
+                                                    weekdays:
+                                                        data.recurrence.weekdays
+                                                            .length > 1
+                                                            ? data.recurrence
+                                                                  .weekdays
+                                                            : [weekdayOf(date)],
+                                                    excluded_dates: [],
+                                                },
+                                            }));
+                                        }}
+                                        required
+                                        disabled={
+                                            mode === 'edit' &&
+                                            d.scope !== 'single'
+                                        }
+                                    />
+                                </Field>
+                                <Field
+                                    label="Start"
                                     required
-                                    disabled={
-                                        mode === 'edit' && d.scope !== 'single'
-                                    }
-                                />
-                            </Field>
-                            <Field
-                                label="Start"
-                                required
-                                error={form.errors.start_time}
-                            >
-                                <Select
-                                    value={d.start_time}
-                                    onChange={(e) =>
-                                        form.setData(
-                                            'start_time',
-                                            e.target.value,
-                                        )
-                                    }
+                                    error={form.errors.start_time}
                                 >
-                                    {withValue(TIMES, d.start_time).map((t) => (
-                                        <option key={t} value={t}>
-                                            {t}
-                                        </option>
-                                    ))}
-                                </Select>
-                            </Field>
-                            <Field
-                                label="End"
-                                required
-                                error={form.errors.end_time}
-                            >
-                                <Select
-                                    value={d.end_time}
-                                    onChange={(e) =>
-                                        form.setData('end_time', e.target.value)
-                                    }
+                                    <Select
+                                        value={d.start_time}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'start_time',
+                                                e.target.value,
+                                            )
+                                        }
+                                    >
+                                        {withValue(TIMES, d.start_time).map(
+                                            (t) => (
+                                                <option key={t} value={t}>
+                                                    {t}
+                                                </option>
+                                            ),
+                                        )}
+                                    </Select>
+                                </Field>
+                                <Field
+                                    label="Until"
+                                    required
+                                    error={form.errors.end_date}
                                 >
-                                    {withValue(
-                                        [...TIMES.slice(1), '24:00'],
-                                        d.end_time,
-                                    ).map((t) => (
-                                        <option key={t} value={t}>
-                                            {t}
-                                        </option>
-                                    ))}
-                                </Select>
-                            </Field>
-                            <div className="flex items-end pb-1.5 text-sm text-muted-foreground">
+                                    <TextInput
+                                        type="date"
+                                        min={d.start_date}
+                                        value={d.end_date}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'end_date',
+                                                e.target.value,
+                                            )
+                                        }
+                                        required
+                                        disabled={
+                                            mode === 'edit' &&
+                                            d.scope !== 'single'
+                                        }
+                                    />
+                                </Field>
+                                <Field
+                                    label="End"
+                                    required
+                                    error={form.errors.end_time}
+                                >
+                                    <Select
+                                        value={d.end_time}
+                                        onChange={(e) =>
+                                            form.setData(
+                                                'end_time',
+                                                e.target.value,
+                                            )
+                                        }
+                                    >
+                                        {withValue(
+                                            [...TIMES.slice(1), '24:00'],
+                                            d.end_time,
+                                        ).map((t) => (
+                                            <option key={t} value={t}>
+                                                {t}
+                                            </option>
+                                        ))}
+                                    </Select>
+                                </Field>
+                            </div>
+                            <p className="flex items-center text-sm text-muted-foreground">
                                 <Clock className="mr-1 size-4" aria-hidden />
                                 {minutes > 0
-                                    ? minutesLabel(minutes)
-                                    : 'End before start'}
-                            </div>
-                            {hall && (
-                                <p className="text-xs text-muted-foreground sm:col-span-4">
-                                    Open:{' '}
-                                    {hall.hours.length === 0
-                                        ? 'no opening hours set'
-                                        : hall.hours
-                                              .map(
-                                                  (h) =>
-                                                      `${WEEKDAYS[h.weekday - 1].short} ${h.opens}–${h.closes}`,
-                                              )
-                                              .join(' · ')}
-                                    . Bookings last{' '}
-                                    {minutesLabel(rules.minMinutes)} to{' '}
-                                    {minutesLabel(rules.maxMinutes)}.
-                                </p>
-                            )}
+                                    ? `${minutesLabel(minutes)}${multiDay ? ` over ${days + 1} days` : ''}`
+                                    : 'The end must be after the start'}
+                            </p>
                         </PanelBody>
                     </Panel>
 
@@ -693,7 +867,7 @@ export default function BookingForm({
                                             <Field label="Until">
                                                 <TextInput
                                                     type="date"
-                                                    min={d.date}
+                                                    min={d.start_date}
                                                     value={d.recurrence.until}
                                                     onChange={(e) =>
                                                         form.setData(
@@ -792,8 +966,8 @@ export default function BookingForm({
                                         </p>
                                         {occurrences.length === 0 ? (
                                             <p className="text-sm text-muted-foreground">
-                                                Fill in the hall, date, time and
-                                                participants to see every
+                                                Fill in what to book, the date
+                                                and time to see every
                                                 occurrence.
                                             </p>
                                         ) : (
@@ -861,8 +1035,8 @@ export default function BookingForm({
                                             <p className="mt-1 text-xs text-red-800">
                                                 Conflicting dates are never
                                                 skipped silently: change the
-                                                time or hall, or exclude those
-                                                dates.
+                                                time or what is booked, or
+                                                exclude those dates.
                                             </p>
                                         )}
                                     </div>
@@ -872,86 +1046,8 @@ export default function BookingForm({
                     )}
 
                     <Panel>
-                        <PanelHeader title="Equipment and requirements" />
+                        <PanelHeader title="Remarks" />
                         <PanelBody className="grid gap-3">
-                            {!hall ? (
-                                <p className="text-sm text-muted-foreground">
-                                    Choose a hall to see its equipment.
-                                </p>
-                            ) : hall.equipment.length === 0 ? (
-                                <p className="text-sm text-muted-foreground">
-                                    {hall.name} lists no equipment.
-                                </p>
-                            ) : (
-                                <div className="grid gap-2 sm:grid-cols-2">
-                                    {hall.equipment.map((eq) => {
-                                        const value = d.equipment[eq.id] ?? 0;
-                                        return eq.countable ? (
-                                            <label
-                                                key={eq.id}
-                                                className="flex items-center justify-between gap-2 border px-2 py-1 text-sm"
-                                            >
-                                                <span>
-                                                    {eq.name}{' '}
-                                                    <span className="text-xs text-muted-foreground">
-                                                        (up to {eq.quantity})
-                                                    </span>
-                                                </span>
-                                                <input
-                                                    type="number"
-                                                    min={0}
-                                                    max={eq.quantity}
-                                                    className="field-input w-20"
-                                                    value={value}
-                                                    onChange={(e) =>
-                                                        form.setData(
-                                                            'equipment',
-                                                            {
-                                                                ...d.equipment,
-                                                                [eq.id]: Number(
-                                                                    e.target
-                                                                        .value,
-                                                                ),
-                                                            },
-                                                        )
-                                                    }
-                                                />
-                                            </label>
-                                        ) : (
-                                            <Checkbox
-                                                key={eq.id}
-                                                className="border px-2 py-1"
-                                                label={eq.name}
-                                                checked={value > 0}
-                                                onChange={(e) =>
-                                                    form.setData('equipment', {
-                                                        ...d.equipment,
-                                                        [eq.id]: e.target
-                                                            .checked
-                                                            ? 1
-                                                            : 0,
-                                                    })
-                                                }
-                                            />
-                                        );
-                                    })}
-                                </div>
-                            )}
-                            <Field
-                                label="Additional requirements"
-                                hint="Catering, seating layout, technical support…"
-                                error={form.errors.additional_requirements}
-                            >
-                                <TextArea
-                                    value={d.additional_requirements}
-                                    onChange={(e) =>
-                                        form.setData(
-                                            'additional_requirements',
-                                            e.target.value,
-                                        )
-                                    }
-                                />
-                            </Field>
                             <Field label="Remarks" error={form.errors.remarks}>
                                 <TextArea
                                     value={d.remarks}
@@ -973,8 +1069,11 @@ export default function BookingForm({
                         <PanelBody className="grid gap-3 text-sm">
                             {!ready ? (
                                 <p className="text-muted-foreground">
-                                    Choose a hall, date, time and number of
-                                    participants.
+                                    Choose what to book, the date and time
+                                    {hasSpace
+                                        ? ' and the number of participants'
+                                        : ''}
+                                    .
                                 </p>
                             ) : checking && !check ? (
                                 <p className="flex items-center gap-2 text-muted-foreground">
@@ -986,7 +1085,7 @@ export default function BookingForm({
                                     {check.ok ? (
                                         <p className="flex items-start gap-2 text-emerald-800">
                                             <CheckCircle2 className="mt-0.5 size-4 shrink-0" />{' '}
-                                            The hall is free and the request
+                                            Everything is free and the request
                                             meets every rule.
                                         </p>
                                     ) : (
@@ -1017,7 +1116,7 @@ export default function BookingForm({
                                             <Info className="mt-0.5 size-4 shrink-0" />
                                             {check.autoApprove
                                                 ? 'This request will be approved automatically.'
-                                                : 'A hall manager must approve this request before it is confirmed.'}
+                                                : 'A resource manager must approve this request before it is confirmed.'}
                                         </p>
                                     )}
                                 </>
@@ -1094,10 +1193,10 @@ export default function BookingForm({
                             {mode === 'edit' &&
                                 booking?.status === 'approved' && (
                                     <Notice>
-                                        Changing the hall, date, time, a larger
-                                        group or the equipment sends an approved
-                                        booking back for approval, unless the
-                                        hall approves it automatically.
+                                        Changing what is booked, the time or a
+                                        larger group sends an approved booking
+                                        back for approval, unless it is approved
+                                        automatically.
                                     </Notice>
                                 )}
 
@@ -1105,7 +1204,8 @@ export default function BookingForm({
                                 <Button
                                     type="submit"
                                     disabled={
-                                        form.processing || halls.length === 0
+                                        form.processing ||
+                                        resources.length === 0
                                     }
                                 >
                                     {form.processing
@@ -1146,6 +1246,89 @@ export default function BookingForm({
     );
 }
 
+function daysBetween(from: string, to: string): number {
+    return Math.round(
+        (Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) /
+            86400000,
+    );
+}
+
+function shiftDate(date: string, days: number): string {
+    const t = new Date(`${date}T12:00:00Z`);
+    t.setUTCDate(t.getUTCDate() + Math.max(0, days));
+
+    return t.toISOString().slice(0, 10);
+}
+
+function describe(r: ResourceOption): string {
+    const parts = [r.type];
+    if (r.location) {
+        parts.push(r.location);
+    }
+    if (r.hoursMode === 'always') {
+        parts.push('any time');
+    } else {
+        const open =
+            r.hours.length === 0
+                ? 'no opening hours set'
+                : r.hours
+                      .map(
+                          (h) =>
+                              `${WEEKDAYS[h.weekday - 1].short} ${h.opens}–${h.closes}`,
+                      )
+                      .join(', ');
+        parts.push(
+            r.hoursMode === 'pickup_return'
+                ? `collect and return ${open}`
+                : open,
+        );
+    }
+    parts.push(
+        `${minutesLabel(r.rules.min_duration_minutes)} to ${minutesLabel(r.rules.max_duration_minutes)}`,
+    );
+    if (r.rules.buffer_minutes) {
+        parts.push(`${r.rules.buffer_minutes}-minute buffer after`);
+    }
+
+    return parts.join(' · ');
+}
+
+function ResourceGroup({
+    label,
+    list,
+    current,
+    used,
+}: {
+    label: string;
+    list: ResourceOption[];
+    current: number | '';
+    used: (number | '')[];
+}) {
+    if (list.length === 0) {
+        return null;
+    }
+
+    return (
+        <optgroup label={label}>
+            {list.map((x) => (
+                <option
+                    key={x.id}
+                    value={x.id}
+                    disabled={x.id !== current && used.includes(x.id)}
+                >
+                    {x.name} ({x.code})
+                    {x.pooled
+                        ? ` · ${x.quantity} units`
+                        : x.seats
+                          ? ` · ${x.seats} seats`
+                          : ''}{' '}
+                    · {x.approvalLabel}
+                </option>
+            ))}
+        </optgroup>
+    );
+}
+
 function withValue(list: string[], value: string): string[] {
     return list.includes(value) ? list : [...list, value].sort();
 }
@@ -1157,19 +1340,19 @@ function buildPayload(
 ) {
     return {
         booking_id: bookingId,
-        hall_id: d.hall_id,
+        lines: d.lines.map((l) => ({
+            resource_id: l.resource_id,
+            quantity: l.quantity,
+        })),
         title: forCheck ? d.title || 'Untitled' : d.title,
         purpose: d.purpose || null,
-        date: d.date,
+        start_date: d.start_date,
         start_time: d.start_time,
+        end_date: d.end_date || d.start_date,
         end_time: d.end_time,
-        participants: d.participants,
+        participants: d.participants === '' ? null : d.participants,
         department_id: d.department_id || null,
         organizer_id: d.organizer_id || null,
-        equipment: Object.fromEntries(
-            Object.entries(d.equipment).filter(([, q]) => q > 0),
-        ),
-        additional_requirements: d.additional_requirements || null,
         remarks: d.remarks || null,
         is_confidential: d.is_confidential,
         recurring: d.recurring,

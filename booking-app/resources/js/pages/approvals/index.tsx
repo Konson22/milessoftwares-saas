@@ -12,12 +12,25 @@ import {
     Pagination,
     Select,
 } from '@/components/ui';
-import type { BookingRow, Option, Paginated, Problem } from '@/types';
+import type {
+    BookingRow,
+    LineApproval,
+    Option,
+    Paginated,
+    Problem,
+} from '@/types';
 import { appUrl } from '@/lib/url';
 
 type Request = BookingRow & {
     purpose: string | null;
-    capacity: number;
+    lines: {
+        id: number;
+        name: string;
+        seats: number | null;
+        approval: LineApproval;
+        approvalLabel: string;
+        mine: boolean;
+    }[];
     problems: Problem[];
     competing: number;
     decision: {
@@ -32,16 +45,16 @@ type Request = BookingRow & {
 type Props = {
     tab: 'pending' | 'decided';
     counts: { pending: number; expired: number };
-    hall: number | null;
-    halls: Option[];
+    resource: number | null;
+    resources: Option[];
     requests: Paginated<Request>;
 };
 
 export default function Approvals({
     tab,
     counts,
-    hall,
-    halls,
+    resource,
+    resources,
     requests,
 }: Props) {
     const { errors } = usePage().props;
@@ -62,7 +75,7 @@ export default function Approvals({
                             <Link
                                 key={t}
                                 href={appUrl(
-                                    `/approvals?tab=${t}${hall ? `&hall=${hall}` : ''}`,
+                                    `/approvals?tab=${t}${resource ? `&resource=${resource}` : ''}`,
                                 )}
                                 role="tab"
                                 aria-selected={tab === t}
@@ -76,27 +89,30 @@ export default function Approvals({
                     </div>
                     {counts.expired > 0 && tab === 'pending' && (
                         <span className="px-3 text-xs text-muted-foreground">
-                            {counts.expired} request(s) passed their start time
-                            without a decision.
+                            {counts.expired} request(s) in the last 30 days
+                            expired without a decision.
                         </span>
                     )}
                 </div>
                 <PanelToolbar>
                     <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                        Hall
+                        Resource
                         <Select
                             className="w-56"
-                            value={hall ?? ''}
+                            value={resource ?? ''}
                             onChange={(e) =>
                                 router.get(
                                     appUrl('/approvals'),
-                                    { tab, hall: e.target.value || undefined },
+                                    {
+                                        tab,
+                                        resource: e.target.value || undefined,
+                                    },
                                     { preserveState: true },
                                 )
                             }
                         >
-                            <option value="">All my halls</option>
-                            {halls.map((h) => (
+                            <option value="">All my resources</option>
+                            {resources.map((h) => (
                                 <option key={h.id} value={h.id}>
                                     {h.name}
                                 </option>
@@ -115,7 +131,7 @@ export default function Approvals({
                         }
                     >
                         {tab === 'pending'
-                            ? 'New requests for your halls appear here.'
+                            ? 'New requests for your resources appear here.'
                             : undefined}
                     </EmptyState>
                 ) : tab === 'pending' ? (
@@ -140,19 +156,41 @@ export default function Approvals({
                                     </div>
                                     <p className="text-sm">
                                         <strong>{r.dateLabel}</strong>,{' '}
-                                        {r.start}–{r.end} · {r.hall.name} ·{' '}
-                                        <span
-                                            className={
-                                                r.participants &&
-                                                r.participants > r.capacity
-                                                    ? 'text-red-700'
-                                                    : ''
-                                            }
-                                        >
-                                            <Users className="inline size-3.5" />{' '}
-                                            {r.participants}/{r.capacity}
-                                        </span>
+                                        {r.start}–
+                                        {r.multiDay
+                                            ? `${r.endDateLabel} ${r.end}`
+                                            : r.end}
+                                        {r.participants !== null && (
+                                            <>
+                                                {' '}
+                                                ·{' '}
+                                                <Users className="inline size-3.5" />{' '}
+                                                {r.participants}
+                                            </>
+                                        )}
                                     </p>
+                                    <ul className="mt-1 flex flex-wrap gap-1 text-xs">
+                                        {r.lines.map((l) => (
+                                            <li
+                                                key={l.id}
+                                                className={`border px-1.5 py-0.5 ${l.mine ? 'border-amber-400 bg-amber-50 text-amber-900' : 'bg-white text-muted-foreground'}`}
+                                            >
+                                                {l.name}
+                                                {l.seats !== null &&
+                                                r.participants !== null &&
+                                                r.participants > l.seats ? (
+                                                    <span className="text-red-700">
+                                                        {' '}
+                                                        (seats {l.seats})
+                                                    </span>
+                                                ) : null}{' '}
+                                                ·{' '}
+                                                {l.mine
+                                                    ? 'Yours to decide'
+                                                    : l.approvalLabel}
+                                            </li>
+                                        ))}
+                                    </ul>
                                     <p className="text-xs text-muted-foreground">
                                         {r.organizer?.name}
                                         {r.department &&
@@ -208,9 +246,9 @@ export default function Approvals({
                         <thead>
                             <tr>
                                 <th>Reference</th>
-                                <th>Meeting</th>
+                                <th>Booking</th>
                                 <th>Date</th>
-                                <th>Hall</th>
+                                <th>Resources</th>
                                 <th>Decision</th>
                                 <th>By</th>
                                 <th>When</th>
@@ -233,7 +271,7 @@ export default function Approvals({
                                     <td className="whitespace-nowrap">
                                         {r.dateLabel} {r.start}
                                     </td>
-                                    <td>{r.hall.name}</td>
+                                    <td>{r.resourceLabel}</td>
                                     <td>
                                         <BookingStatusBadge
                                             status={r.decision!.status}

@@ -4,8 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Enums\BlockReason;
 use App\Models\Booking;
-use App\Models\Hall;
-use App\Models\HallBlock;
+use App\Models\Resource;
+use App\Models\ResourceBlock;
 use App\Models\User;
 use App\Services\BlockService;
 use App\Services\BookingService;
@@ -24,36 +24,36 @@ class BlockController extends Controller
     public function __construct(private readonly BlockService $blocks) {}
 
     /** The approved bookings a block would collide with, before saving it. */
-    public function check(Request $request, Hall $hall): JsonResponse
+    public function check(Request $request, Resource $resource): JsonResponse
     {
-        Gate::authorize('block', $hall);
-        $data = $this->validated($request, $hall);
+        Gate::authorize('block', $resource);
+        $data = $this->validated($request, $resource);
         /** @var User $user */
         $user = $request->user();
 
-        $affected = $this->blocks->affected($hall->id, $data['starts_at'], $data['ends_at']);
-        $pending = Booking::query()->where('hall_id', $hall->id)->where('status', 'pending')
-            ->overlapping($data['starts_at'], $data['ends_at'])->count();
+        $affected = $this->blocks->affected($resource, $data['quantity'], $data['starts_at'], $data['ends_at']);
+        $pending = Booking::query()->where('status', 'pending')
+            ->whereHas('lines', fn ($q) => $q->where('resource_id', $resource->id)->overlapping($data['starts_at'], $data['ends_at']))
+            ->count();
 
         return response()->json([
-            'affected' => $affected->load('hall', 'department')->map(fn (Booking $b) => Present::booking($b, $user)),
+            'affected' => $affected->load('lines.resource.type', 'department')->map(fn (Booking $b) => Present::booking($b, $user))->values(),
             'pending' => $pending,
         ]);
     }
 
-    public function store(Request $request, Hall $hall, BookingService $bookings): RedirectResponse
+    public function store(Request $request, Resource $resource, BookingService $bookings): RedirectResponse
     {
-        Gate::authorize('block', $hall);
-        $data = $this->validated($request, $hall);
+        Gate::authorize('block', $resource);
+        $data = $this->validated($request, $resource);
         $resolve = array_values(array_map('intval', (array) $request->input('resolve', [])));
         /** @var User $user */
         $user = $request->user();
 
-        $resolve === []
-            ? $this->blocks->create($user, $data)
-            : $this->blocks->createResolving($user, $data, $resolve, $bookings);
+        $this->blocks->create($user, $data, $resolve, $bookings);
 
-        $message = "{$hall->name} blocked from ".Clock::dateTime($data['starts_at']).' to '.Clock::dateTime($data['ends_at']).'.';
+        $what = $resource->isPooled() && $data['quantity'] !== null ? "{$data['quantity']} × {$resource->name}" : $resource->name;
+        $message = "{$what} blocked from ".Clock::dateTime($data['starts_at']).' to '.Clock::dateTime($data['ends_at']).'.';
         if ($resolve !== []) {
             $message .= ' '.count($resolve).' affected booking(s) were cancelled and their organizers notified.';
         }
@@ -61,25 +61,26 @@ class BlockController extends Controller
         return back()->with('success', $message);
     }
 
-    public function lift(Request $request, HallBlock $block): RedirectResponse
+    public function lift(Request $request, ResourceBlock $block): RedirectResponse
     {
-        Gate::authorize('block', $block->hall);
+        Gate::authorize('block', $block->resource);
         /** @var User $user */
         $user = $request->user();
         $this->blocks->lift($user, $block);
 
-        return back()->with('success', 'Block lifted. The hall can be booked for that period again.');
+        return back()->with('success', 'Block lifted. That period can be booked again.');
     }
 
     /**
-     * @return array{hall_id: int, reason: string, title: string, notes: string|null, starts_at: CarbonImmutable, ends_at: CarbonImmutable}
+     * @return array{resource_id: int, quantity: int|null, reason: string, title: string, notes: string|null, starts_at: CarbonImmutable, ends_at: CarbonImmutable}
      */
-    private function validated(Request $request, Hall $hall): array
+    private function validated(Request $request, Resource $resource): array
     {
         $v = $request->validate([
             'reason' => ['required', Rule::enum(BlockReason::class)],
             'title' => ['required', 'string', 'max:150'],
             'notes' => ['nullable', 'string', 'max:1000'],
+            'quantity' => ['nullable', 'integer', 'min:1', 'max:'.$resource->quantity],
             'start_date' => ['required', 'date_format:Y-m-d'],
             'start_time' => ['required', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
             'end_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:start_date'],
@@ -95,7 +96,8 @@ class BlockController extends Controller
         }
 
         return [
-            'hall_id' => $hall->id,
+            'resource_id' => $resource->id,
+            'quantity' => $resource->isPooled() && isset($v['quantity']) ? (int) $v['quantity'] : null,
             'reason' => $v['reason'],
             'title' => $v['title'],
             'notes' => $v['notes'] ?? null,

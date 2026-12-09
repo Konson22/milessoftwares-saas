@@ -19,13 +19,15 @@ final class Settings
 {
     public const NOTIFICATION_EVENTS = [
         'submitted' => 'Booking request submitted (to the organizer)',
-        'approval_request' => 'New approval request (to hall managers)',
+        'approval_request' => 'New approval request (to resource managers)',
         'approved' => 'Booking approved',
         'rejected' => 'Booking rejected',
         'modified' => 'Booking modified',
         'cancelled' => 'Booking cancelled',
-        'reminder' => 'Upcoming meeting reminder',
-        'closure' => 'Hall closure affecting a booking',
+        'reminder' => 'Upcoming booking reminder',
+        'closure' => 'Unavailability affecting a booking',
+        'slot_taken' => 'Requested slot given to another booking (to the organizer)',
+        'expired' => 'Request expired without a decision (to the organizer)',
     ];
 
     /**
@@ -88,7 +90,12 @@ final class Settings
                 ->all();
         });
 
-        return array_replace(self::defaults(), Arr::only($stored, array_keys(self::defaults())));
+        $defaults = self::defaults();
+        $settings = array_replace($defaults, Arr::only($stored, array_keys($defaults)));
+        // Events added after a workspace saved its switches start switched on.
+        $settings['notification_events'] = array_replace($defaults['notification_events'], (array) $settings['notification_events']);
+
+        return $settings;
     }
 
     public static function get(string $key): mixed

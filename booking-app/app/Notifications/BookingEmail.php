@@ -25,7 +25,7 @@ class BookingEmail extends Notification implements ShouldQueue
     public array $backoff = [30, 120];
 
     /**
-     * @param  array{event: string, title: string, message: string, booking_id: int|null, reference: string|null, url: string|null, lines?: list<string>, organization?: string, footer?: string|null}  $payload
+     * @param  array{event: string, title: string, message: string, booking_id: int|null, reference: string|null, url: string|null, lines?: list<string>, organization?: string, footer?: string|null, ics?: string|null}  $payload
      */
     public function __construct(public readonly array $payload)
     {
@@ -64,6 +64,15 @@ class BookingEmail extends Notification implements ShouldQueue
 
         if ($this->payload['url']) {
             $mail->action('Open booking', $this->payload['url']);
+        }
+
+        // A calendar invite (ADR-0043): Gmail, Outlook and Apple Mail offer
+        // to add it, or remove the event when the booking is cancelled.
+        if (! empty($this->payload['ics'])) {
+            $method = str_contains($this->payload['ics'], 'METHOD:CANCEL') ? 'CANCEL' : 'PUBLISH';
+            $mail->attachData($this->payload['ics'], ($this->payload['reference'] ?? 'booking').'.ics', [
+                'mime' => 'text/calendar; charset=utf-8; method='.$method,
+            ]);
         }
 
         return $mail->salutation((string) ($this->payload['footer'] ?? Settings::get('email_footer')));

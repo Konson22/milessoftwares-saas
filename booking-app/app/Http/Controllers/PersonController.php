@@ -5,8 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\AuditLog;
 use App\Models\Booking;
 use App\Models\Department;
-use App\Models\Hall;
 use App\Models\Member;
+use App\Models\Resource;
 use App\Models\User;
 use App\Support\Audit;
 use App\Support\Clock;
@@ -23,7 +23,7 @@ use Inertia\Response;
  * The workspace's Booking people. Who they are, whether they may sign in
  * and which roles they hold is decided in the workspace (Central's access
  * page); Booking keeps their department, phone and job title, and which
- * halls they manage.
+ * resources they manage.
  */
 class PersonController extends Controller
 {
@@ -48,15 +48,15 @@ class PersonController extends Controller
     public function show(Request $request, string $person): Response
     {
         $user = $this->person($person);
-        $user->load('member.department', 'managedHalls');
+        $user->load('member.department', 'managedResources');
 
         return Inertia::render('people/show', [
             'person' => Present::user($user) + [
                 'roles' => People::roleNames($user->id),
                 'permissions' => $user->permissions(),
-                'managedHalls' => $user->managedHalls->map(fn (Hall $h) => ['id' => $h->id, 'name' => $h->name])->values(),
+                'managedResources' => $user->managedResources->map(fn (Resource $r) => ['id' => $r->id, 'name' => $r->name])->values(),
                 'department_id' => $user->member?->department_id,
-                'halls' => $user->managedHalls->pluck('id')->values(),
+                'resources' => $user->managedResources->pluck('id')->values(),
             ],
             'stats' => [
                 'bookings' => Booking::query()->where('organizer_id', $user->id)->count(),
@@ -69,8 +69,8 @@ class PersonController extends Controller
                     'at' => Clock::dateTime($a->created_at), 'ip' => $a->ip_address,
                 ]),
             'departments' => Department::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
-            'halls' => Hall::query()->orderBy('name')->get(['id', 'name']),
-            'canAssignHalls' => $request->user()?->can('halls.manage') ?? false,
+            'resources' => Resource::query()->orderBy('name')->get(['id', 'name']),
+            'canAssignResources' => $request->user()?->can('resources.manage') ?? false,
             'accessUrl' => $this->accessUrl($request),
         ]);
     }
@@ -82,24 +82,24 @@ class PersonController extends Controller
             'department_id' => ['nullable', 'integer', Tenant::exists('departments')],
             'phone' => ['nullable', 'string', 'max:40'],
             'job_title' => ['nullable', 'string', 'max:120'],
-            'halls' => ['nullable', 'array'],
-            'halls.*' => ['integer', Tenant::exists('halls')],
+            'resources' => ['nullable', 'array'],
+            'resources.*' => ['integer', Tenant::exists('resources')],
         ]);
-        $assignsHalls = $request->has('halls') && ($request->user()?->can('halls.manage') ?? false);
+        $assignsResources = $request->has('resources') && ($request->user()?->can('resources.manage') ?? false);
 
-        DB::transaction(function () use ($user, $v, $assignsHalls) {
+        DB::transaction(function () use ($user, $v, $assignsResources) {
             $member = Member::query()->firstOrNew(['user_id' => $user->id]);
             $member->fill(array_intersect_key($v, array_flip(['department_id', 'phone', 'job_title'])));
             [$old, $new] = Audit::diff($member);
 
-            if ($assignsHalls) {
-                $oldHalls = $user->managedHalls()->pluck('halls.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
-                $halls = array_values(array_unique(array_map('intval', (array) ($v['halls'] ?? []))));
-                sort($halls);
-                if ($oldHalls !== $halls) {
-                    $user->managedHalls()->sync($halls);
-                    $old['managed_halls'] = $oldHalls;
-                    $new['managed_halls'] = $halls;
+            if ($assignsResources) {
+                $oldResources = $user->managedResources()->pluck('resources.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+                $resources = array_values(array_unique(array_map('intval', (array) ($v['resources'] ?? []))));
+                sort($resources);
+                if ($oldResources !== $resources) {
+                    $user->managedResources()->sync($resources);
+                    $old['managed_resources'] = $oldResources;
+                    $new['managed_resources'] = $resources;
                 }
             }
 

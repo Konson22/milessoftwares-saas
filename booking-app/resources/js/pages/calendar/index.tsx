@@ -24,13 +24,24 @@ import {
 } from '@/components/ui';
 import { fromMinutes, isoParts, query, toMinutes } from '@/lib/format';
 import { getJson } from '@/lib/http';
-import type { BookingRow, HallSummary, Option } from '@/types';
+import type {
+    BookingRow,
+    Option,
+    ResourceKind,
+    ResourceSummary,
+} from '@/types';
 import { appUrl } from '@/lib/url';
 
 type Props = {
-    halls: HallSummary[];
+    resources: ResourceSummary[];
+    types: { id: number; name: string; kind: ResourceKind }[];
     departments: Option[];
-    initial: { hall: number | null; view: string | null; date: string | null };
+    initial: {
+        resource: number | null;
+        type: number | null;
+        view: string | null;
+        date: string | null;
+    };
     canBook: boolean;
 };
 
@@ -38,7 +49,8 @@ type Selected =
     | { kind: 'booking'; booking: BookingRow }
     | {
           kind: 'block';
-          hall: { id: number; name: string };
+          resource: { id: number; name: string };
+          units: number | null;
           reason: string;
           title: string;
           notes: string | null;
@@ -51,19 +63,23 @@ const VIEWS = [
     'timeGridWeek',
     'timeGridDay',
     'listWeek',
-    'halls',
+    'resources',
 ] as const;
 type View = (typeof VIEWS)[number];
 
 export default function CalendarPage({
-    halls,
+    resources,
+    types,
     departments,
     initial,
     canBook,
 }: Props) {
     const { organization } = usePage().props;
-    const [hall, setHall] = useState<string>(
-        initial.hall ? String(initial.hall) : '',
+    const [resource, setResource] = useState<string>(
+        initial.resource ? String(initial.resource) : '',
+    );
+    const [type, setType] = useState<string>(
+        initial.type ? String(initial.type) : '',
     );
     const [department, setDepartment] = useState('');
     const [status, setStatus] = useState('pending,approved,completed');
@@ -89,10 +105,10 @@ export default function CalendarPage({
     // Refetch when a filter changes.
     useEffect(() => {
         calendar.current?.getApi().refetchEvents();
-    }, [hall, department, status, q]);
+    }, [resource, type, department, status, q]);
 
     useEffect(() => {
-        if (view !== 'halls') {
+        if (view !== 'resources') {
             calendar.current?.getApi().changeView(view);
         }
     }, [view]);
@@ -101,10 +117,10 @@ export default function CalendarPage({
         async (info: EventSourceFuncArg) =>
             getJson<never[]>(
                 appUrl(
-                    `/calendar/events${query({ start: info.startStr, end: info.endStr, hall, department, status, q })}`,
+                    `/calendar/events${query({ start: info.startStr, end: info.endStr, resource, type, department, status, q })}`,
                 ),
             ),
-        [hall, department, status, q],
+        [resource, type, department, status, q],
     );
 
     const open = (s: Selected) => {
@@ -117,7 +133,8 @@ export default function CalendarPage({
         if (p.kind === 'block') {
             open({
                 kind: 'block',
-                hall: p.hall as { id: number; name: string },
+                resource: p.resource as { id: number; name: string },
+                units: (p.units as number | null) ?? null,
                 reason: p.reason as string,
                 title: arg.event.title,
                 notes: (p.notes as string) ?? null,
@@ -136,18 +153,23 @@ export default function CalendarPage({
         const start = isoParts(
             arg.startStr.length > 10 ? arg.startStr : `${arg.startStr}T09:00`,
         );
-        const end = arg.allDay ? { time: '10:00' } : isoParts(arg.endStr);
+        const end = arg.allDay
+            ? { date: start.date, time: '10:00' }
+            : isoParts(arg.endStr);
         router.visit(
             appUrl(
-                `/bookings/create${query({ hall, date: start.date, start: start.time, end: end.time })}`,
+                `/bookings/create${query({ resource, date: start.date, start: start.time, end_date: end.date, end: end.time })}`,
             ),
         );
     };
 
-    const hallName = useMemo(
-        () => halls.find((h) => String(h.id) === hall)?.name,
-        [hall, halls],
+    const resourceName = useMemo(
+        () => resources.find((r) => String(r.id) === resource)?.name,
+        [resource, resources],
     );
+    const listed = type
+        ? resources.filter((r) => String(r.typeId) === type)
+        : resources;
 
     return (
         <>
@@ -162,7 +184,9 @@ export default function CalendarPage({
                 actions={
                     canBook && (
                         <Link
-                            href={appUrl(`/bookings/create${query({ hall })}`)}
+                            href={appUrl(
+                                `/bookings/create${query({ resource })}`,
+                            )}
                             className="inline-flex h-8 items-center gap-1.5 bg-primary px-3 text-sm font-medium text-white hover:bg-blue-700"
                         >
                             <CalendarPlus className="size-4" /> New booking
@@ -173,16 +197,34 @@ export default function CalendarPage({
             <Panel>
                 <PanelToolbar className="flex flex-wrap items-end gap-2">
                     <label className="grid gap-0.5 text-xs text-muted-foreground">
-                        Hall
+                        Type
                         <Select
-                            value={hall}
-                            onChange={(e) => setHall(e.target.value)}
+                            value={type}
+                            onChange={(e) => {
+                                setType(e.target.value);
+                                setResource('');
+                            }}
+                            className="w-44"
+                        >
+                            <option value="">All types</option>
+                            {types.map((t) => (
+                                <option key={t.id} value={t.id}>
+                                    {t.name}
+                                </option>
+                            ))}
+                        </Select>
+                    </label>
+                    <label className="grid gap-0.5 text-xs text-muted-foreground">
+                        Resource
+                        <Select
+                            value={resource}
+                            onChange={(e) => setResource(e.target.value)}
                             className="w-52"
                         >
-                            <option value="">All halls</option>
-                            {halls.map((h) => (
-                                <option key={h.id} value={h.id}>
-                                    {h.name}
+                            <option value="">All</option>
+                            {listed.map((r) => (
+                                <option key={r.id} value={r.id}>
+                                    {r.name}
                                 </option>
                             ))}
                         </Select>
@@ -216,7 +258,7 @@ export default function CalendarPage({
                                 Confirmed only
                             </option>
                             <option value="pending">Pending only</option>
-                            <option value="pending,approved,completed,rejected,cancelled">
+                            <option value="pending,approved,completed,rejected,cancelled,expired">
                                 Everything (incl. cancelled)
                             </option>
                         </Select>
@@ -226,7 +268,7 @@ export default function CalendarPage({
                         <TextInput
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
-                            placeholder="Meeting title"
+                            placeholder="Booking title"
                             className="w-48"
                         />
                     </label>
@@ -241,7 +283,7 @@ export default function CalendarPage({
                                 ['timeGridWeek', 'Week'],
                                 ['dayGridMonth', 'Month'],
                                 ['listWeek', 'List'],
-                                ['halls', 'All halls'],
+                                ['resources', 'Schedule'],
                             ] as [View, string][]
                         ).map(([v, label]) => (
                             <button
@@ -257,8 +299,9 @@ export default function CalendarPage({
                     </div>
                 </PanelToolbar>
                 <Legend />
-                {view === 'halls' ? (
-                    <HallSchedule
+                {view === 'resources' ? (
+                    <ResourceSchedule
+                        type={type}
                         date={date}
                         setDate={setDate}
                         onOpen={open}
@@ -314,8 +357,8 @@ export default function CalendarPage({
                             }
                             dayMaxEvents={4}
                             noEventsText={
-                                hallName
-                                    ? `No bookings for ${hallName} in this period.`
+                                resourceName
+                                    ? `No bookings for ${resourceName} in this period.`
                                     : 'No bookings in this period.'
                             }
                         />
@@ -346,8 +389,8 @@ function renderEvent(arg: EventContentArg) {
                 {p.isConfidential && <Lock className="mr-0.5 inline size-3" />}
                 {arg.event.title}
             </div>
-            {p.kind === 'booking' && p.hall && (
-                <div className="truncate text-[11px]">{p.hall.name}</div>
+            {p.kind === 'booking' && p.resourceLabel && (
+                <div className="truncate text-[11px]">{p.resourceLabel}</div>
             )}
         </div>
     );
@@ -358,7 +401,7 @@ function Legend() {
         ['ev-approved', 'Approved'],
         ['ev-pending', 'Pending (not confirmed)'],
         ['ev-completed', 'Completed'],
-        ['ev-cancelled', 'Cancelled / rejected'],
+        ['ev-cancelled', 'Cancelled / rejected / expired'],
         ['ev-block', 'Unavailable (maintenance, closure)'],
     ];
     return (
@@ -389,7 +432,12 @@ function EventDetail({
                 <h2 className="text-lg font-semibold">{selected.title}</h2>
                 <DefinitionList
                     items={[
-                        ['Hall', selected.hall.name],
+                        [
+                            'Resource',
+                            selected.units
+                                ? `${selected.resource.name} (${selected.units} units)`
+                                : selected.resource.name,
+                        ],
                         ['Reason', selected.reason],
                         [
                             'From',
@@ -400,7 +448,7 @@ function EventDetail({
                     ]}
                 />
                 <p className="text-sm text-muted-foreground">
-                    The hall cannot be booked during this period.
+                    It cannot be booked during this period.
                 </p>
             </div>
         );
@@ -414,8 +462,13 @@ function EventDetail({
             </div>
             <DefinitionList
                 items={[
-                    ['Hall', b.hall.name],
-                    ['When', `${b.dateLabel}, ${b.start}–${b.end}`],
+                    ['Resources', b.resourceLabel],
+                    [
+                        'When',
+                        b.multiDay
+                            ? `${b.dateLabel} ${b.start} – ${b.endDateLabel} ${b.end}`
+                            : `${b.dateLabel}, ${b.start}–${b.end}`,
+                    ],
                     ...(b.visibility !== 'occupancy'
                         ? ([
                               ['Organizer', b.organizer?.name],
@@ -433,7 +486,7 @@ function EventDetail({
             />
             {b.visibility === 'occupancy' && (
                 <p className="text-sm text-muted-foreground">
-                    Details of this booking are not shared with you; the hall is
+                    Details of this booking are not shared with you; it is
                     reserved for this time.
                 </p>
             )}
@@ -460,11 +513,12 @@ function EventDetail({
     );
 }
 
-type ScheduleHall = HallSummary & {
+type ScheduleRow = ResourceSummary & {
     hours: { opens: string; closes: string } | null;
-    bookings: BookingRow[];
+    bookings: (BookingRow & { quantity: number })[];
     blocks: {
         id: number;
+        units: number | null;
         title: string;
         reason: string;
         startsAt: string;
@@ -472,13 +526,15 @@ type ScheduleHall = HallSummary & {
     }[];
 };
 
-/** One day across every hall: a row per hall on a shared time axis. */
-function HallSchedule({
+/** One day across every resource: a row each on a shared time axis. */
+function ResourceSchedule({
+    type,
     date,
     setDate,
     onOpen,
     canBook,
 }: {
+    type: string;
     date: string;
     setDate: (d: string) => void;
     onOpen: (s: Selected) => void;
@@ -486,14 +542,14 @@ function HallSchedule({
 }) {
     const [data, setData] = useState<{
         date: string;
-        halls: ScheduleHall[];
+        resources: ScheduleRow[];
     } | null>(null);
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
         const controller = new AbortController();
-        getJson<{ date: string; halls: ScheduleHall[] }>(
-            appUrl(`/calendar/schedule?date=${date}`),
+        getJson<{ date: string; resources: ScheduleRow[] }>(
+            appUrl(`/calendar/schedule${query({ date, type })}`),
             controller.signal,
         )
             .then((d) => {
@@ -506,7 +562,7 @@ function HallSchedule({
                     setError('Could not load the schedule.'),
             );
         return () => controller.abort();
-    }, [date]);
+    }, [date, type]);
 
     const START = 6 * 60;
     const END = 21 * 60;
@@ -583,7 +639,7 @@ function HallSchedule({
                                 </span>
                             ))}
                         </div>
-                        {data.halls.map((h) => {
+                        {data.resources.map((h) => {
                             const openL = h.hours
                                 ? ((Math.max(toMinutes(h.hours.opens), START) -
                                       START) /
@@ -600,13 +656,18 @@ function HallSchedule({
                                 <div key={h.id} className="flex border-b">
                                     <div className="w-44 shrink-0 px-2 py-2 text-sm">
                                         <Link
-                                            href={appUrl(`/halls/${h.id}`)}
+                                            href={appUrl(`/resources/${h.id}`)}
                                             className="font-medium hover:underline"
                                         >
                                             {h.name}
                                         </Link>
                                         <p className="text-xs text-muted-foreground">
-                                            {h.capacity} seats ·{' '}
+                                            {h.pooled
+                                                ? `${h.quantity} units`
+                                                : h.seats
+                                                  ? `${h.seats} seats`
+                                                  : h.type}{' '}
+                                            ·{' '}
                                             {h.hours
                                                 ? `${h.hours.opens}–${h.hours.closes}`
                                                 : 'Closed'}
@@ -635,7 +696,7 @@ function HallSchedule({
                                                 onClick={() =>
                                                     router.visit(
                                                         appUrl(
-                                                            `/bookings/create${query({ hall: h.id, date })}`,
+                                                            `/bookings/create${query({ resource: h.id, date })}`,
                                                         ),
                                                     )
                                                 }
@@ -657,10 +718,11 @@ function HallSchedule({
                                                     onClick={() =>
                                                         onOpen({
                                                             kind: 'block',
-                                                            hall: {
+                                                            resource: {
                                                                 id: h.id,
                                                                 name: h.name,
                                                             },
+                                                            units: x.units,
                                                             reason: x.reason,
                                                             title: `${x.reason}: ${x.title}`,
                                                             notes: null,
@@ -709,6 +771,8 @@ function HallSchedule({
                                                         {b.start}–{b.end}
                                                     </span>
                                                     <span className="block truncate font-medium">
+                                                        {h.pooled &&
+                                                            `${b.quantity}× `}
                                                         {b.title}
                                                     </span>
                                                 </button>
@@ -720,7 +784,7 @@ function HallSchedule({
                         })}
                     </div>
                     <p className="mt-2 text-xs text-muted-foreground">
-                        White = open hours, grey = closed. Confirmed meetings on
+                        White = open hours, grey = closed. Confirmed bookings on
                         the upper band, pending requests on the lower band.
                         Click an open slot to book.
                     </p>

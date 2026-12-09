@@ -29,7 +29,7 @@ class BookingConflict extends RuntimeException
     {
         return new self([[
             'code' => 'conflict',
-            'message' => 'Someone else reserved this hall for an overlapping time a moment ago. Choose another time or hall.',
+            'message' => 'Someone else reserved this for an overlapping time a moment ago. Choose another time or resource.',
         ]]);
     }
 

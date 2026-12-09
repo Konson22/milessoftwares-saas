@@ -268,7 +268,7 @@ function Organization({ settings, timezones, logo }: Props) {
                 </div>
                 <fieldset>
                     <legend className="mb-1 text-xs font-medium">
-                        Working days (defaults for new halls)
+                        Working days (defaults for new resources)
                     </legend>
                     <div className="flex flex-wrap gap-3">
                         {WEEKDAYS.map((w) => (
@@ -448,7 +448,7 @@ function BookingRules({ settings, policies }: Props) {
         >
             <div className="grid gap-3 sm:grid-cols-2">
                 <Field
-                    label="Default approval policy for new halls"
+                    label="Default approval policy for new resources"
                     error={e.default_approval_policy}
                 >
                     <Select
@@ -554,7 +554,7 @@ function BookingRules({ settings, policies }: Props) {
                     onChange={(x) => set('auto_complete', x.target.checked)}
                 />
                 <Checkbox
-                    label="Show meeting titles and organizers of others' bookings to staff (otherwise staff see only that a hall is reserved)"
+                    label="Show meeting titles and organizers of others' bookings to staff (otherwise staff see only that a resource is reserved)"
                     checked={Boolean(d.show_titles_to_staff)}
                     onChange={(x) =>
                         set('show_titles_to_staff', x.target.checked)

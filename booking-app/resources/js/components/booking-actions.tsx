@@ -197,8 +197,9 @@ function CancelForm({
             }}
         >
             <p className="text-sm text-muted-foreground">
-                The hall becomes available again. The cancellation is recorded
-                and cannot be undone.{policyNote ? ` ${policyNote}` : ''}
+                What it booked becomes available again. The cancellation is
+                recorded and cannot be undone.
+                {policyNote ? ` ${policyNote}` : ''}
             </p>
             {recurring && (
                 <Field label="Cancel">

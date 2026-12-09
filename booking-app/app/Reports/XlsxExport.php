@@ -48,7 +48,7 @@ final class XlsxExport
             $writer->addRow(Row::fromValues([$note]));
         }
         $writer->addRow(Row::fromValues(['']));
-        $writer->addRow(Row::fromValues(['Miles Booking — Meeting Hall Booking System (Miles Softwares)']));
+        $writer->addRow(Row::fromValues(['Miles Booking (Miles Global Softwares)']));
 
         $writer->close();
 

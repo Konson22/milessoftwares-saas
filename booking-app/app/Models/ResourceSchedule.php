@@ -5,15 +5,15 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * Opening hours for one weekday, in the organization's time zone.
+ * Opening hours for one weekday, in the workspace time zone.
  *
  * @property int $id
- * @property int $hall_id
+ * @property int $resource_id
  * @property int $weekday
  * @property string $opens_at
  * @property string $closes_at
  */
-class HallSchedule extends Model
+class ResourceSchedule extends Model
 {
     public $timestamps = false;
 

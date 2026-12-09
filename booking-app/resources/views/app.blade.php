@@ -3,7 +3,7 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <meta name="description" content="Miles Booking: meeting hall booking by Miles Global Softwares">
+        <meta name="description" content="Miles Booking: rooms, vehicles and equipment booking by Miles Global Softwares">
 
         <style>
             html { background-color: #f4f6fa; }

@@ -5,8 +5,8 @@ namespace App\Services;
 use App\Enums\BookingStatus;
 use App\Exceptions\BookingConflict;
 use App\Models\Booking;
-use App\Models\Hall;
-use App\Models\HallBlock;
+use App\Models\Resource;
+use App\Models\ResourceBlock;
 use App\Models\User;
 use App\Support\Audit;
 use App\Support\Clock;
@@ -16,55 +16,88 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Hall unavailability (maintenance, cleaning, closures). A block over
- * approved bookings is refused until each one is resolved explicitly: the
- * manager lists them in $resolve to have them cancelled with the block's
- * reason (and their organizers told). Pending requests in the period are
- * left pending but cannot be approved while the block stands (trigger).
+ * \App\Models\Resource unavailability (maintenance, repair, closure). A block that would
+ * take units approved bookings need is refused until the manager resolves
+ * them explicitly: the bookings listed in $resolve are cancelled with the
+ * block's reason (and their organizers told). Pending requests in the
+ * period stay pending; they cannot be approved while the block stands.
  */
 final class BlockService
 {
-    public function __construct(private readonly Notifier $notifier) {}
+    public function __construct(
+        private readonly Availability $availability,
+        private readonly Notifier $notifier,
+    ) {}
 
     /**
-     * Approved bookings a block over [from, to) would collide with.
+     * Approved bookings of the resource during [from, to): the ones a block
+     * collides with (for a pooled resource: when the units left are not
+     * enough for them).
      *
      * @return Collection<int, Booking>
      */
-    public function affected(int $hallId, CarbonImmutable $from, CarbonImmutable $to, ?int $ignoreBlockId = null): Collection
+    public function affected(Resource $resource, ?int $units, CarbonImmutable $from, CarbonImmutable $to): Collection
     {
-        return Booking::query()->with('organizer')->where('hall_id', $hallId)
+        $overlapping = Booking::query()->with('organizer', 'lines.resource')
             ->where('status', BookingStatus::Approved->value)
-            ->overlapping($from, $to)->orderBy('starts_at')->get();
+            ->whereHas('lines', fn ($q) => $q->where('resource_id', $resource->id)->overlapping($from, $to))
+            ->orderBy('starts_at')->get();
+
+        if (! $resource->isPooled() || $overlapping->isEmpty()) {
+            return $overlapping;
+        }
+
+        $taken = $units === null ? $resource->quantity : min($units, $resource->quantity);
+
+        return $taken <= $this->availability->freeUnits($resource, $from, $to) ? new Collection : $overlapping;
     }
 
     /**
-     * @param  array{hall_id: int, reason: string, title: string, notes?: string|null, starts_at: CarbonImmutable, ends_at: CarbonImmutable}  $data
+     * @param  array{resource_id: int, quantity: int|null, reason: string, title: string, notes?: string|null, starts_at: CarbonImmutable, ends_at: CarbonImmutable}  $data
      * @param  list<int>  $resolve  approved bookings to cancel because of the block
      */
-    public function create(User $actor, array $data, array $resolve = []): HallBlock
+    public function create(User $actor, array $data, array $resolve = [], ?BookingService $bookings = null): ResourceBlock
     {
         try {
-            return DB::transaction(function () use ($actor, $data, $resolve) {
-                $hall = Hall::query()->whereKey($data['hall_id'])->lockForUpdate()->firstOrFail();
-                $affected = $this->affected($hall->id, $data['starts_at'], $data['ends_at']);
+            return DB::transaction(function () use ($actor, $data, $resolve, $bookings) {
+                $resource = Resource::query()->whereKey($data['resource_id'])->lockForUpdate()->firstOrFail();
+                $units = $resource->isPooled() ? $data['quantity'] : null;
 
-                $unresolved = $affected->reject(fn (Booking $b) => in_array($b->id, $resolve, true));
+                if ($resolve !== [] && $bookings !== null) {
+                    $chosen = $this->affected($resource, $units, $data['starts_at'], $data['ends_at'])
+                        ->filter(fn (Booking $b) => in_array($b->id, $resolve, true));
+                    foreach ($chosen as $booking) {
+                        $bookings->cancel($actor, $booking, 'Unavailable: '.$data['title']);
+                    }
+                }
+
+                $unresolved = $this->affected($resource, $units, $data['starts_at'], $data['ends_at']);
                 if ($unresolved->isNotEmpty()) {
                     throw new BookingConflict(array_values($unresolved->map(fn (Booking $b) => [
                         'code' => 'affected',
-                        'message' => "{$b->reference} “{$b->title}” ({$b->organizer->name}) is approved for ".Clock::dateTime($b->starts_at).'–'.Clock::time($b->ends_at).'. Resolve it before blocking this period.',
+                        'message' => "{$b->reference} “{$b->title}” ({$b->organizer->name}) is approved for ".Clock::dateTime($b->starts_at).'–'.Clock::dateTime($b->ends_at).'. Resolve it before blocking this period.',
                     ])->all()));
                 }
 
-                $block = HallBlock::query()->create([
-                    ...collect($data)->only(['hall_id', 'reason', 'title', 'notes'])->all(),
+                $block = ResourceBlock::query()->create([
+                    'resource_id' => $resource->id,
+                    'quantity' => $units,
+                    'reason' => $data['reason'],
+                    'title' => $data['title'],
+                    'notes' => $data['notes'] ?? null,
                     'starts_at' => $data['starts_at'],
                     'ends_at' => $data['ends_at'],
                     'created_by' => $actor->id,
                 ]);
 
-                Audit::record('block.created', $block, null, $this->snapshot($block, $hall), $hall->name.': '.$block->title);
+                Audit::record('block.created', $block, null, $this->snapshot($block, $resource), $resource->name.': '.$block->title);
+
+                // Pending requests in the period are told (they cannot be
+                // approved while the block stands).
+                Booking::query()->where('status', BookingStatus::Pending->value)
+                    ->whereHas('lines', fn ($q) => $q->where('resource_id', $resource->id)->overlapping($data['starts_at'], $data['ends_at']))
+                    ->get()
+                    ->each(fn (Booking $b) => $this->notifier->booking('closure', $b, $actor, $data['title']));
 
                 return $block;
             });
@@ -76,55 +109,26 @@ final class BlockService
         }
     }
 
-    /**
-     * Cancels the approved bookings the manager chose to resolve, then
-     * writes the block, in one transaction.
-     *
-     * @param  array{hall_id: int, reason: string, title: string, notes?: string|null, starts_at: CarbonImmutable, ends_at: CarbonImmutable}  $data
-     * @param  list<int>  $resolve
-     */
-    public function createResolving(User $actor, array $data, array $resolve, BookingService $bookings): HallBlock
-    {
-        return DB::transaction(function () use ($actor, $data, $resolve, $bookings) {
-            Hall::query()->whereKey($data['hall_id'])->lockForUpdate()->firstOrFail();
-            $affected = $this->affected((int) $data['hall_id'], $data['starts_at'], $data['ends_at'])
-                ->filter(fn (Booking $b) => in_array($b->id, $resolve, true));
-
-            foreach ($affected as $booking) {
-                $bookings->cancel($actor, $booking, 'Hall unavailable: '.$data['title']);
-            }
-
-            $block = $this->create($actor, $data, $resolve);
-
-            // Pending requests in the period stay pending (they cannot be
-            // approved while the block stands); their organizers are told.
-            Booking::query()->where('hall_id', $data['hall_id'])->where('status', BookingStatus::Pending->value)
-                ->overlapping($data['starts_at'], $data['ends_at'])->get()
-                ->each(fn (Booking $b) => $this->notifier->booking('closure', $b, $actor, $data['title']));
-
-            return $block;
-        });
-    }
-
-    public function lift(User $actor, HallBlock $block): void
+    public function lift(User $actor, ResourceBlock $block): void
     {
         DB::transaction(function () use ($actor, $block) {
-            $block = HallBlock::query()->lockForUpdate()->findOrFail($block->id);
+            $block = ResourceBlock::query()->with('resource')->lockForUpdate()->findOrFail($block->id);
             if ($block->cancelled_at !== null) {
                 return;
             }
             $block->forceFill(['cancelled_at' => now(), 'cancelled_by' => $actor->id])->save();
-            Audit::record('block.lifted', $block, ['cancelled_at' => null], ['cancelled_at' => Clock::iso($block->cancelled_at)], $block->hall->name.': '.$block->title);
+            Audit::record('block.lifted', $block, ['cancelled_at' => null], ['cancelled_at' => Clock::iso($block->cancelled_at)], $block->resource->name.': '.$block->title);
         });
     }
 
     /**
      * @return array<string, mixed>
      */
-    private function snapshot(HallBlock $block, Hall $hall): array
+    private function snapshot(ResourceBlock $block, Resource $resource): array
     {
         return [
-            'hall' => $hall->name,
+            'resource' => $resource->name,
+            'units' => $block->quantity,
             'reason' => $block->reason->value,
             'title' => $block->title,
             'starts_at' => Clock::iso($block->starts_at),

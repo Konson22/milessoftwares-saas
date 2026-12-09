@@ -6,14 +6,15 @@ use App\Http\Controllers\BlockController;
 use App\Http\Controllers\BookingController;
 use App\Http\Controllers\BrandingController;
 use App\Http\Controllers\CalendarController;
+use App\Http\Controllers\CalendarFeedController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DepartmentController;
-use App\Http\Controllers\EquipmentController;
-use App\Http\Controllers\HallController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PersonController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\ResourceController;
+use App\Http\Controllers\ResourceTypeController;
 use App\Http\Controllers\SettingsController;
 use Illuminate\Support\Facades\Route;
 use Miles\PlatformClient\PlatformConfig;
@@ -45,6 +46,11 @@ Route::prefix(app(PlatformConfig::class)->path())->middleware(['web', 'platform'
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
 
+    // Calendar subscription links (ADR-0043): each person manages their own.
+    Route::post('/calendar-feeds', [CalendarFeedController::class, 'store'])->name('calendar-feeds.store');
+    Route::post('/calendar-feeds/{feed}/reset', [CalendarFeedController::class, 'reset'])->name('calendar-feeds.reset');
+    Route::delete('/calendar-feeds/{feed}', [CalendarFeedController::class, 'destroy'])->name('calendar-feeds.destroy');
+
     // Calendar
     Route::middleware('can:calendar.view')->group(function () {
         Route::get('/calendar', [CalendarController::class, 'index'])->name('calendar');
@@ -69,25 +75,25 @@ Route::prefix(app(PlatformConfig::class)->path())->middleware(['web', 'platform'
     // Approvals
     Route::get('/approvals', [ApprovalController::class, 'index'])->name('approvals.index');
 
-    // Halls
-    Route::get('/halls', [HallController::class, 'index'])->name('halls.index');
-    Route::get('/halls/create', [HallController::class, 'create'])->name('halls.create');
-    Route::post('/halls', [HallController::class, 'store'])->name('halls.store');
-    Route::get('/halls/{hall}', [HallController::class, 'show'])->name('halls.show');
-    Route::get('/halls/{hall}/edit', [HallController::class, 'edit'])->name('halls.edit');
-    Route::put('/halls/{hall}', [HallController::class, 'update'])->name('halls.update');
-    Route::post('/halls/{hall}/photos', [HallController::class, 'addPhoto'])->name('halls.photos.store');
-    Route::delete('/halls/{hall}/photos/{photo}', [HallController::class, 'removePhoto'])->name('halls.photos.destroy');
-    Route::get('/halls/{hall}/photos/{photo}', [HallController::class, 'photo'])->name('halls.photos.show');
-    Route::post('/halls/{hall}/blocks/check', [BlockController::class, 'check'])->name('halls.blocks.check');
-    Route::post('/halls/{hall}/blocks', [BlockController::class, 'store'])->name('halls.blocks.store');
+    // Resources: spaces and assets (ADR-0042)
+    Route::get('/resources', [ResourceController::class, 'index'])->name('resources.index');
+    Route::get('/resources/create', [ResourceController::class, 'create'])->name('resources.create');
+    Route::post('/resources', [ResourceController::class, 'store'])->name('resources.store');
+    Route::get('/resources/{resource}', [ResourceController::class, 'show'])->whereNumber('resource')->name('resources.show');
+    Route::get('/resources/{resource}/edit', [ResourceController::class, 'edit'])->name('resources.edit');
+    Route::put('/resources/{resource}', [ResourceController::class, 'update'])->name('resources.update');
+    Route::post('/resources/{resource}/photos', [ResourceController::class, 'addPhoto'])->name('resources.photos.store');
+    Route::delete('/resources/{resource}/photos/{photo}', [ResourceController::class, 'removePhoto'])->name('resources.photos.destroy');
+    Route::get('/resources/{resource}/photos/{photo}', [ResourceController::class, 'photo'])->name('resources.photos.show');
+    Route::post('/resources/{resource}/blocks/check', [BlockController::class, 'check'])->name('resources.blocks.check');
+    Route::post('/resources/{resource}/blocks', [BlockController::class, 'store'])->name('resources.blocks.store');
     Route::post('/blocks/{block}/lift', [BlockController::class, 'lift'])->name('blocks.lift');
 
-    // Equipment catalog (facilities)
-    Route::middleware('can:halls.manage')->group(function () {
-        Route::get('/equipment', [EquipmentController::class, 'index'])->name('equipment.index');
-        Route::post('/equipment', [EquipmentController::class, 'store'])->name('equipment.store');
-        Route::put('/equipment/{equipment}', [EquipmentController::class, 'update'])->name('equipment.update');
+    // Resource types (what the workspace books, with their defaults)
+    Route::middleware('can:resources.manage')->group(function () {
+        Route::get('/resource-types', [ResourceTypeController::class, 'index'])->name('resource-types.index');
+        Route::post('/resource-types', [ResourceTypeController::class, 'store'])->name('resource-types.store');
+        Route::put('/resource-types/{type}', [ResourceTypeController::class, 'update'])->name('resource-types.update');
     });
 
     // Departments
@@ -124,4 +130,11 @@ Route::prefix(app(PlatformConfig::class)->path())->middleware(['web', 'platform'
         Route::put('/settings/{section}', [SettingsController::class, 'update'])->whereIn('section', ['organization', 'booking', 'notifications'])->name('settings.update');
         Route::post('/settings/logo', [SettingsController::class, 'logo'])->name('settings.logo');
     });
+});
+
+// The feeds calendar apps fetch: no session (they cannot sign in), only the
+// workspace from the host and the secret in the link.
+Route::prefix(app(PlatformConfig::class)->path())->middleware(['platform.tenant', 'throttle:60,1'])->group(function () {
+    Route::get('/feeds/{token}.ics', [CalendarFeedController::class, 'show'])
+        ->where('token', '[A-Za-z0-9]{48}')->name('calendar-feeds.show');
 });

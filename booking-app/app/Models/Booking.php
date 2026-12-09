@@ -10,7 +10,6 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Miles\PlatformClient\Tenancy\BelongsToTenant;
 
@@ -19,7 +18,6 @@ use Miles\PlatformClient\Tenancy\BelongsToTenant;
  * @property string $organization_id
  * @property string $reference
  * @property int|null $series_id
- * @property int $hall_id
  * @property string $organizer_id
  * @property int|null $department_id
  * @property string $created_by
@@ -27,9 +25,7 @@ use Miles\PlatformClient\Tenancy\BelongsToTenant;
  * @property string|null $purpose
  * @property CarbonImmutable $starts_at
  * @property CarbonImmutable $ends_at
- * @property CarbonImmutable $blocked_until
- * @property int $participants
- * @property string|null $additional_requirements
+ * @property int|null $participants
  * @property string|null $remarks
  * @property bool $is_confidential
  * @property BookingStatus $status
@@ -45,14 +41,13 @@ use Miles\PlatformClient\Tenancy\BelongsToTenant;
  * @property bool $is_series_exception
  * @property CarbonImmutable $created_at
  * @property CarbonImmutable $updated_at
- * @property-read Hall $hall
  * @property-read User $organizer
  * @property-read User $creator
  * @property-read User|null $decider
  * @property-read User|null $canceller
  * @property-read Department|null $department
  * @property-read BookingSeries|null $series
- * @property-read Collection<int, Equipment> $equipment
+ * @property-read Collection<int, BookingLine> $lines
  */
 class Booking extends Model
 {
@@ -62,8 +57,8 @@ class Booking extends Model
     use HasFactory;
 
     protected $fillable = [
-        'reference', 'series_id', 'hall_id', 'organizer_id', 'department_id', 'created_by', 'title', 'purpose',
-        'starts_at', 'ends_at', 'blocked_until', 'participants', 'additional_requirements', 'remarks',
+        'reference', 'series_id', 'organizer_id', 'department_id', 'created_by', 'title', 'purpose',
+        'starts_at', 'ends_at', 'participants', 'remarks',
         'is_confidential', 'status', 'is_series_exception',
     ];
 
@@ -73,7 +68,6 @@ class Booking extends Model
             'status' => BookingStatus::class,
             'starts_at' => 'immutable_datetime',
             'ends_at' => 'immutable_datetime',
-            'blocked_until' => 'immutable_datetime',
             'decided_at' => 'immutable_datetime',
             'cancelled_at' => 'immutable_datetime',
             'completed_at' => 'immutable_datetime',
@@ -83,12 +77,6 @@ class Booking extends Model
             'is_confidential' => 'boolean',
             'is_series_exception' => 'boolean',
         ];
-    }
-
-    /** @return BelongsTo<Hall, $this> */
-    public function hall(): BelongsTo
-    {
-        return $this->belongsTo(Hall::class);
     }
 
     /** @return BelongsTo<User, $this> */
@@ -127,10 +115,10 @@ class Booking extends Model
         return $this->belongsTo(BookingSeries::class, 'series_id');
     }
 
-    /** @return BelongsToMany<Equipment, $this> */
-    public function equipment(): BelongsToMany
+    /** @return HasMany<BookingLine, $this> */
+    public function lines(): HasMany
     {
-        return $this->belongsToMany(Equipment::class, 'booking_equipment')->withPivot('quantity');
+        return $this->hasMany(BookingLine::class)->orderBy('id');
     }
 
     /** @return HasMany<BookingStatusHistory, $this> */
@@ -140,7 +128,7 @@ class Booking extends Model
     }
 
     /**
-     * Bookings that hold their hall: approved or completed.
+     * Bookings that hold their resources: approved or completed.
      *
      * @param  Builder<Booking>  $query
      * @return Builder<Booking>
@@ -151,14 +139,42 @@ class Booking extends Model
     }
 
     /**
-     * Bookings whose held span (with buffer) overlaps [from, to).
+     * Bookings whose period overlaps [from, to).
      *
      * @param  Builder<Booking>  $query
      * @return Builder<Booking>
      */
     public function scopeOverlapping(Builder $query, \DateTimeInterface $from, \DateTimeInterface $to): Builder
     {
-        return $query->where('starts_at', '<', $to)->where('blocked_until', '>', $from);
+        return $query->where('starts_at', '<', $to)->where('ends_at', '>', $from);
+    }
+
+    /**
+     * Bookings with a line on one of these resources.
+     *
+     * @param  Builder<Booking>  $query
+     * @param  int|list<int>  $resourceIds
+     * @return Builder<Booking>
+     */
+    public function scopeForResources(Builder $query, int|array $resourceIds): Builder
+    {
+        return $query->whereHas('lines', fn (Builder $l) => $l->whereIn('resource_id', (array) $resourceIds));
+    }
+
+    /** "Board room + 2 × Projector". Lines and their resources must be loaded. */
+    public function describeResources(): string
+    {
+        return $this->lines->map(fn (BookingLine $l) => $l->resource->describeQuantity($l->quantity))->implode(' + ');
+    }
+
+    /**
+     * Ids of the resources it books.
+     *
+     * @return list<int>
+     */
+    public function resourceIds(): array
+    {
+        return array_values($this->lines->pluck('resource_id')->map(fn ($id) => (int) $id)->unique()->all());
     }
 
     public function durationMinutes(): int

@@ -17,6 +17,7 @@ const STATUS: Record<BookingStatus, { tone: Tone; label: string }> = {
     completed: { tone: 'success', label: 'Completed' },
     rejected: { tone: 'danger', label: 'Rejected' },
     cancelled: { tone: 'neutral', label: 'Cancelled' },
+    expired: { tone: 'neutral', label: 'Expired' },
 };
 
 export function BookingStatusBadge({ status }: { status: BookingStatus }) {

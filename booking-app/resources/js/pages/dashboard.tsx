@@ -31,7 +31,7 @@ import {
     BookingStatusBadge,
 } from '@/components/ui';
 import { humanAction } from '@/lib/format';
-import type { Availability, BookingRow, HallSummary } from '@/types';
+import type { Availability, BookingRow, ResourceSummary } from '@/types';
 import { appUrl } from '@/lib/url';
 
 type Stat = { key: string; label: string; value: number | string };
@@ -44,7 +44,7 @@ type Trend = {
 
 type Props = {
     mode: 'operations' | 'staff';
-    halls: (HallSummary & { availability: Availability })[];
+    resources: (ResourceSummary & { availability: Availability })[];
     today: string;
     canBook: boolean;
     stats: Stat[];
@@ -63,8 +63,8 @@ type Props = {
     pending?: BookingRow[];
     blocks?: {
         id: number;
-        hall: string;
-        hallId: number;
+        resource: string;
+        resourceId: number;
         title: string;
         reason: string;
         from: string;
@@ -73,7 +73,7 @@ type Props = {
     weekly?: Trend[];
     monthly?: Trend[];
     utilization?: {
-        hall: string;
+        resource: string;
         utilization: number;
         reserved: number;
         available: number;
@@ -90,7 +90,7 @@ type Props = {
 };
 
 const ICONS: Record<string, typeof Building2> = {
-    halls: Building2,
+    resources: Building2,
     available: DoorOpen,
     occupied: Users,
     today: CalendarCheck,
@@ -101,9 +101,9 @@ const ICONS: Record<string, typeof Building2> = {
 };
 
 const LINKS: Record<string, string> = {
-    halls: appUrl('/halls'),
-    available: appUrl('/halls'),
-    occupied: appUrl('/halls'),
+    resources: appUrl('/resources'),
+    available: appUrl('/resources'),
+    occupied: appUrl('/resources'),
     today: appUrl('/calendar?view=timeGridDay'),
     pending: appUrl('/approvals'),
     upcoming: appUrl('/calendar'),
@@ -130,8 +130,8 @@ export default function Dashboard(props: Props) {
                             href={appUrl('/bookings/create')}
                             className="inline-flex h-8 items-center gap-1.5 bg-primary px-3 text-sm font-medium text-white hover:bg-blue-700"
                         >
-                            <CalendarPlus className="size-4" aria-hidden /> Book
-                            a hall
+                            <CalendarPlus className="size-4" aria-hidden /> New
+                            booking
                         </Link>
                     )
                 }
@@ -161,7 +161,7 @@ export default function Dashboard(props: Props) {
                                 : s.key === 'pending'
                                   ? appUrl('/my-bookings?tab=pending')
                                   : s.key === 'available'
-                                    ? appUrl('/halls')
+                                    ? appUrl('/resources')
                                     : appUrl('/my-bookings')
                         }
                     />
@@ -173,37 +173,43 @@ export default function Dashboard(props: Props) {
     );
 }
 
-function HallAvailabilityPanel({
-    halls,
+function AvailabilityPanel({
+    resources,
     canBook,
 }: {
-    halls: Props['halls'];
+    resources: Props['resources'];
     canBook: boolean;
 }) {
     return (
         <Panel>
             <PanelHeader
-                title="Hall availability now"
+                title="Availability now"
                 description="Calculated from bookings, opening hours and blocks"
             />
-            {halls.length === 0 ? (
-                <EmptyState icon={Building2} title="No halls yet" />
+            {resources.length === 0 ? (
+                <EmptyState icon={Building2} title="No resources yet" />
             ) : (
-                <ul className="divide-y">
-                    {halls.map((h) => (
+                <ul className="max-h-[32rem] divide-y overflow-y-auto">
+                    {resources.map((h) => (
                         <li
                             key={h.id}
                             className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
                         >
                             <div className="min-w-0">
                                 <Link
-                                    href={appUrl(`/halls/${h.id}`)}
+                                    href={appUrl(`/resources/${h.id}`)}
                                     className="font-medium hover:text-primary hover:underline"
                                 >
                                     {h.name}
                                 </Link>
                                 <p className="text-xs text-muted-foreground">
-                                    {h.capacity} seats · {h.availability.detail}
+                                    {h.type}
+                                    {h.pooled
+                                        ? ` · ${h.availability.free ?? h.quantity} of ${h.quantity} free`
+                                        : h.seats
+                                          ? ` · ${h.seats} seats`
+                                          : ''}{' '}
+                                    · {h.availability.detail}
                                 </p>
                             </div>
                             <div className="flex items-center gap-2">
@@ -213,7 +219,7 @@ function HallAvailabilityPanel({
                                 {canBook && h.status === 'active' && (
                                     <Link
                                         href={appUrl(
-                                            `/bookings/create?hall=${h.id}`,
+                                            `/bookings/create?resource=${h.id}`,
                                         )}
                                         className="text-xs text-primary hover:underline"
                                     >
@@ -232,11 +238,11 @@ function HallAvailabilityPanel({
 function BookingList({
     items,
     empty,
-    showHall = true,
+    showResources = true,
 }: {
     items: BookingRow[];
     empty: string;
-    showHall?: boolean;
+    showResources?: boolean;
 }) {
     if (items.length === 0) {
         return (
@@ -269,7 +275,7 @@ function BookingList({
                         )}{' '}
                         <BookingFlags booking={b} />
                         <p className="truncate text-xs text-muted-foreground">
-                            {showHall && b.hall.name}
+                            {showResources && b.resourceLabel}
                             {b.organizer && ` · ${b.organizer.name}`}
                             {b.participants && ` · ${b.participants} people`}
                         </p>
@@ -370,7 +376,7 @@ function Operations(props: Props) {
                                     />
                                     <Bar
                                         dataKey="cancelled"
-                                        name="Cancelled / rejected"
+                                        name="Not held (cancelled, rejected, expired)"
                                         stackId="a"
                                         fill="#9aa5b4"
                                     />
@@ -409,15 +415,15 @@ function Operations(props: Props) {
             </div>
 
             <div className="grid content-start gap-3">
-                <HallAvailabilityPanel
-                    halls={props.halls}
+                <AvailabilityPanel
+                    resources={props.resources}
                     canBook={props.canBook}
                 />
 
                 <Panel>
                     <PanelHeader
-                        title="Hall utilization this month"
-                        description="Reserved hours ÷ available operating hours"
+                        title="Utilization this month"
+                        description="Reserved unit-hours ÷ available unit-hours"
                     />
                     <PanelBody>
                         {(props.utilization ?? []).length === 0 ? (
@@ -427,10 +433,10 @@ function Operations(props: Props) {
                         ) : (
                             <div className="grid gap-3">
                                 {(props.utilization ?? []).map((u) => (
-                                    <div key={u.hall}>
+                                    <div key={u.resource}>
                                         <div className="flex justify-between text-xs">
                                             <span className="font-medium">
-                                                {u.hall}
+                                                {u.resource}
                                             </span>
                                             <span className="tabular-nums">
                                                 {u.utilization}% · {u.reserved}{' '}
@@ -443,7 +449,7 @@ function Operations(props: Props) {
                                             aria-valuenow={u.utilization}
                                             aria-valuemin={0}
                                             aria-valuemax={100}
-                                            aria-label={`${u.hall} utilization`}
+                                            aria-label={`${u.resource} utilization`}
                                         >
                                             <div
                                                 className="h-full bg-primary"
@@ -466,10 +472,12 @@ function Operations(props: Props) {
                             {props.blocks!.map((b) => (
                                 <li key={b.id} className="px-3 py-2">
                                     <Link
-                                        href={appUrl(`/halls/${b.hallId}`)}
+                                        href={appUrl(
+                                            `/resources/${b.resourceId}`,
+                                        )}
                                         className="font-medium hover:underline"
                                     >
-                                        {b.hall}
+                                        {b.resource}
                                     </Link>
                                     <p className="text-xs text-muted-foreground">
                                         {b.reason}: {b.title}
@@ -571,8 +579,8 @@ function Staff(props: Props) {
                 )}
             </div>
             <div className="grid content-start gap-3">
-                <HallAvailabilityPanel
-                    halls={props.halls}
+                <AvailabilityPanel
+                    resources={props.resources}
                     canBook={props.canBook}
                 />
                 <Panel>

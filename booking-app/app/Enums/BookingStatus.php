@@ -13,6 +13,8 @@ enum BookingStatus: string
     case Rejected = 'rejected';
     case Cancelled = 'cancelled';
     case Completed = 'completed';
+    /** A request nobody decided before the booking was due to start. */
+    case Expired = 'expired';
 
     public function label(): string
     {
@@ -25,7 +27,7 @@ enum BookingStatus: string
     public function allowed(): array
     {
         return match ($this) {
-            self::Pending => [self::Approved, self::Rejected, self::Cancelled],
+            self::Pending => [self::Approved, self::Rejected, self::Cancelled, self::Expired],
             self::Approved => [self::Cancelled, self::Completed],
             default => [],
         };
@@ -36,8 +38,8 @@ enum BookingStatus: string
         return in_array($to, $this->allowed(), true);
     }
 
-    /** Holds the hall (counted by the exclusion constraint). */
-    public function holdsHall(): bool
+    /** Holds its resources (booking_lines.holds). */
+    public function holdsResources(): bool
     {
         return $this === self::Approved || $this === self::Completed;
     }

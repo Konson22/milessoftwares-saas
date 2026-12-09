@@ -42,7 +42,9 @@ the series is not booked: change the time or hall, or **Exclude** that date.
 
 ## My Bookings
 
-Tabs: Upcoming, Pending, Approved, Rejected (with the reason), Cancelled, Completed, History.
+Tabs: Upcoming, Pending, Approved, Rejected (with the reason), Cancelled, Completed, Expired,
+History. A request that nobody approved before its start time expires: the hall was not
+reserved for it.
 Open a booking to see its details, decisions and history.
 
 - **Modify**: change details. Changing hall, date, time, a larger group or equipment sends an
@@ -53,7 +55,7 @@ Open a booking to see its details, decisions and history.
 ## Notifications
 
 The bell shows unread notifications: request received, approved, rejected, modified,
-cancelled, reminders, and hall closures. E-mails are sent too if the administrator enabled
+cancelled, expired, slot given to another booking, reminders, and hall closures. E-mails are sent too if the administrator enabled
 them.
 
 ## For hall managers

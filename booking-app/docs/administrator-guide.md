@@ -7,7 +7,9 @@
 2. **Settings → Organization**: name, logo, time zone, date/time format, working days and
    default hours.
 3. **Settings → Booking rules**: durations, notice, days ahead, cancellation and modification
-   deadlines, preparation buffer, recurrence limits, reminders, auto-completion, whether staff
+   deadlines, preparation buffer (a new buffer also applies to every upcoming booking, and is
+   refused while it would leave two approved bookings or a booking and a block without a gap),
+   recurrence limits, reminders, auto-completion, whether staff
    see other people's meeting titles.
 4. **Settings → Notifications**: e-mail on/off per event, footer. Mail server settings live in
    `.env` (`MAIL_*`), never in the database.

@@ -20,9 +20,9 @@ type Props = {
     person: PersonRow & {
         roles: string[];
         permissions: string[];
-        managedHalls: { id: number; name: string }[];
+        managedResources: { id: number; name: string }[];
         department_id: number | null;
-        halls: number[];
+        resources: number[];
     };
     stats: { bookings: number; upcoming: number; cancelled: number };
     activity: {
@@ -34,8 +34,8 @@ type Props = {
         ip: string | null;
     }[];
     departments: { id: number; name: string }[];
-    halls: { id: number; name: string }[];
-    canAssignHalls: boolean;
+    resources: { id: number; name: string }[];
+    canAssignResources: boolean;
     accessUrl: string;
 };
 
@@ -44,15 +44,15 @@ export default function PersonShow({
     stats,
     activity,
     departments,
-    halls,
-    canAssignHalls,
+    resources,
+    canAssignResources,
     accessUrl,
 }: Props) {
     const form = useForm({
         department_id: person.department_id ?? ('' as number | ''),
         phone: person.phone ?? '',
         job_title: person.jobTitle ?? '',
-        halls: person.halls,
+        resources: person.resources,
     });
     const d = form.data;
 
@@ -84,7 +84,7 @@ export default function PersonShow({
                                     ['Booking role', person.roles.join(', ')],
                                     [
                                         'Manages',
-                                        person.managedHalls
+                                        person.managedResources
                                             .map((h) => h.name)
                                             .join(', ') || null,
                                     ],
@@ -154,25 +154,25 @@ export default function PersonShow({
                                         }
                                     />
                                 </Field>
-                                {canAssignHalls && halls.length > 0 && (
-                                    <Field label="Manages these halls">
+                                {canAssignResources && resources.length > 0 && (
+                                    <Field label="Manages these resources">
                                         <div className="flex flex-wrap gap-3">
-                                            {halls.map((h) => (
+                                            {resources.map((h) => (
                                                 <Checkbox
                                                     key={h.id}
                                                     label={h.name}
-                                                    checked={d.halls.includes(
+                                                    checked={d.resources.includes(
                                                         h.id,
                                                     )}
                                                     onChange={(e) =>
                                                         form.setData(
-                                                            'halls',
+                                                            'resources',
                                                             e.target.checked
                                                                 ? [
-                                                                      ...d.halls,
+                                                                      ...d.resources,
                                                                       h.id,
                                                                   ]
-                                                                : d.halls.filter(
+                                                                : d.resources.filter(
                                                                       (x) =>
                                                                           x !==
                                                                           h.id,

@@ -3,182 +3,207 @@
 namespace App\Services;
 
 use App\Enums\BookingStatus;
-use App\Enums\HallStatus;
-use App\Models\Booking;
-use App\Models\Hall;
-use App\Models\HallBlock;
+use App\Enums\HoursMode;
+use App\Enums\ResourceStatus;
+use App\Models\BookingLine;
+use App\Models\Resource;
+use App\Models\ResourceBlock;
 use App\Models\User;
 use App\Support\Clock;
-use App\Support\Settings;
+use App\Support\Rules;
 use Carbon\CarbonImmutable;
 
 /**
- * Every booking rule in one place: time order, duration, notice, advance
- * period, hall status, capacity, opening hours, equipment, blocks and held
- * bookings. Used to preview a request (live check on the form) and again
- * inside the transaction that writes it (BookingService), with the hall row
- * locked. The exclusion constraint stays the last word on overlaps.
+ * Every booking rule in one place, per line of a request: resource status,
+ * units, duration, notice, advance period, seats, opening hours (per the
+ * resource's hours mode), blocks and the bookings already holding it. Used
+ * to preview a request and again inside the transaction that writes it,
+ * with the resource rows locked. For exclusive resources the exclusion
+ * constraint stays the last word; pooled units are counted here.
  */
 final class Availability
 {
     /**
-     * @param  array<int, int>  $equipment  equipment id => quantity wanted
      * @return list<array{code: string, message: string}>
      */
-    public function problems(
-        Hall $hall,
-        CarbonImmutable $startsAt,
-        CarbonImmutable $endsAt,
-        int $participants,
-        array $equipment = [],
-        ?int $ignoreBookingId = null,
-        bool $checkNotice = true,
-        ?User $viewer = null,
-    ): array {
+    public function problems(BookingPlan $plan, ?int $ignoreBookingId = null, bool $checkNotice = true, ?User $viewer = null): array
+    {
+        if ($plan->endsAt->lessThanOrEqualTo($plan->startsAt)) {
+            return [['code' => 'invalid_time', 'message' => 'The end must be after the start.']];
+        }
+        if ($plan->lines === []) {
+            return [['code' => 'lines', 'message' => 'Choose at least one thing to book.']];
+        }
+
         $problems = [];
-        $tz = Clock::tz();
-        $localStart = $startsAt->setTimezone($tz);
-        $localEnd = $endsAt->setTimezone($tz);
+        $minutes = $plan->minutes();
+        $now = CarbonImmutable::now();
 
-        if ($endsAt->lessThanOrEqualTo($startsAt)) {
-            return [['code' => 'invalid_time', 'message' => 'The end time must be after the start time.']];
-        }
+        foreach ($plan->lines as $id => $quantity) {
+            if (! $plan->resources->has($id)) {
+                $problems[] = ['code' => 'missing', 'message' => 'Something you chose can no longer be booked.'];
 
-        $minutes = (int) $startsAt->diffInMinutes($endsAt);
-        $min = (int) Settings::get('min_duration_minutes');
-        $max = (int) Settings::get('max_duration_minutes');
-        if ($minutes < $min) {
-            $problems[] = ['code' => 'duration', 'message' => "A booking must last at least {$min} minutes."];
-        }
-        if ($minutes > $max) {
-            $problems[] = ['code' => 'duration', 'message' => 'A booking can last at most '.self::hours($max).'.'];
-        }
+                continue;
+            }
+            $resource = $plan->resource($id);
+            $rules = Rules::for($resource);
+            $name = $resource->name;
 
-        if ($checkNotice) {
-            $now = CarbonImmutable::now();
-            $notice = (int) Settings::get('min_notice_minutes');
-            if ($startsAt->lessThan($now)) {
-                $problems[] = ['code' => 'past', 'message' => 'The meeting cannot start in the past.'];
-            } elseif ($startsAt->lessThan($now->addMinutes($notice))) {
-                $problems[] = ['code' => 'notice', 'message' => 'Bookings need at least '.self::hours($notice).' notice.'];
+            if ($resource->status !== ResourceStatus::Active) {
+                $problems[] = ['code' => 'status', 'message' => "{$name} is {$resource->status->label()} and cannot be booked."];
             }
 
-            $advance = (int) Settings::get('max_advance_days');
-            if ($startsAt->greaterThan($now->addDays($advance))) {
-                $problems[] = ['code' => 'advance', 'message' => "Bookings can be made at most {$advance} days ahead."];
+            if (! $resource->isPooled() && $quantity !== 1) {
+                $problems[] = ['code' => 'quantity', 'message' => "{$name} is booked as a whole (quantity 1)."];
+            } elseif ($quantity < 1 || $quantity > $resource->quantity) {
+                $problems[] = ['code' => 'quantity', 'message' => "There are {$resource->quantity} × {$name}; {$quantity} were requested."];
             }
-        }
 
-        if ($hall->status !== HallStatus::Active) {
-            $problems[] = ['code' => 'hall_status', 'message' => "{$hall->name} is {$hall->status->label()} and cannot be booked."];
-        }
-
-        if ($participants > $hall->capacity) {
-            $problems[] = ['code' => 'capacity', 'message' => "{$hall->name} seats {$hall->capacity}; {$participants} participants were requested."];
-        }
-
-        if ($localStart->toDateString() !== $localEnd->toDateString() && $localEnd->format('H:i') !== '00:00') {
-            $problems[] = ['code' => 'hours', 'message' => 'A booking must start and end on the same day.'];
-        } else {
-            $schedule = $hall->scheduleFor($localStart->isoWeekday());
-            if ($schedule === null) {
-                $problems[] = ['code' => 'hours', 'message' => "{$hall->name} is closed on {$localStart->format('l')}s."];
-            } elseif ($localStart->format('H:i') < $schedule->opens() || ($localEnd->format('H:i') === '00:00' ? '24:00' : $localEnd->format('H:i')) > $schedule->closes()) {
-                $problems[] = ['code' => 'hours', 'message' => "{$hall->name} is open {$schedule->opens()}–{$schedule->closes()} on {$localStart->format('l')}s."];
+            if ($minutes < $rules['min_duration_minutes']) {
+                $problems[] = ['code' => 'duration', 'message' => "{$name} must be booked for at least ".self::hours($rules['min_duration_minutes']).'.'];
             }
-        }
+            if ($minutes > $rules['max_duration_minutes']) {
+                $problems[] = ['code' => 'duration', 'message' => "{$name} can be booked for at most ".self::hours($rules['max_duration_minutes']).'.'];
+            }
 
-        if ($equipment !== []) {
-            $available = $hall->equipment->mapWithKeys(fn ($item) => [$item->id => (int) $item->pivot->quantity]);
-            $names = $hall->equipment->pluck('name', 'id');
-            foreach ($equipment as $id => $quantity) {
-                if (! $available->has($id)) {
-                    $problems[] = ['code' => 'equipment', 'message' => 'Some of the requested equipment is not available in '.$hall->name.'.'];
-                    break;
+            if ($checkNotice) {
+                if ($plan->startsAt->lessThan($now)) {
+                    $problems[] = ['code' => 'past', 'message' => 'The booking cannot start in the past.'];
+                } elseif ($plan->startsAt->lessThan($now->addMinutes($rules['min_notice_minutes']))) {
+                    $problems[] = ['code' => 'notice', 'message' => "{$name} needs at least ".self::hours($rules['min_notice_minutes']).' notice.'];
                 }
-                if ($quantity > $available[$id]) {
-                    $problems[] = ['code' => 'equipment', 'message' => "{$hall->name} has {$available[$id]} × {$names[$id]}; {$quantity} requested."];
+                if ($plan->startsAt->greaterThan($now->addDays($rules['max_advance_days']))) {
+                    $problems[] = ['code' => 'advance', 'message' => "{$name} can be booked at most {$rules['max_advance_days']} days ahead."];
                 }
             }
+
+            if ($plan->participants !== null && $resource->seats !== null && $plan->participants > $resource->seats) {
+                $problems[] = ['code' => 'capacity', 'message' => "{$name} seats {$resource->seats}; {$plan->participants} people were requested."];
+            }
+
+            if (($hours = $this->hoursProblem($resource, $plan->startsAt, $plan->endsAt)) !== null) {
+                $problems[] = ['code' => 'hours', 'message' => $hours];
+            }
+
+            $heldUntil = $plan->endsAt->addMinutes($rules['buffer_minutes']);
+            array_push($problems, ...($resource->isPooled()
+                ? $this->unitProblems($resource, $quantity, $plan->startsAt, $heldUntil, $ignoreBookingId)
+                : $this->exclusiveProblems($resource, $plan->startsAt, $heldUntil, $ignoreBookingId, $viewer)));
         }
 
-        $heldUntil = $endsAt->addMinutes((int) Settings::get('buffer_minutes'));
+        return array_values(array_unique($problems, SORT_REGULAR));
+    }
 
-        $blocks = HallBlock::query()->where('hall_id', $hall->id)->active()
-            ->overlapping($startsAt, $heldUntil)->orderBy('starts_at')->get();
+    /**
+     * Units of a pooled resource free over the whole of [from, to): its
+     * quantity less the peak of units held by bookings and taken out by
+     * blocks at any moment of the period.
+     */
+    public function freeUnits(Resource $resource, CarbonImmutable $from, CarbonImmutable $to, ?int $ignoreBookingId = null): int
+    {
+        $lines = BookingLine::query()->where('resource_id', $resource->id)->holding()
+            ->when($ignoreBookingId, fn ($q) => $q->where('booking_id', '!=', $ignoreBookingId))
+            ->overlapping($from, $to)->get(['starts_at', 'blocked_until', 'quantity']);
+        $blocks = ResourceBlock::query()->where('resource_id', $resource->id)->active()->overlapping($from, $to)->get();
+
+        $spans = [];
+        foreach ($lines as $line) {
+            $spans[] = [$line->starts_at, $line->blocked_until, $line->quantity];
+        }
         foreach ($blocks as $block) {
-            $problems[] = [
-                'code' => 'blocked',
-                'message' => "{$hall->name} is unavailable ({$block->reason->label()}: {$block->title}) from ".Clock::dateTime($block->starts_at).' to '.Clock::dateTime($block->ends_at).'.',
-            ];
+            $spans[] = [$block->starts_at, $block->ends_at, $block->unitsOf($resource)];
         }
 
-        $held = Booking::query()->where('hall_id', $hall->id)->holding()
-            ->when($ignoreBookingId, fn ($q) => $q->whereKeyNot($ignoreBookingId))
-            ->overlapping($startsAt, $heldUntil)->orderBy('starts_at')->get();
-        foreach ($held as $other) {
-            $visible = $viewer !== null && BookingVisibility::canSeeDetails($viewer, $other);
-            $what = $visible ? "“{$other->title}” ({$other->reference})" : 'another approved meeting';
-            $problems[] = [
-                'code' => 'conflict',
-                'message' => "{$hall->name} is already booked for {$what} from ".Clock::time($other->starts_at).' to '.Clock::time($other->ends_at).' on '.Clock::date($other->starts_at).'.',
-            ];
+        // The peak is reached at the start of the period or where a span starts.
+        $points = [$from];
+        foreach ($spans as [$start]) {
+            if ($start->greaterThan($from) && $start->lessThan($to)) {
+                $points[] = $start;
+            }
         }
 
-        return $problems;
+        $peak = 0;
+        foreach ($points as $point) {
+            $used = 0;
+            foreach ($spans as [$start, $end, $units]) {
+                if ($start->lessThanOrEqualTo($point) && $end->greaterThan($point)) {
+                    $used += $units;
+                }
+            }
+            $peak = max($peak, $used);
+        }
+
+        return max(0, $resource->quantity - $peak);
     }
 
     /**
-     * Pending requests for the same hall and time: allowed, but the
-     * requester should know they compete for the slot.
+     * Pending requests for the same resources and period: allowed, but the
+     * requester should know they compete.
      */
-    public function pendingOverlaps(Hall $hall, CarbonImmutable $startsAt, CarbonImmutable $endsAt, ?int $ignoreBookingId = null): int
+    public function pendingOverlaps(BookingPlan $plan, ?int $ignoreBookingId = null): int
     {
-        return Booking::query()->where('hall_id', $hall->id)->where('status', BookingStatus::Pending->value)
-            ->when($ignoreBookingId, fn ($q) => $q->whereKeyNot($ignoreBookingId))
-            ->overlapping($startsAt, $endsAt->addMinutes((int) Settings::get('buffer_minutes')))->count();
+        return BookingLine::query()->whereIn('resource_id', array_keys($plan->lines))
+            ->whereHas('booking', fn ($q) => $q->where('status', BookingStatus::Pending->value))
+            ->when($ignoreBookingId, fn ($q) => $q->where('booking_id', '!=', $ignoreBookingId))
+            ->overlapping($plan->startsAt, $plan->endsAt)
+            ->distinct()->count('booking_id');
     }
 
     /**
-     * Free slots of the same length: later or earlier the same day in the
-     * same hall, and the same time in other halls that seat everyone.
+     * Free alternatives: the same request at other times the same day
+     * (nearest first), then at the same time with the first resource
+     * swapped for another active one of its type.
      *
-     * @return list<array{hall_id: int, hall: string, date: string, start: string, end: string, label: string}>
+     * @return list<array{resource_id: int, resource: string, date: string, start: string, end_date: string, end: string, label: string}>
      */
-    public function alternatives(Hall $hall, CarbonImmutable $startsAt, CarbonImmutable $endsAt, int $participants, ?int $ignoreBookingId = null): array
+    public function alternatives(BookingPlan $plan, ?int $ignoreBookingId = null): array
     {
+        if ($plan->lines === [] || ! $plan->resources->has((int) array_key_first($plan->lines))) {
+            return [];
+        }
+
         $tz = Clock::tz();
-        $minutes = max(15, (int) $startsAt->diffInMinutes($endsAt));
-        $localStart = $startsAt->setTimezone($tz);
+        $first = $plan->first();
+        $minutes = max(15, $plan->minutes());
+        $localStart = $plan->startsAt->setTimezone($tz);
         $date = $localStart->toDateString();
+        $schedule = $first->scheduleFor($localStart->isoWeekday());
         $found = [];
 
-        $schedule = $hall->scheduleFor($localStart->isoWeekday());
-        if ($schedule !== null && $hall->status === HallStatus::Active && $participants <= $hall->capacity) {
-            $cursor = CarbonImmutable::parse($date.' '.$schedule->opens(), $tz);
-            $close = CarbonImmutable::parse($date.' '.$schedule->closes(), $tz);
-            $earliest = CarbonImmutable::now()->addMinutes((int) Settings::get('min_notice_minutes'));
-            $sameHall = [];
-
-            while ($cursor->addMinutes($minutes)->lessThanOrEqualTo($close) && count($sameHall) < 12) {
-                $candidateStart = $cursor->utc();
-                $candidateEnd = $cursor->addMinutes($minutes)->utc();
-                if ($candidateStart->greaterThanOrEqualTo($earliest) && ! $candidateStart->equalTo($startsAt) && $this->isFree($hall, $candidateStart, $candidateEnd, $ignoreBookingId)) {
-                    $sameHall[] = $this->slot($hall, $candidateStart, $candidateEnd);
-                }
-                $cursor = $cursor->addMinutes(30);
+        // Candidate starts on the same day, nearest the time asked for first.
+        $from = $first->hours_mode === HoursMode::Always || $schedule === null
+            ? CarbonImmutable::parse($date.' 00:00', $tz)
+            : CarbonImmutable::parse($date.' '.$schedule->opens(), $tz);
+        $until = $first->hours_mode === HoursMode::Always || $schedule === null
+            ? CarbonImmutable::parse($date.' 00:00', $tz)->addDay()
+            : CarbonImmutable::parse($date.' '.$schedule->closes(), $tz);
+        $candidates = [];
+        for ($cursor = $from; $cursor->lessThan($until); $cursor = $cursor->addMinutes(30)) {
+            if (! $cursor->equalTo($localStart)) {
+                $candidates[] = $cursor;
             }
+        }
+        usort($candidates, fn ($a, $b) => abs($a->getTimestamp() - $localStart->getTimestamp()) <=> abs($b->getTimestamp() - $localStart->getTimestamp()));
 
-            // The free slots nearest the time asked for.
-            usort($sameHall, fn ($a, $b) => abs(strtotime($a['date'].' '.$a['start']) - $localStart->getTimestamp()) <=> abs(strtotime($b['date'].' '.$b['start']) - $localStart->getTimestamp()));
-            $found = array_slice($sameHall, 0, 4);
+        foreach (array_slice($candidates, 0, 24) as $candidate) {
+            $moved = $plan->at($candidate->utc(), $candidate->addMinutes($minutes)->utc());
+            if ($this->problems($moved, $ignoreBookingId) === []) {
+                $found[] = $this->slot($first, $moved);
+            }
+            if (count($found) >= 4) {
+                break;
+            }
         }
 
-        $others = Hall::query()->with('schedules', 'equipment')->whereKeyNot($hall->id)
-            ->where('status', HallStatus::Active->value)->where('capacity', '>=', $participants)->orderBy('name')->get();
+        $others = Resource::query()->with('type', 'schedules')
+            ->where('resource_type_id', $first->resource_type_id)
+            ->whereKeyNot(array_keys($plan->lines))
+            ->where('status', ResourceStatus::Active->value)
+            ->orderBy('name')->get();
         foreach ($others as $other) {
-            if ($this->problems($other, $startsAt, $endsAt, $participants, checkNotice: false) === []) {
-                $found[] = $this->slot($other, $startsAt, $endsAt);
+            $swapped = $plan->replacingFirst($other);
+            if ($this->problems($swapped, $ignoreBookingId, checkNotice: false) === []) {
+                $found[] = $this->slot($other, $swapped);
             }
             if (count($found) >= 7) {
                 break;
@@ -188,36 +213,133 @@ final class Availability
         return $found;
     }
 
-    public function isFree(Hall $hall, CarbonImmutable $startsAt, CarbonImmutable $endsAt, ?int $ignoreBookingId = null): bool
+    /**
+     * Why the period does not fit the resource's opening hours, or null.
+     */
+    public function hoursProblem(Resource $resource, CarbonImmutable $startsAt, CarbonImmutable $endsAt): ?string
     {
-        $heldUntil = $endsAt->addMinutes((int) Settings::get('buffer_minutes'));
+        if ($resource->hours_mode === HoursMode::Always) {
+            return null;
+        }
 
-        return ! HallBlock::query()->where('hall_id', $hall->id)->active()->overlapping($startsAt, $heldUntil)->exists()
-            && ! Booking::query()->where('hall_id', $hall->id)->holding()
-                ->when($ignoreBookingId, fn ($q) => $q->whereKeyNot($ignoreBookingId))
-                ->overlapping($startsAt, $heldUntil)->exists();
+        $tz = Clock::tz();
+        $start = $startsAt->setTimezone($tz);
+        $end = $endsAt->setTimezone($tz);
+        $name = $resource->name;
+
+        if ($resource->hours_mode === HoursMode::WithinHours) {
+            $endsAtMidnight = $end->format('H:i') === '00:00' && $end->toDateString() === $start->addDay()->toDateString();
+            if ($start->toDateString() !== $end->toDateString() && ! $endsAtMidnight) {
+                return "{$name} is booked within one day: the booking must start and end on the same day.";
+            }
+            $schedule = $resource->scheduleFor($start->isoWeekday());
+            if ($schedule === null) {
+                return "{$name} is closed on {$start->format('l')}s.";
+            }
+            $endTime = $endsAtMidnight ? '24:00' : $end->format('H:i');
+            if ($start->format('H:i') < $schedule->opens() || $endTime > $schedule->closes()) {
+                return "{$name} is open {$schedule->opens()}–{$schedule->closes()} on {$start->format('l')}s.";
+            }
+
+            return null;
+        }
+
+        // Pick up and return: each end of the booking inside opening hours.
+        $pickup = $resource->scheduleFor($start->isoWeekday());
+        if ($pickup === null) {
+            return "{$name} cannot be collected on a {$start->format('l')}: it is closed that day.";
+        }
+        if ($start->format('H:i') < $pickup->opens() || $start->format('H:i') >= $pickup->closes()) {
+            return "{$name} can be collected between {$pickup->opens()} and {$pickup->closes()} on {$start->format('l')}s.";
+        }
+        $return = $resource->scheduleFor($end->isoWeekday());
+        if ($return === null) {
+            return "{$name} cannot be returned on a {$end->format('l')}: it is closed that day.";
+        }
+        if ($end->format('H:i') <= $return->opens() || $end->format('H:i') > $return->closes()) {
+            return "{$name} can be returned between {$return->opens()} and {$return->closes()} on {$end->format('l')}s.";
+        }
+
+        return null;
     }
 
     /**
-     * @return array{hall_id: int, hall: string, date: string, start: string, end: string, label: string}
+     * @return list<array{code: string, message: string}>
      */
-    private function slot(Hall $hall, CarbonImmutable $start, CarbonImmutable $end): array
+    private function exclusiveProblems(Resource $resource, CarbonImmutable $from, CarbonImmutable $heldUntil, ?int $ignoreBookingId, ?User $viewer): array
     {
-        $localStart = $start->setTimezone(Clock::tz());
-        $localEnd = $end->setTimezone(Clock::tz());
+        $problems = [];
+
+        $blocks = ResourceBlock::query()->where('resource_id', $resource->id)->active()
+            ->overlapping($from, $heldUntil)->orderBy('starts_at')->get();
+        foreach ($blocks as $block) {
+            $problems[] = [
+                'code' => 'blocked',
+                'message' => "{$resource->name} is unavailable ({$block->reason->label()}: {$block->title}) from ".Clock::dateTime($block->starts_at).' to '.Clock::dateTime($block->ends_at).'.',
+            ];
+        }
+
+        $held = BookingLine::query()->with('booking')->where('resource_id', $resource->id)->holding()
+            ->when($ignoreBookingId, fn ($q) => $q->where('booking_id', '!=', $ignoreBookingId))
+            ->overlapping($from, $heldUntil)->orderBy('starts_at')->get();
+        foreach ($held as $line) {
+            $other = $line->booking;
+            $visible = $viewer !== null && BookingVisibility::canSeeDetails($viewer, $other);
+            $what = $visible ? "“{$other->title}” ({$other->reference})" : 'another approved booking';
+            $problems[] = [
+                'code' => 'conflict',
+                'message' => "{$resource->name} is already booked for {$what} from ".Clock::dateTime($line->starts_at).' to '.Clock::dateTime($line->ends_at).'.',
+            ];
+        }
+
+        return $problems;
+    }
+
+    /**
+     * @return list<array{code: string, message: string}>
+     */
+    private function unitProblems(Resource $resource, int $quantity, CarbonImmutable $from, CarbonImmutable $heldUntil, ?int $ignoreBookingId): array
+    {
+        $free = $this->freeUnits($resource, $from, $heldUntil, $ignoreBookingId);
+        if ($quantity <= $free) {
+            return [];
+        }
+
+        return [[
+            'code' => $free === 0 ? 'conflict' : 'units',
+            'message' => $free === 0
+                ? "All {$resource->quantity} × {$resource->name} are taken from ".Clock::dateTime($from).' to '.Clock::dateTime($heldUntil).'.'
+                : "Only {$free} of {$resource->quantity} × {$resource->name} are free from ".Clock::dateTime($from).' to '.Clock::dateTime($heldUntil)."; {$quantity} were requested.",
+        ]];
+    }
+
+    /**
+     * @return array{resource_id: int, resource: string, date: string, start: string, end_date: string, end: string, label: string}
+     */
+    private function slot(Resource $resource, BookingPlan $plan): array
+    {
+        $start = $plan->startsAt->setTimezone(Clock::tz());
+        $end = $plan->endsAt->setTimezone(Clock::tz());
+        $sameDay = $start->toDateString() === $end->toDateString();
 
         return [
-            'hall_id' => $hall->id,
-            'hall' => $hall->name,
-            'date' => $localStart->toDateString(),
-            'start' => $localStart->format('H:i'),
-            'end' => $localEnd->format('H:i'),
-            'label' => $hall->name.', '.$localStart->format('D j M').' '.$localStart->format('H:i').'–'.$localEnd->format('H:i'),
+            'resource_id' => $resource->id,
+            'resource' => $resource->name,
+            'date' => $start->toDateString(),
+            'start' => $start->format('H:i'),
+            'end_date' => $end->toDateString(),
+            'end' => $end->format('H:i'),
+            'label' => $resource->name.', '.$start->format('D j M H:i').'–'.($sameDay ? $end->format('H:i') : $end->format('D j M H:i')),
         ];
     }
 
     public static function hours(int $minutes): string
     {
+        if ($minutes >= 1440 && $minutes % 1440 === 0) {
+            $d = intdiv($minutes, 1440);
+
+            return $d.' day'.($d === 1 ? '' : 's');
+        }
         if ($minutes < 60) {
             return $minutes.' minute'.($minutes === 1 ? '' : 's');
         }

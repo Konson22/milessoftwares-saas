@@ -31,6 +31,12 @@ return new class extends Migration
         // Audit records can be added, never changed or removed (not even by
         // the application's own database user through normal statements).
         DB::unprepared(<<<'SQL'
+            CREATE OR REPLACE FUNCTION refuse_change() RETURNS trigger AS $$
+            BEGIN
+                RAISE EXCEPTION 'this table is append-only';
+            END;
+            $$ LANGUAGE plpgsql;
+
             CREATE TRIGGER audit_logs_append_only
             BEFORE UPDATE OR DELETE ON audit_logs
             FOR EACH ROW EXECUTE FUNCTION refuse_change();
@@ -55,5 +61,6 @@ return new class extends Migration
         Schema::dropIfExists('notifications');
         DB::unprepared('DROP TRIGGER IF EXISTS audit_logs_append_only ON audit_logs');
         Schema::dropIfExists('audit_logs');
+        DB::unprepared('DROP FUNCTION IF EXISTS refuse_change()');
     }
 };
