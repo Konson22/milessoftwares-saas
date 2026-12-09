@@ -393,7 +393,7 @@ export function ProductCard({
                     aria-hidden
                     className="absolute -right-4 -bottom-10 size-24 rounded-full border-[10px] border-site-navy-line group-hover:-translate-y-2 motion-safe:transition-transform motion-safe:duration-500"
                 />
-                <span className="relative inline-flex size-12 items-center justify-center rounded-xl bg-site-accent text-white ring-4 ring-site-navy-light transition-colors group-hover:bg-site-leaf">
+                <span className="relative inline-flex size-12 items-center justify-center rounded-xl bg-site-accent text-white ring-4 ring-site-navy-light transition-colors group-hover:bg-site-leaf group-hover:text-site-ink">
                     <Icon className="size-6" strokeWidth={1.75} aria-hidden />
                 </span>
                 <Heading

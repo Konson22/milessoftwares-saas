@@ -17,60 +17,65 @@
  * public site's palette and font.
  */
 @theme {
-    /* Brand colours (signed-in hosts), from the MGS logo (rebrand
-       2026-12-07, red + navy): navy #021A30 (the M, S and globe), red
-       #EB2225 (the swooshes and pixels), grey (the G), white. The token
-       names (navy, blue, cyan, teal, green) are kept from earlier palettes:
-       blue = navy, cyan and green = red. */
-    --color-brand-ink: #01111F;
-    --color-brand-navy: #021A30;
-    --color-brand-navy-light: #0D2A47;
-    --color-brand-blue: #021A30;
-    --color-brand-blue-dark: #01111F;
-    --color-brand-cyan: #EB2225;
-    --color-brand-teal: #021A30;
-    --color-brand-green: #EB2225;
+    /* Brand colours (signed-in hosts), from the MGS Orbital Wave logo
+       (rebrand 2026-12-09, navy + blue): navy #012153 (the MGS and globe),
+       royal blue #0068C0 (the outer orbit), sky blue #00B4F0 (the wave and
+       inner orbit), silver #84868D (the lower wave), white. The token names
+       are kept from earlier palettes: blue = navy, cyan = sky blue, green =
+       royal blue. */
+    --color-brand-ink: #00163A;
+    --color-brand-navy: #012153;
+    --color-brand-navy-light: #0A3470;
+    --color-brand-blue: #012153;
+    --color-brand-blue-dark: #00163A;
+    --color-brand-cyan: #00B4F0;
+    --color-brand-teal: #012153;
+    --color-brand-green: #0068C0;
 
     /* Public site (marketing pages), in the MGS logo's colours (rebrand
-       2026-12-07, red + navy). All solid, no gradients.
+       2026-12-09, navy + blue). All solid, no gradients.
 
-       navy #021A30: headings, text, primary buttons, dark bands and heroes
+       navy #012153: headings, text, primary buttons, dark bands and heroes
          (bg-site-accent, class .site-dark), the footer
-       navy-light #0D2A47 (site-navy): icon tiles and hovers on the navy bands
-       red #EB2225 (highlight, gold, lime, green, leaf): accent buttons with
-         white text, marks, outlines and highlighted words; hover #C81C1F
+       navy-light #0A3470 (site-navy): icon tiles and hovers on the navy bands
+       royal blue #0068C0 (lime, green): accent buttons and ribbons with
+         white text (5.6:1); hover #0057A3, ribbon tails #00508F/#003A6B
+       sky blue #00B4F0 (highlight, gold, leaf, navy-line): marks, outlines,
+         icons and highlighted words on navy (7.6:1); as a fill it carries
+         navy text, never white
+       silver #9C9EA5 (the logo grey, lifted to read on navy): descriptions
        grey: muted text, lines and pale sections; white. */
-    --color-site-ink: #021A30;
-    --color-site-body: #021A30;
+    --color-site-ink: #012153;
+    --color-site-body: #012153;
     --color-site-muted: #525252;
     --color-site-wash: #f5f5f5;
     --color-site-tint: #f5f5f5;
     --color-site-tint-strong: #e5e5e5;
     --color-site-soft: #ffffff;
     --color-site-line: #e5e5e5;
-    --color-site-black: #021A30;
-    --color-site-navy: #0D2A47;
-    --color-site-navy-light: #0D2A47;
-    --color-site-navy-line: #EB2225;
-    --color-site-night: #021A30;
-    --color-site-accent: #021A30;
-    --color-site-accent-ink: #021A30;
-    --color-site-accent-hover: #01111F;
-    --color-site-accent-deep: #021A30;
-    --color-site-highlight: #EB2225;
-    --color-site-lime: #EB2225;
-    --color-site-lime-hover: #C81C1F;
-    --color-site-leaf: #EB2225;
+    --color-site-black: #012153;
+    --color-site-navy: #0A3470;
+    --color-site-navy-light: #0A3470;
+    --color-site-navy-line: #00B4F0;
+    --color-site-night: #012153;
+    --color-site-accent: #012153;
+    --color-site-accent-ink: #012153;
+    --color-site-accent-hover: #00163A;
+    --color-site-accent-deep: #012153;
+    --color-site-highlight: #00B4F0;
+    --color-site-lime: #0068C0;
+    --color-site-lime-hover: #0057A3;
+    --color-site-leaf: #00B4F0;
     --color-site-leaf-tint: #f5f5f5;
-    --color-site-green: #EB2225;
-    --color-site-green-hover: #C81C1F;
-    --color-site-silver: #A2A9AE;
+    --color-site-green: #0068C0;
+    --color-site-green-hover: #0057A3;
+    --color-site-silver: #9C9EA5;
     --color-site-silver-light: #ffffff;
     --color-site-slate: #525252;
-    /* Red: small accents and outlines on the navy. */
-    --color-site-gold: #EB2225;
-    --color-site-lime-deep: #B5181B;
-    --color-site-lime-fold: #7E1013;
+    /* Sky blue: small accents and outlines on the navy. */
+    --color-site-gold: #00B4F0;
+    --color-site-lime-deep: #00508F;
+    --color-site-lime-fold: #003A6B;
     --font-public:
         'Inter Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
     --font-public-display:
@@ -84,31 +89,31 @@
  * the shared theme for this app only; the product apps keep their own.
  */
 :root {
-    --primary: #021A30;
-    --ring: #021A30;
-    --chart-1: #021A30;
-    --chart-2: #021A30;
-    --chart-3: #EB2225;
-    --chart-4: #EB2225;
+    --primary: #012153;
+    --ring: #012153;
+    --chart-1: #012153;
+    --chart-2: #012153;
+    --chart-3: #0068C0;
+    --chart-4: #00B4F0;
     --chart-5: #6B7280;
-    --sidebar: #021A30;
-    --sidebar-primary: #021A30;
+    --sidebar: #012153;
+    --sidebar-primary: #012153;
     --sidebar-primary-foreground: #ffffff;
-    --sidebar-ring: #EB2225;
+    --sidebar-ring: #00B4F0;
 }
 
 .dark {
-    --primary: #EB2225;
-    --ring: #EB2225;
-    --chart-1: #EB2225;
-    --chart-2: #F5888A;
-    --chart-3: #EB2225;
+    --primary: #00B4F0;
+    --ring: #00B4F0;
+    --chart-1: #00B4F0;
+    --chart-2: #7FD6F7;
+    --chart-3: #0068C0;
     --chart-4: #E5E7EB;
     --chart-5: #6B7280;
-    --sidebar: #01111F;
-    --sidebar-primary: #021A30;
+    --sidebar: #00163A;
+    --sidebar-primary: #012153;
     --sidebar-primary-foreground: #ffffff;
-    --sidebar-ring: #EB2225;
+    --sidebar-ring: #00B4F0;
 }
 
 @layer utilities {
@@ -155,8 +160,8 @@
     --color-slate-500: #737373;
     --color-slate-600: #525252;
     --color-slate-700: #404040;
-    --color-slate-800: #021A30;
-    --color-slate-900: #021A30;
+    --color-slate-800: #012153;
+    --color-slate-900: #012153;
 }
 
 /* One family; headings are navy, set tight. */
@@ -370,7 +375,7 @@
         position: absolute;
         inset: 0;
         border-radius: inherit;
-        background: #EB2225;
+        background: #00B4F0;
         animation: eco-ping 2.2s ease-out infinite;
     }
 

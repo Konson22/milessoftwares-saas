@@ -233,7 +233,7 @@ function DeploymentSeal({ option }: { option: Deployment }) {
             >
                 <path
                     d={seal}
-                    fill="#021A30"
+                    fill="#012153"
                     stroke="#ffffff"
                     strokeWidth="3"
                     strokeLinejoin="round"
@@ -243,7 +243,7 @@ function DeploymentSeal({ option }: { option: Deployment }) {
                     cy="100"
                     r="78"
                     fill="none"
-                    stroke="#EB2225"
+                    stroke="#00B4F0"
                     strokeWidth="2"
                     strokeDasharray="1 6"
                     strokeLinecap="round"
@@ -253,7 +253,7 @@ function DeploymentSeal({ option }: { option: Deployment }) {
                     cy="100"
                     r="70"
                     fill="none"
-                    stroke="#EB2225"
+                    stroke="#00B4F0"
                     strokeWidth="1"
                 />
             </svg>
@@ -333,7 +333,7 @@ export function DeploymentOptions({
                             >
                                 <path
                                     d="M0 18 C 90 2, 170 34, 260 16 S 370 6, 400 12 V40 H0 Z"
-                                    fill="#021A30"
+                                    fill="#012153"
                                 />
                                 <path
                                     d="M0 28 C 100 12, 190 42, 280 24 S 370 16, 400 22 V40 H0 Z"

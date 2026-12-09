@@ -6,8 +6,9 @@ import { getStarted, trial } from '@/routes';
  *
  * One height (44px, a full touch target), one radius and one weight for
  * every variant; only the colours change. Navy is the main action on
- * white, red (with white text) the main action on the navy hero and
- * bands, and white with a hairline the secondary one. Focus rings come
+ * white, sky blue (with navy text) the main action on the navy hero,
+ * royal blue (with white text) the one on bands, and white with a
+ * hairline the secondary one. Focus rings come
  * from the site-wide :focus-visible rule in app.css. `aria-disabled` dims
  * a link that cannot be followed yet, without moving the layout.
  */
@@ -17,18 +18,18 @@ const base =
 export const button = {
     /** Main action on white: the logo navy, white text. */
     primary: `${base} bg-site-accent text-white hover:bg-site-accent-hover in-[.site-dark]:bg-white in-[.site-dark]:text-site-accent in-[.site-dark]:hover:bg-site-tint`,
-    /** Emphasised alternative on white (Request a demo): the logo red, white text. */
+    /** Emphasised alternative on white (Request a demo): the logo royal blue, white text. */
     green: `${base} bg-site-green text-white shadow-sm hover:bg-site-green-hover`,
     /** Strong secondary action on light. */
     dark: `${base} bg-site-accent text-white hover:bg-site-navy`,
-    /** Main action on the navy hero or a band: the logo red, white text. */
+    /** Main action on the navy hero or a band: the logo royal blue, white text. */
     light: `${base} bg-site-lime text-white hover:bg-site-lime-hover`,
     /** Secondary action on navy: a white outline. */
     outlineDark: `${base} border border-white text-white hover:bg-site-navy`,
-    /** Main action on the navy hero: the logo red, white text. */
-    cyan: `${base} bg-site-gold text-white shadow-sm hover:bg-white hover:text-site-navy`,
-    /** Secondary action on the navy hero: a red outline, white text. */
-    outlineCyan: `${base} border-2 border-site-gold text-white hover:bg-site-gold hover:text-white`,
+    /** Main action on the navy hero: the logo sky blue, navy text. */
+    cyan: `${base} bg-site-gold text-site-ink shadow-sm hover:bg-white hover:text-site-ink`,
+    /** Secondary action on the navy hero: a sky blue outline, white text. */
+    outlineCyan: `${base} border-2 border-site-gold text-white hover:bg-site-gold hover:text-site-ink`,
     /** Secondary action on white or silver: a blue outline. */
     outline: `${base} border border-site-accent bg-white text-site-accent hover:bg-site-tint`,
 };

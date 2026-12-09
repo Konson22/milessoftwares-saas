@@ -119,7 +119,7 @@ export default function PlanCard({
                 <ul className="mt-4 space-y-3 text-sm">
                     {plan.applications.map((application) => (
                         <li key={application} className="flex gap-2.5">
-                            <span className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-site-leaf text-white">
+                            <span className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-site-leaf text-site-ink">
                                 <Check className="size-3" aria-hidden />
                             </span>
                             {application}
