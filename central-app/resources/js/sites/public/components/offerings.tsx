@@ -9,15 +9,12 @@ import {
     Globe,
     HardDrive,
     Monitor,
-    MonitorSmartphone,
     RefreshCw,
     Settings2,
     Smartphone,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import BadgeCard from '@/sites/public/components/badge-card';
 import type { CatalogEntry } from '@/sites/public/components/catalog';
-import { IconBox } from '@/sites/public/components/page-hero';
 import { display } from '@/sites/public/components/styles';
 
 /** A request through the contact form, subject filled in. */
@@ -233,7 +230,7 @@ function DeploymentSeal({ option }: { option: Deployment }) {
             >
                 <path
                     d={seal}
-                    fill="#012153"
+                    fill="#012856"
                     stroke="#ffffff"
                     strokeWidth="3"
                     strokeLinejoin="round"
@@ -243,7 +240,7 @@ function DeploymentSeal({ option }: { option: Deployment }) {
                     cy="100"
                     r="78"
                     fill="none"
-                    stroke="#00B4F0"
+                    stroke="#01A0F4"
                     strokeWidth="2"
                     strokeDasharray="1 6"
                     strokeLinecap="round"
@@ -253,7 +250,7 @@ function DeploymentSeal({ option }: { option: Deployment }) {
                     cy="100"
                     r="70"
                     fill="none"
-                    stroke="#00B4F0"
+                    stroke="#01A0F4"
                     strokeWidth="1"
                 />
             </svg>
@@ -333,7 +330,7 @@ export function DeploymentOptions({
                             >
                                 <path
                                     d="M0 18 C 90 2, 170 34, 260 16 S 370 6, 400 12 V40 H0 Z"
-                                    fill="#012153"
+                                    fill="#012856"
                                 />
                                 <path
                                     d="M0 28 C 100 12, 190 42, 280 24 S 370 16, 400 22 V40 H0 Z"
@@ -419,74 +416,6 @@ export function DeploymentOptions({
                     </li>
                 );
             })}
-        </ul>
-    );
-}
-
-/** Custom development, as link cards. */
-/**
- * The services in three cards for the homepage: the six on the Services
- * page, grouped by what the customer is after.
- */
-const serviceGroups: (Omit<Service, 'href' | 'cta'> & { label: string })[] = [
-    {
-        id: 'custom-erp',
-        label: 'Custom ERP',
-        icon: Boxes,
-        title: 'Custom ERP and integrations',
-        body: 'A system designed around your departments, approvals and reports, connected to the software you already use.',
-        points: [
-            'Built on modules already in use',
-            'APIs and data imports from older systems',
-            'Migration, training and support',
-        ],
-    },
-    {
-        id: 'web-applications',
-        label: 'Web & Mobile',
-        icon: MonitorSmartphone,
-        title: 'Web, desktop and mobile apps',
-        body: 'Portals, websites and online shops; counter apps that keep working offline; Android and iOS apps for staff or customers.',
-        points: [
-            'Any screen, one code base where it fits',
-            'Offline first, synced with your system',
-            'Hosting, installers and app stores handled',
-        ],
-    },
-    {
-        id: 'erp-customization',
-        label: 'Customize',
-        icon: Settings2,
-        title: 'Customize a Miles Global Softwares product',
-        body: 'Start from one of our ERPs and have it adapted: extra fields, documents, print layouts, reports and approval steps.',
-        points: [
-            'Your product licence plus a setup charge',
-            'Reports, documents and print layouts',
-            'Approval steps and roles',
-        ],
-    },
-];
-
-/**
- * The custom-work services as badge cards, the same cards as the home
- * page's suite and ERP bands, each linking to its section on the Services
- * page.
- */
-export function ServiceCards() {
-    return (
-        <ul className="grid gap-5 md:grid-cols-2 lg:grid-cols-3 lg:gap-6">
-            {serviceGroups.map((service, i) => (
-                <BadgeCard
-                    key={service.id}
-                    href={`/services#${service.id}`}
-                    icon={service.icon}
-                    label={service.label}
-                    title={service.title}
-                    body={service.body}
-                    points={service.points}
-                    round={i % 2 === 1}
-                />
-            ))}
         </ul>
     );
 }

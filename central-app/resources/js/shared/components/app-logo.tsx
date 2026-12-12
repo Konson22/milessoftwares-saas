@@ -15,11 +15,11 @@ export default function AppLogo({
         <img
             src={
                 inverted
-                    ? '/images/logo-with-text-light.png?v=20261209'
-                    : '/images/logo-with-text.png?v=20261209'
+                    ? '/images/logo-with-text-light.png?v=20261211b'
+                    : '/images/logo-with-text.png?v=20261211b'
             }
             alt={alt}
-            width={1019}
+            width={650}
             height={320}
             className={className}
         />

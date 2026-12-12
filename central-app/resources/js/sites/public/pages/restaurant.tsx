@@ -1,5 +1,6 @@
 import { Link } from '@inertiajs/react';
 import { useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import {
     connectivityLabels,
     licensingLabels,
@@ -225,10 +226,9 @@ export default function RestaurantPage({
                 picture={{
                     src: '/images/hero/restaurant-hero-navy.webp',
                     small: '/images/hero/restaurant-hero-navy-1280.webp',
-                    base: tone.base,
+                    base: 'bg-[#001a56]', // the picture's own navy
                 }}
                 title={product.headline}
-                intro={product.subhead}
             >
                 <PrimaryAction
                     product={product}
@@ -337,7 +337,7 @@ export default function RestaurantPage({
                     <SectionHeading
                         id="feature-list-heading"
                         title="Full feature list"
-                        lead="The full list, from the first order of the day to closing the till."
+                        lead="Open a group to see everything in it."
                     />
                     <ul className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
                         {featureGroups.map((group, i) => (
@@ -362,16 +362,29 @@ export default function RestaurantPage({
                                         <span className="text-xs">★</span>
                                         <span className="h-0.5 w-8 bg-site-ink" />
                                     </div>
-                                    <ul className="mt-4 space-y-2.5 text-sm leading-relaxed text-site-body">
-                                        {group.points.map((point) => (
-                                            <li
-                                                key={point}
-                                                className="border-l-2 border-site-accent pl-3"
-                                            >
-                                                {point}
-                                            </li>
-                                        ))}
-                                    </ul>
+                                    <details className="group mt-4">
+                                        <summary className="flex cursor-pointer list-none items-center justify-center gap-1.5 text-sm font-semibold text-site-accent [&::-webkit-details-marker]:hidden">
+                                            See what's included
+                                            <span className="sr-only">
+                                                {' '}
+                                                in {group.title}
+                                            </span>
+                                            <ChevronDown
+                                                className="size-4 transition-transform group-open:rotate-180"
+                                                aria-hidden
+                                            />
+                                        </summary>
+                                        <ul className="mt-4 space-y-2.5 text-sm leading-relaxed text-site-body">
+                                            {group.points.map((point) => (
+                                                <li
+                                                    key={point}
+                                                    className="border-l-2 border-site-accent pl-3"
+                                                >
+                                                    {point}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </details>
                                 </div>
                             </li>
                         ))}
@@ -764,7 +777,7 @@ function Emblem({
     className?: string;
 }) {
     const shape = emblemShapes[index % emblemShapes.length];
-    const fill = index % 2 === 0 ? '#012153' : '#012153';
+    const fill = index % 2 === 0 ? '#012856' : '#0B3A73';
 
     return (
         <svg

@@ -777,7 +777,7 @@ function Summary({
             aria-label="Summary"
             className="overflow-hidden rounded-xl border bg-card shadow-sm lg:sticky lg:top-6"
         >
-            <div className="relative overflow-hidden bg-linear-160 from-[#0A3470] via-[#00163A] to-[#000c2e] p-5 text-white">
+            <div className="relative overflow-hidden bg-[#012856] p-5 text-white">
                 <span
                     aria-hidden
                     className="absolute inset-0 bg-[radial-gradient(rgb(255_255_255/0.12)_1px,transparent_1.5px)] [background-size:14px_14px] [mask-image:linear-gradient(to_left,black,transparent_70%)]"

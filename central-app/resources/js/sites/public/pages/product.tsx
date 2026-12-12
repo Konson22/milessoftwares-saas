@@ -74,7 +74,6 @@ export default function ProductPage({
                     </div>
                 }
                 title={<Accent>{product.name}</Accent>}
-                intro={product.tagline}
             >
                 {trialable ? (
                     <a href={trialUrl(product.code)} className={button.primary}>

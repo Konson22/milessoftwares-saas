@@ -39,7 +39,6 @@ export default function ComingSoon({ catalog, trialDays, canonical }: Props) {
                         <Accent>on the same books</Accent>
                     </>
                 }
-                intro="New Miles Global Softwares products on the way. Join the waitlist and we will tell you first."
             />
 
             <Group

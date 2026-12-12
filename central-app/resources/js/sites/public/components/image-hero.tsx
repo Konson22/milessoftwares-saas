@@ -20,29 +20,46 @@ export type HeroPicture = {
     small: string;
     /** A background class in the colour of the picture's plain left side. */
     base: string;
+    /** A pale picture: dark type and the light-background buttons. */
+    light?: boolean;
+    /** The layout (see layouts); `lg` when not given. */
+    from?: keyof typeof layouts;
 };
 
 /**
  * Where the picture turns from a block above the copy into the band's
  * background. `lg` suits pictures whose devices start past 55% of their
  * width; `xl` (narrower copy, wider crop above it until then) suits
- * pictures whose devices start near the middle. Whole class strings, so
- * Tailwind sees them.
+ * pictures whose devices start near the middle. `2xl` keeps the band at
+ * the picture's own 3:1 from 1536px, so the picture is never cropped
+ * and devices from the middle stay clear of the copy. Whole class
+ * strings, so Tailwind sees them.
  */
 const layouts = {
     lg: {
+        band: '',
         sizes: '(min-width: 1024px) 100vw, 230vw',
         img: 'mt-[calc(4.5rem+1px)] block aspect-[4/3] w-full object-cover object-right sm:aspect-[16/9] lg:absolute lg:inset-0 lg:-z-10 lg:mt-0 lg:aspect-auto lg:size-full',
         row: 'flex items-center pt-6 pb-14 sm:pt-8 sm:pb-16 lg:min-h-[34rem] lg:pt-28 lg:pb-20',
         copy: 'site-rise max-w-xl lg:max-w-[46%]',
-        title: 'text-[2.25rem] leading-[1.08] font-semibold tracking-tight text-balance text-white sm:text-5xl lg:text-[3.5rem]',
+        title: 'text-[2.25rem] leading-[1.08] font-semibold tracking-tight text-balance sm:text-5xl lg:text-[3.5rem]',
     },
     xl: {
+        band: '',
         sizes: '(min-width: 1280px) 100vw, 190vw',
         img: 'mt-[calc(4.5rem+1px)] block aspect-[16/10] w-full object-cover object-right sm:aspect-[2/1] xl:absolute xl:inset-0 xl:-z-10 xl:mt-0 xl:aspect-auto xl:size-full',
         row: 'flex items-center pt-6 pb-14 sm:pt-8 sm:pb-16 xl:min-h-[32rem] xl:pt-28 xl:pb-16',
         copy: 'site-rise max-w-2xl xl:max-w-[27rem]',
-        title: 'text-[2.25rem] leading-[1.08] font-semibold tracking-tight text-balance text-white sm:text-5xl xl:text-[2.875rem]',
+        title: 'text-[2.25rem] leading-[1.08] font-semibold tracking-tight text-balance sm:text-5xl xl:text-[2.875rem]',
+    },
+    '2xl': {
+        // min-h-fit: the band grows rather than clip the copy (overflow is hidden).
+        band: '2xl:flex 2xl:aspect-[3/1] 2xl:min-h-fit 2xl:items-center',
+        sizes: '(min-width: 1536px) 100vw, 190vw',
+        img: 'mt-[calc(4.5rem+1px)] block aspect-[16/10] w-full object-cover object-right sm:aspect-[2/1] 2xl:absolute 2xl:inset-0 2xl:-z-10 2xl:mt-0 2xl:aspect-auto 2xl:size-full',
+        row: 'flex w-full items-center pt-6 pb-14 sm:pt-8 sm:pb-16 2xl:pt-[calc(4.5rem+3rem)] 2xl:pb-12',
+        copy: 'site-rise max-w-2xl 2xl:max-w-[34rem]',
+        title: 'text-[2.25rem] leading-[1.08] font-semibold tracking-tight text-balance sm:text-5xl 2xl:text-[3.25rem]',
     },
 } as const;
 
@@ -58,10 +75,11 @@ export default function ImageHero({
     title,
     intro,
     children,
-    from = 'lg',
+    from = picture.from ?? 'lg',
 }: {
     picture: HeroPicture;
     title: ReactNode;
+    /** One short paragraph under the heading, only where a page asks for it. */
     intro?: ReactNode;
     children?: ReactNode;
     from?: keyof typeof layouts;
@@ -70,7 +88,7 @@ export default function ImageHero({
 
     return (
         <section
-            className={`site-dark relative isolate overflow-hidden ${picture.base}`}
+            className={`${picture.light ? '' : 'site-dark'} relative isolate overflow-hidden ${picture.base} ${layout.band}`}
         >
             <img
                 src={picture.src}
@@ -83,10 +101,14 @@ export default function ImageHero({
             />
             <div className={`${container} ${layout.row}`}>
                 <div className={layout.copy}>
-                    <h1 className={layout.title}>{title}</h1>
+                    <h1
+                        className={`${layout.title} ${picture.light ? 'text-site-ink' : 'text-white'}`}
+                    >
+                        {title}
+                    </h1>
                     {intro && (
                         <p
-                            className={`mt-5 max-w-lg text-base leading-relaxed text-pretty sm:text-lg ${onBlueSoft}`}
+                            className={`mt-5 max-w-lg text-base leading-relaxed text-pretty sm:text-lg ${picture.light ? 'text-site-body' : onBlueSoft}`}
                         >
                             {intro}
                         </p>

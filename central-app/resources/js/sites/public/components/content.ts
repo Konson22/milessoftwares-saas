@@ -30,62 +30,26 @@ import type { LucideIcon } from 'lucide-react';
 export type Feature = { icon: LucideIcon; title: string; body: string };
 
 /** Why Miles Global Softwares, on the home page. */
-export const whyMiles: (Feature & { points: string[] })[] = [
+export const whyMiles: Feature[] = [
     {
         icon: Store,
         title: 'Built for your trade',
-        body: 'Batches and expiry for medicines; barcodes, credit customers and price lists for shops. Built for the trade, not renamed for it.',
-        points: [
-            'Ready-made products you can use today',
-            'Adapted, or built new around how you work',
-        ],
+        body: 'Batches and expiry for medicines; barcodes and credit customers for shops.',
     },
     {
         icon: MonitorSmartphone,
         title: 'Any screen, online or offline',
-        body: 'Every product runs in the browser. Selected products add desktop and mobile apps that carry on without internet and sync later.',
-        points: [
-            'Web, Windows and Android',
-            'Offline where the product offers it',
-        ],
+        body: 'Web on every product; desktop and phone apps that work offline on some.',
     },
     {
         icon: KeyRound,
         title: 'One connected workspace',
-        body: 'One sign-in, one organization and one set of books across every Miles Global Softwares application you use.',
-        points: [
-            'Shared team and permissions',
-            'Add the next application as you grow',
-        ],
+        body: 'One sign-in, one team and one set of books across every app.',
     },
     {
         icon: LifeBuoy,
-        title: 'Flexible licensing, real support',
-        body: 'Subscribe in the cloud, buy a standalone offline edition once where one is offered, or agree a quotation.',
-        points: [
-            'Set-up, data loading and training',
-            'Maintenance and support as agreed',
-        ],
-    },
-];
-
-/** How we work, on the home page. */
-export const howItWorks: { title: string; body: string }[] = [
-    {
-        title: 'Discover',
-        body: 'We learn your requirements and the operational problems you want to solve.',
-    },
-    {
-        title: 'Choose or build',
-        body: 'Select a ready-made product, customize one, or have a new system developed.',
-    },
-    {
-        title: 'Implement',
-        body: 'We configure, deploy and load your data so your team can start working.',
-    },
-    {
-        title: 'Support',
-        body: 'Maintenance and technical support, as agreed with you.',
+        title: 'People who stay',
+        body: 'We set it up, load your data, train your staff and support you after.',
     },
 ];
 

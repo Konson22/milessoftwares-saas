@@ -72,7 +72,7 @@ const nav: NavEntry[] = [
                 icon: Layers,
             },
             {
-                title: 'Custom Solutions',
+                title: 'Custom Software',
                 body: 'Software built or adapted around how you work.',
                 href: '/services',
                 icon: Code2,
@@ -135,13 +135,13 @@ function Brand({ light = false }: { light?: boolean }) {
             <img
                 src={
                     light
-                        ? '/images/logo-site-light.webp?v=20261209'
-                        : '/images/logo-site.webp?v=20261209'
+                        ? '/images/logo-site-light.webp?v=20261211b'
+                        : '/images/logo-site.webp?v=20261211b'
                 }
                 alt="Miles Global Softwares"
-                width={555}
+                width={325}
                 height={160}
-                className="h-12 w-auto sm:h-14"
+                className="h-16 w-auto sm:h-[4.25rem]"
             />
         </Link>
     );
@@ -519,7 +519,7 @@ export default function MarketingLayout({ children }: PropsWithChildren) {
                                 href: `/${product.category === 'erp' ? 'erp' : 'apps'}/${product.slug}`,
                             })),
                             { title: 'All products', href: '/products' },
-                            { title: 'ERP Solutions', href: '/products#erp' },
+                            { title: 'Industry ERPs', href: '/products#erp' },
                             {
                                 title: 'Business Applications',
                                 href: '/products#apps',
@@ -533,7 +533,7 @@ export default function MarketingLayout({ children }: PropsWithChildren) {
                         links={[
                             { title: 'About Us', href: '/about' },
                             { title: 'Miles Workspace', href: '/platform' },
-                            { title: 'Custom Solutions', href: '/services' },
+                            { title: 'Custom Software', href: '/services' },
                             { title: 'Pricing', href: '/pricing' },
                             { title: 'Contact', href: '/contact' },
                         ]}

@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { ArrowRight, Check } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { whyMiles } from '@/sites/public/components/content';
 import { Accent } from '@/sites/public/components/page-hero';
 import { button, container, display } from '@/sites/public/components/styles';
@@ -10,7 +10,7 @@ type Reason = (typeof whyMiles)[number];
  * Why Miles Global Softwares, on the home page: the four reasons around a
  * picture of the Miles Global Softwares workspace on every screen, with dashed connectors
  * from each card to it. On small screens the picture sits between the
- * cards. Pale blue band, white
+ * cards. Grey band, white
  * cards, the logo blue for icons and accents; no navy backgrounds.
  * Wording comes from whyMiles in content.ts (same order).
  */
@@ -22,9 +22,8 @@ export default function WhyMiles() {
         <section
             id="why-tatook"
             aria-labelledby="why-heading"
-            className="relative isolate overflow-hidden bg-site-soft"
+            className="relative isolate overflow-hidden bg-site-wash"
         >
-            {/* Faint dot grid behind the hub. */}
             <div className={`${container} py-20 sm:py-28`}>
                 <div className="mx-auto max-w-3xl text-center">
                     <h2
@@ -34,9 +33,8 @@ export default function WhyMiles() {
                         Why <Accent>Miles Global Softwares</Accent>
                     </h2>
                     <p className="mt-5 text-base leading-relaxed text-slate-600 sm:text-lg">
-                        Software made for the trade you run, on the screens you
-                        use, in one workspace, with people who set it up and
-                        stay to support it.
+                        Software for the trade you run, and people who stay to
+                        support it.
                     </p>
                 </div>
 
@@ -114,29 +112,13 @@ function ReasonCard({
             <p className="mt-4 text-sm leading-relaxed text-slate-600">
                 {item.body}
             </p>
-            <ul className="mt-5 flex flex-wrap gap-2">
-                {item.points.map((point) => (
-                    <li
-                        key={point}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-site-wash px-3 py-1.5 text-xs font-medium text-site-ink"
-                    >
-                        <Check
-                            className="size-3.5 shrink-0 text-site-accent-ink"
-                            strokeWidth={2.5}
-                            aria-hidden
-                        />
-                        {point}
-                    </li>
-                ))}
-            </ul>
         </li>
     );
 }
 
 /**
  * The Miles Global Softwares workspace on a laptop, tablet and phone with the trades around
- * it. Its white background multiplies into the band and the edges fade, so
- * it sits on the section with no frame.
+ * it, on its own white background (solid colours only: no blend or fade).
  */
 function Hub() {
     return (
@@ -150,7 +132,7 @@ function Hub() {
                 height={800}
                 loading="lazy"
                 decoding="async"
-                className="w-full mix-blend-multiply [mask-composite:intersect] [mask-image:linear-gradient(to_right,transparent,black_5%,black_95%,transparent),linear-gradient(transparent,black_5%,black_95%,transparent)]"
+                className="w-full rounded-xl bg-white"
             />
         </figure>
     );

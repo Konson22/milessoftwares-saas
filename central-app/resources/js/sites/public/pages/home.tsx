@@ -1,40 +1,24 @@
 import { Link } from '@inertiajs/react';
 import {
     ArrowRight,
-    Calculator,
-    ClipboardList,
     CalendarDays,
-    Cloud,
-    Code2,
     FileText,
-    FolderOpen,
-    Layers,
-    LayoutGrid,
+    KeyRound,
+    LifeBuoy,
+    MapPin,
     MessagesSquare,
-    Monitor,
     MonitorSmartphone,
-    Package,
     PackageCheck,
-    ShieldCheck,
-    ShoppingCart,
-    Smartphone,
     Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import BadgeCard, { badgeLabel } from '@/sites/public/components/badge-card';
-import { CtaBand, FeatureGrid } from '@/sites/public/components/blocks';
+import { CtaBand } from '@/sites/public/components/blocks';
 import { catalogIcon } from '@/sites/public/components/catalog';
 import type { CatalogEntry } from '@/sites/public/components/catalog';
-import { cloudPillars, howItWorks } from '@/sites/public/components/content';
-import FaqList, { faq } from '@/sites/public/components/faq';
 import HeroEcosystem from '@/sites/public/components/hero-ecosystem';
 import WhyMiles from '@/sites/public/components/why-miles';
-import {
-    DeploymentOptions,
-    ServiceCards,
-    demoUrl,
-    quoteUrl,
-} from '@/sites/public/components/offerings';
+import { demoUrl, quoteUrl } from '@/sites/public/components/offerings';
 import { Accent } from '@/sites/public/components/page-hero';
 import type { Product } from '@/sites/public/components/product';
 import SectionHeading from '@/sites/public/components/section-heading';
@@ -45,13 +29,10 @@ import Seo, {
 } from '@/sites/public/components/seo';
 import {
     button,
-    card,
     container,
     display,
     panel,
     section,
-    textLink,
-    type,
 } from '@/sites/public/components/styles';
 
 type Props = {
@@ -81,93 +62,17 @@ const customSteps: { icon: LucideIcon; title: string; body: string }[] = [
     },
 ];
 
-/**
- * The business applications in the suite, each linking to its page. `slug`
- * names the catalog entry whose real release status is shown, so an
- * application that is not released yet says so.
- */
-const suite: {
-    icon: LucideIcon;
-    /** The short name on the badge's ribbon. */
-    label: string;
-    title: string;
-    body: string;
-    href: string;
-    slug: string;
-}[] = [
-    {
-        icon: Calculator,
-        label: 'Finance',
-        title: 'Finance & Accounting',
-        body: 'Ledger, invoices, bills, budgets and financial reports.',
-        href: '/apps/finance',
-        slug: 'finance',
-    },
-    {
-        icon: Package,
-        label: 'Inventory',
-        title: 'Inventory Management',
-        body: 'Track stock, warehouses and supply across branches.',
-        href: '/apps/inventory',
-        slug: 'inventory',
-    },
-    {
-        icon: ShoppingCart,
-        label: 'Sales & POS',
-        title: 'Sales & POS',
-        body: 'Fast, reliable sales and point-of-sale operations.',
-        href: '/erp/retail',
-        slug: 'retail',
-    },
-    {
-        icon: Users,
-        label: 'HR & Payroll',
-        title: 'HR & Payroll',
-        body: 'Staff records, contracts, payroll and payslips.',
-        href: '/apps/hr',
-        slug: 'hr',
-    },
-    {
-        icon: FolderOpen,
-        label: 'Projects',
-        title: 'Projects & M&E',
-        body: 'Plan, track, monitor and evaluate projects and results.',
-        href: '/apps/projects',
-        slug: 'projects',
-    },
-    {
-        icon: ClipboardList,
-        label: 'Procurement',
-        title: 'Procurement',
-        body: 'Requests, quotations, purchase orders and approvals.',
-        href: '/apps/procurement',
-        slug: 'procurement',
-    },
-];
-
 /** The platform's points, in the strip under the hero. */
 const heroPoints: { icon: LucideIcon; label: string }[] = [
-    { icon: Cloud, label: 'All-in-One Platform' },
-    { icon: Layers, label: 'Multiple Applications' },
-    { icon: Users, label: 'For Businesses, NGOs & Government' },
-    { icon: ShieldCheck, label: 'Secure & Reliable' },
-    { icon: MonitorSmartphone, label: 'Web, Desktop & Mobile' },
+    { icon: MapPin, label: 'A local team in Juba' },
+    { icon: LifeBuoy, label: 'Set-up, training and support' },
+    { icon: KeyRound, label: 'One sign-in for every app' },
+    { icon: Users, label: 'For businesses, NGOs and government' },
+    { icon: MonitorSmartphone, label: 'Web, desktop and phone' },
 ];
 
-/** Two digits, as numbered steps read: 01, 02, … */
-function ordinal(i: number): string {
-    return String(i + 1).padStart(2, '0');
-}
-
-export default function MarketingHome({
-    catalog,
-    trialDays,
-    canonical,
-}: Props) {
+export default function MarketingHome({ catalog, canonical }: Props) {
     const origin = new URL(canonical).origin;
-    const statusOf = new Map(
-        catalog.map((entry) => [entry.slug, entry.status]),
-    );
     // The ERP band: released ERPs first, then early access, then coming soon.
     const rank = { available: 0, early_access: 1, coming_soon: 2 } as const;
     const erps = catalog
@@ -212,16 +117,17 @@ export default function MarketingHome({
                         <h1
                             className={`mx-auto max-w-2xl text-[2rem] lg:mx-0 leading-[1.1] sm:text-[2.75rem] xl:text-[3.25rem] ${display}`}
                         >
-                            Business Software and ERP Solutions for{' '}
+                            Business software for your trade,{' '}
                             <span className="text-site-highlight">
-                                Modern Organizations
+                                set up and supported in Juba
                             </span>
                         </h1>
                         <p className="mx-auto mt-5 max-w-xl lg:mx-0 text-base leading-relaxed text-pretty text-white sm:text-lg">
-                            Manage finance, inventory, projects, people and
-                            daily operations with connected applications for
-                            businesses, NGOs, government institutions and
-                            service organizations.
+                            Systems for pharmacies, shops, restaurants and
+                            petrol stations, and finance, HR, procurement and
+                            projects for NGOs and government. Our team sets it
+                            up, loads your data, trains your staff and stays to
+                            support you.
                         </p>
                         <div className="mt-8 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
                             <a href="#products" className={button.cyan}>
@@ -266,58 +172,9 @@ export default function MarketingHome({
                 </ul>
             </section>
 
-            {/* 2. The suite: six business applications, each with its real release status. */}
+            {/* 2. Industry ERPs: every one in the catalog, released ones first. */}
             <section
                 id="products"
-                aria-labelledby="products-heading"
-                className="scroll-mt-24 bg-site-wash"
-            >
-                <div className={`${container} ${section}`}>
-                    <div className="flex flex-wrap items-end justify-between gap-6">
-                        <SectionHeading
-                            id="products-heading"
-                            title={
-                                <>
-                                    A complete suite of{' '}
-                                    <Accent>business applications</Accent>
-                                </>
-                            }
-                            lead="Integrated applications to run, manage and grow your organization: start with one, add the next as you grow."
-                            align="left"
-                        />
-                        <div className="flex flex-wrap gap-3">
-                            <Link href="/products" className={button.primary}>
-                                <LayoutGrid className="size-4" aria-hidden />
-                                View All Products
-                            </Link>
-                            <Link href="/services" className={button.outline}>
-                                <Code2 className="size-4" aria-hidden />
-                                Custom Software
-                            </Link>
-                        </div>
-                    </div>
-                    <ul className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
-                        {suite.map((item, index) => (
-                            <BadgeCard
-                                key={item.title}
-                                href={item.href}
-                                icon={item.icon}
-                                label={item.label}
-                                title={item.title}
-                                body={item.body}
-                                status={statusOf.get(item.slug)}
-                                // Rosette and round seal in turn, as on a
-                                // sheet of badges.
-                                round={index % 2 === 1}
-                            />
-                        ))}
-                    </ul>
-                </div>
-            </section>
-
-            {/* 3. Industry ERPs: every one in the catalog, released ones first. */}
-            <section
-                id="erp"
                 aria-labelledby="erp-heading"
                 className="site-dark scroll-mt-24 bg-site-accent text-white"
             >
@@ -327,15 +184,15 @@ export default function MarketingHome({
                             id="erp-heading"
                             title={
                                 <>
-                                    ERP solutions{' '}
-                                    <Accent>for your industry</Accent>
+                                    A complete system{' '}
+                                    <Accent>for your trade</Accent>
                                 </>
                             }
-                            lead="A complete system for each kind of organization, with Finance & Accounting ready to add for the books."
+                            lead="One system for each kind of organization. Finance, HR, procurement and the other single apps are on the products page."
                             align="left"
                         />
-                        <Link href="/products#erp" className={button.light}>
-                            Explore ERP solutions
+                        <Link href="/products" className={button.light}>
+                            View all products
                             <ArrowRight className="size-4" aria-hidden />
                         </Link>
                     </div>
@@ -356,47 +213,14 @@ export default function MarketingHome({
                 </div>
             </section>
 
-            {/* 4. Miles Workspace */}
-            <section
-                id="cloud"
-                aria-labelledby="cloud-heading"
-                className="scroll-mt-24 bg-white"
-            >
-                <div className={`${container} ${section}`}>
-                    <div className="flex flex-wrap items-end justify-between gap-6">
-                        <div>
-                            <SectionHeading
-                                id="cloud-heading"
-                                title={
-                                    <>
-                                        Your business applications.{' '}
-                                        <Accent>
-                                            One connected workspace.
-                                        </Accent>
-                                    </>
-                                }
-                                lead="Your organization gets one workspace for every Miles Global Softwares application: one account, one team and one set of permissions, whichever applications you use."
-                                align="left"
-                            />
-                        </div>
-                        <Link href="/platform" className={button.outline}>
-                            Explore Miles Workspace
-                        </Link>
-                    </div>
-                    <div className="mt-14">
-                        <FeatureGrid features={cloudPillars} columns={3} />
-                    </div>
-                </div>
-            </section>
-
-            {/* 4. Custom software development: built for you, not a subscription */}
+            {/* 3. Custom software development: built for you, not a subscription */}
             <section
                 id="custom"
                 aria-labelledby="custom-heading"
                 className="relative scroll-mt-24 overflow-hidden bg-site-wash"
             >
                 <div className={`${container} ${section}`}>
-                    <div className="grid items-center gap-12 lg:grid-cols-[1.15fr_1fr] lg:gap-16">
+                    <div className="grid items-end gap-10 lg:grid-cols-[1fr_1.1fr] lg:gap-16">
                         <div>
                             <SectionHeading
                                 id="custom-heading"
@@ -411,25 +235,6 @@ export default function MarketingHome({
                                 lead="Apart from our subscription products, we build and adapt software around your workflows: scoped with you, quoted, and delivered as a project."
                                 align="left"
                             />
-                            <ul className="mt-8 grid gap-3 sm:grid-cols-3">
-                                {customSteps.map((step) => (
-                                    <li
-                                        key={step.title}
-                                        className={`p-4 ${panel}`}
-                                    >
-                                        <step.icon
-                                            className="size-5 text-site-accent"
-                                            aria-hidden
-                                        />
-                                        <p className="mt-3 font-semibold text-site-ink">
-                                            {step.title}
-                                        </p>
-                                        <p className="mt-1 text-sm leading-relaxed text-slate-600">
-                                            {step.body}
-                                        </p>
-                                    </li>
-                                ))}
-                            </ul>
                             <div className="mt-8 flex flex-wrap gap-3">
                                 <Link
                                     href={quoteUrl('Project: Custom software')}
@@ -449,169 +254,38 @@ export default function MarketingHome({
                                 </Link>
                             </div>
                         </div>
-                        <figure className="lg:order-first">
-                            <img
-                                src="/images/home/custom-software.webp?v=20261126c"
-                                srcSet="/images/home/custom-software-800.webp?v=20261126c 800w, /images/home/custom-software.webp?v=20261126c 1536w"
-                                sizes="(min-width: 1024px) 50vw, 100vw"
-                                alt="A business owner at her laptop, with Finance, HR, Inventory, Sales and POS, Projects, Scheduling, Operations and Analytics around one dashboard"
-                                width={1536}
-                                height={1024}
-                                loading="lazy"
-                                decoding="async"
-                                className="w-full [mask-image:radial-gradient(closest-side,black_72%,transparent)] mix-blend-multiply"
-                            />
-                        </figure>
+                        <ol className="grid gap-3 sm:grid-cols-3">
+                            {customSteps.map((step) => (
+                                <li key={step.title} className={`p-4 ${panel}`}>
+                                    <step.icon
+                                        className="size-5 text-site-accent"
+                                        aria-hidden
+                                    />
+                                    <p className="mt-3 font-semibold text-site-ink">
+                                        {step.title}
+                                    </p>
+                                    <p className="mt-1 text-sm leading-relaxed text-slate-600">
+                                        {step.body}
+                                    </p>
+                                </li>
+                            ))}
+                        </ol>
                     </div>
                 </div>
             </section>
 
-            {/* 5. Flexible software deployment, and the apps to download */}
-            <section
-                id="ways-to-run"
-                aria-labelledby="ways-heading"
-                className="scroll-mt-24 bg-white"
-            >
-                <div className={`${container} ${section}`}>
-                    <SectionHeading
-                        id="ways-heading"
-                        title={
-                            <>
-                                Online, offline or connected.{' '}
-                                <Accent>You choose how to work.</Accent>
-                            </>
-                        }
-                        lead="Not every product offers every option. Each one below names the products that have it today."
-                        align="left"
-                    />
-                    <div className="mt-12">
-                        <DeploymentOptions
-                            catalog={catalog}
-                            trialDays={trialDays}
-                        />
-                    </div>
-                    <div className="mt-14 sm:mt-16">
-                        <h3 className={`${type.subheading} ${display}`}>
-                            Or have it built for you
-                        </h3>
-                        <p className="mt-2 max-w-2xl text-slate-600">
-                            When a ready product is not the right fit, we build
-                            or adapt the software as a project, quoted up front.
-                        </p>
-                        <div className="mt-8">
-                            <ServiceCards />
-                        </div>
-                    </div>
-                    <Link
-                        href="/downloads"
-                        className={`group mt-10 flex flex-wrap items-center gap-x-6 gap-y-4 p-6 sm:p-8 ${card}`}
-                    >
-                        <span className="flex -space-x-2" aria-hidden>
-                            <span className="inline-flex size-11 items-center justify-center rounded-lg bg-white text-site-accent ring-1 ring-site-line">
-                                <Monitor className="size-5" />
-                            </span>
-                            <span className="inline-flex size-11 items-center justify-center rounded-lg bg-white text-site-accent ring-1 ring-site-line">
-                                <Smartphone className="size-5" />
-                            </span>
-                        </span>
-                        <span className="min-w-60 flex-1">
-                            <span className="block font-semibold text-site-ink">
-                                Apps for Windows and Android
-                            </span>
-                            <span className="mt-1 block text-sm text-slate-600">
-                                The pharmacy and shop counter on a Windows PC,
-                                online or fully offline, and the counter apps
-                                for phones and tablets.
-                            </span>
-                        </span>
-                        <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-site-accent">
-                            Go to downloads
-                            <ArrowRight
-                                className="size-4 transition-transform group-hover:translate-x-1"
-                                aria-hidden
-                            />
-                        </span>
-                    </Link>
-                </div>
-            </section>
-
-            {/* 6. Why Miles Global Softwares */}
+            {/* 4. Why Miles Global Softwares */}
             <WhyMiles />
 
-            {/* 7. How we work */}
-            <section
-                id="how-it-works"
-                aria-labelledby="how-heading"
-                className="site-dark relative isolate scroll-mt-24 overflow-hidden bg-site-accent text-white"
-            >
-                <div className={`${container} ${section}`}>
-                    <SectionHeading
-                        id="how-heading"
-                        title={
-                            <>
-                                How we <Accent>work</Accent>
-                            </>
-                        }
-                        align="left"
-                    />
-                    <ol className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-                        {howItWorks.map((step, i) => (
-                            <li
-                                key={step.title}
-                                className="rounded-xl bg-site-accent p-6 ring-1 ring-site-navy-line"
-                            >
-                                <span className="inline-flex size-10 items-center justify-center rounded-full bg-site-accent text-sm font-semibold text-white">
-                                    {ordinal(i)}
-                                </span>
-                                <h3 className="mt-5 text-lg font-semibold text-white">
-                                    {step.title}
-                                </h3>
-                                <p className="mt-2 text-sm leading-relaxed text-white">
-                                    {step.body}
-                                </p>
-                            </li>
-                        ))}
-                    </ol>
-                </div>
-            </section>
-
-            {/* FAQ */}
-            <section aria-labelledby="faq-heading" className="bg-white">
-                <div
-                    className={`${container} grid gap-10 lg:grid-cols-[1fr_1.5fr] lg:gap-16 ${section}`}
-                >
-                    <div className="lg:sticky lg:top-28 lg:self-start">
-                        <SectionHeading
-                            id="faq-heading"
-                            title={
-                                <>
-                                    Frequently asked <Accent>questions</Accent>
-                                </>
-                            }
-                            align="left"
-                        />
-                        <p className="mt-6 max-w-sm text-site-muted">
-                            Something else on your mind?{' '}
-                            <Link href="/contact" className={textLink}>
-                                Ask us
-                            </Link>{' '}
-                            and we reply within one working day.
-                        </p>
-                    </div>
-                    <FaqList items={faq(trialDays)} />
-                </div>
-            </section>
-
-            {/* 8. Final call to action */}
+            {/* 5. Final call to action */}
             <CtaBand
                 id="cta-heading"
                 title={
                     <>
-                        Let's build the right solution{' '}
-                        <Accent>for your business.</Accent>
+                        Talk to our team <Accent>in Juba.</Accent>
                     </>
                 }
-                body="Whether you need ready-made business software or a completely customized application, we can help you find the right solution."
+                body="Tell us how your business works. We show you the product that fits, then set it up and train your staff."
             >
                 <Link href="/start" className={button.light}>
                     Get Started
@@ -619,12 +293,6 @@ export default function MarketingHome({
                 </Link>
                 <Link href={demoUrl} className={button.outlineDark}>
                     Request a Demo
-                </Link>
-                <Link
-                    href={quoteUrl('Project: Custom software')}
-                    className={button.outlineDark}
-                >
-                    Discuss a Custom Project
                 </Link>
             </CtaBand>
         </>

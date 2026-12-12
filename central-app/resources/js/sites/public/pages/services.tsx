@@ -126,7 +126,6 @@ export default function Services({ canonical }: Props) {
                         <Accent>built around your business</Accent>
                     </>
                 }
-                intro="We adapt a Miles Global Softwares product or build a new system around how you work."
                 asideClassName=""
                 aside={
                     <ul className="grid gap-4 rounded-xl bg-white p-5 shadow-xs ring-1 ring-site-line sm:grid-cols-2 sm:p-6">

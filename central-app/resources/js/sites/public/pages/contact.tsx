@@ -183,10 +183,6 @@ export default function Contact({ formToken, subject, canonical }: Props) {
                             >
                                 Get in <Accent>touch</Accent>
                             </h1>
-                            <p className="mt-2 max-w-xl text-base text-pretty text-white">
-                                Questions about a product, pricing or a
-                                partnership? We reply within one working day.
-                            </p>
                         </div>
                         <a
                             href="#message-heading"

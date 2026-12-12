@@ -41,9 +41,9 @@ export function organization(origin: string): Record<string, unknown> {
         url: `${origin}/`,
         logo: {
             '@type': 'ImageObject',
-            url: `${origin}/images/logo-icon.png?v=20261209`,
+            url: `${origin}/images/logo-icon.png?v=20261211b`,
         },
-        image: `${origin}/images/logo-with-text.png?v=20261209`,
+        image: `${origin}/images/logo-with-text.png?v=20261211b`,
         description:
             'Miles Global Softwares is ERP and business software for pharmacies, shops, restaurants, schools and petrol stations, with accounting, HR and payroll, made by Miles Global Link Co. Ltd.',
         slogan: 'Bring it all together',

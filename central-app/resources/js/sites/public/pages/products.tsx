@@ -294,9 +294,12 @@ function ProductsHero({
         <>
             <ImageHero
                 picture={{
-                    src: '/images/hero/products-hero-navy.webp',
-                    small: '/images/hero/products-hero-navy-1280.webp',
+                    // Composed from hero-devices and the hero app icons on solid royal.
+                    src: '/images/hero/products-hero-royal.webp?v=20261211b',
+                    small: '/images/hero/products-hero-royal-1280.webp?v=20261211b',
                     base: 'bg-site-accent',
+                    // Its icons start near the middle.
+                    from: 'xl',
                 }}
                 title={
                     <>
@@ -306,7 +309,6 @@ function ProductsHero({
                         </span>
                     </>
                 }
-                intro="Ready-made ERPs for pharmacies, shops and more, plus accounting, HR, payroll, inventory and project apps. Everything shares your sign-in, your organization and your books."
             >
                 <Link href="/start" className={onBlue}>
                     Start your {trialDays}-day free trial

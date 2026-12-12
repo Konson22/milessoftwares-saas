@@ -54,10 +54,6 @@ export default function Platform({ canonical }: Props) {
                                 One connected workspace.
                             </span>
                         </h1>
-                        <p className="mt-5 max-w-xl text-base leading-relaxed text-pretty text-white sm:text-lg">
-                            One account, one team and one set of permissions for
-                            every Miles Global Softwares application you use.
-                        </p>
                         <div className="mt-8 flex flex-wrap items-center gap-3">
                             <Link href="/start" className={button.light}>
                                 Get Started

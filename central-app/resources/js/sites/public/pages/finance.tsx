@@ -124,10 +124,9 @@ export default function FinancePage({
                 picture={{
                     src: '/images/hero/finance-hero-navy.webp',
                     small: '/images/hero/finance-hero-navy-1280.webp',
-                    base: 'bg-site-accent',
+                    base: 'bg-[#001a56]', // the picture's own navy
                 }}
                 title={product.headline}
-                intro={product.subhead}
             >
                 <PrimaryAction
                     product={product}

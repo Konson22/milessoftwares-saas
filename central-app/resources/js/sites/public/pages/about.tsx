@@ -64,7 +64,6 @@ export default function About({ canonical }: Props) {
                         <Accent>keep things running</Accent>
                     </>
                 }
-                intro="Miles Global Softwares is a product of Miles Global Link Co. Ltd."
                 asideClassName=""
                 aside={
                     <ul className="grid gap-3 sm:grid-cols-2">
@@ -123,7 +122,7 @@ export default function About({ canonical }: Props) {
                         </div>
                     </div>
                     <div className="space-y-6 text-lg leading-relaxed text-slate-700 lg:self-center">
-                        <p className="border-l-4 border-site-highlight pl-5">
+                        <p className="border-l-4 border-site-leaf pl-5">
                             We start where the work happens, at the counter, in
                             the store room and at month-end. Then we make sure
                             every transaction lands in the accounts without

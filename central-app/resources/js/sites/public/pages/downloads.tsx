@@ -5,6 +5,7 @@ import {
     Download,
     KeyRound,
     Monitor,
+    Plus,
     Printer,
     ShieldAlert,
     Smartphone,
@@ -114,7 +115,6 @@ export default function Downloads({ apps, canonical }: Props) {
                         <Accent>For Windows and Android.</Accent>
                     </>
                 }
-                intro="Install the counter apps on your PCs, phones and tablets. Everything you need to set them up is on this page."
                 aside={<DevicesPicture />}
             >
                 <a href="#windows" className={button.primary}>
@@ -477,7 +477,7 @@ const topics: {
     },
 ];
 
-/** Setup help: a list of topics beside their answers. */
+/** Setup help: each topic folds open on its own, so the page stays short. */
 function SetupHelp() {
     return (
         <section
@@ -499,48 +499,33 @@ function SetupHelp() {
                         }
                         align="left"
                     />
-                    <nav aria-label="Setup topics" className="mt-8">
-                        <ul className="space-y-1.5 rounded-xl bg-site-wash p-2 text-sm ring-1 ring-site-line">
-                            {topics.map(({ icon: Icon, ...topic }) => (
-                                <li key={topic.id}>
-                                    <a
-                                        href={`#${topic.id}`}
-                                        className="flex items-center gap-3 rounded-lg px-3 py-2.5 font-semibold text-slate-700 transition-colors hover:bg-white hover:text-site-accent-ink hover:shadow-sm"
-                                    >
-                                        <Icon
-                                            className="size-4 shrink-0 text-site-accent-ink"
-                                            aria-hidden
-                                        />
-                                        {topic.title}
-                                    </a>
-                                </li>
-                            ))}
-                        </ul>
-                    </nav>
+                    <p className="mt-4 max-w-sm text-site-muted">
+                        Open a topic when you need it.
+                    </p>
                 </div>
-                <div className="space-y-5">
+                <div className="space-y-3">
                     {topics.map(({ icon: Icon, ...topic }) => (
-                        <article
+                        <details
                             key={topic.id}
                             id={topic.id}
-                            aria-labelledby={`${topic.id}-heading`}
-                            className="scroll-mt-24 rounded-xl bg-white p-6 shadow-xs ring-1 ring-site-line sm:p-8"
+                            className="group scroll-mt-24 rounded-xl bg-white px-6 shadow-xs ring-1 ring-site-line open:ring-site-accent sm:px-8"
                         >
-                            <div className="flex items-center gap-3">
+                            <summary className="flex cursor-pointer list-none items-center gap-3 py-5 [&::-webkit-details-marker]:hidden">
                                 <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-site-accent text-site-highlight">
                                     <Icon className="size-5" aria-hidden />
                                 </span>
-                                <h3
-                                    id={`${topic.id}-heading`}
-                                    className="text-lg font-semibold"
-                                >
+                                <h3 className="flex-1 text-lg font-semibold">
                                     {topic.title}
                                 </h3>
-                            </div>
-                            <div className="mt-4 text-sm leading-relaxed text-slate-600 [&_strong]:font-semibold [&_strong]:text-site-ink">
+                                <Plus
+                                    className="size-5 shrink-0 text-site-accent-ink transition-transform duration-200 group-open:rotate-45"
+                                    aria-hidden
+                                />
+                            </summary>
+                            <div className="pb-6 text-sm leading-relaxed text-slate-600 [&_strong]:font-semibold [&_strong]:text-site-ink">
                                 {topic.body}
                             </div>
-                        </article>
+                        </details>
                     ))}
                 </div>
             </div>

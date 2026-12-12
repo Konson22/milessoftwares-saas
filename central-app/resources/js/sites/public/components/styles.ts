@@ -22,8 +22,8 @@ export const button = {
     green: `${base} bg-site-green text-white shadow-sm hover:bg-site-green-hover`,
     /** Strong secondary action on light. */
     dark: `${base} bg-site-accent text-white hover:bg-site-navy`,
-    /** Main action on the navy hero or a band: the logo royal blue, white text. */
-    light: `${base} bg-site-lime text-white hover:bg-site-lime-hover`,
+    /** Main action on a royal band: white, royal text. */
+    light: `${base} bg-white text-site-accent hover:bg-site-tint`,
     /** Secondary action on navy: a white outline. */
     outlineDark: `${base} border border-white text-white hover:bg-site-navy`,
     /** Main action on the navy hero: the logo sky blue, navy text. */

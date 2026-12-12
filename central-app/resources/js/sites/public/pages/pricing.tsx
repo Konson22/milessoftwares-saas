@@ -7,7 +7,7 @@ import {
     DeploymentOptions,
     quoteUrl,
 } from '@/sites/public/components/offerings';
-import PageHero, { Accent } from '@/sites/public/components/page-hero';
+import { Accent, BrandHero } from '@/sites/public/components/page-hero';
 import PlanCard from '@/sites/public/components/plan-card';
 import type { Plan } from '@/sites/public/components/plan-card';
 import SectionHeading from '@/sites/public/components/section-heading';
@@ -19,6 +19,7 @@ import {
     textLink,
     trialDuration,
     trialLength,
+    trialUrl,
 } from '@/sites/public/components/styles';
 
 type Props = {
@@ -88,15 +89,25 @@ export default function Pricing({
                 canonical={canonical}
             />
 
-            <PageHero
+            <BrandHero
                 title={
                     <>
                         Pay for the software you use.{' '}
                         <Accent>Add more as you grow.</Accent>
                     </>
                 }
-                intro={`Subscribe, buy once where offered, or ask for a quotation. Try free for ${trialDuration(trialDays)}, no payment details needed.`}
-            />
+                intro={`Start with a ${trial} free trial. Then subscribe monthly or yearly, buy a desktop licence once where one is offered, or ask us to quote for custom work.`}
+                asideClassName=""
+                aside={<HowYouPay trialDays={trialDays} plans={plans} />}
+            >
+                <Link href={trialUrl()} className={button.primary}>
+                    Start your free trial
+                    <ArrowRight className="size-4" aria-hidden />
+                </Link>
+                <a href="#plans" className={button.outline}>
+                    See the plans
+                </a>
+            </BrandHero>
 
             <section
                 id="plans"
@@ -265,5 +276,66 @@ export default function Pricing({
                 </div>
             </section>
         </>
+    );
+}
+
+/**
+ * The cheapest monthly price, when every monthly plan is in one currency
+ * ("USD 25.00"); null otherwise, so the hero never compares currencies.
+ */
+function lowestMonthly(plans: Plan[]): string | null {
+    const amount = (plan: Plan) =>
+        Number.parseFloat(plan.price.replace(/[^\d.]/g, ''));
+    const monthly = plans.filter(
+        (plan) => plan.interval === 'monthly' && Number.isFinite(amount(plan)),
+    );
+    const currencies = new Set(monthly.map((plan) => plan.price.split(' ')[0]));
+
+    if (monthly.length === 0 || currencies.size !== 1) {
+        return null;
+    }
+
+    return monthly.reduce((low, plan) =>
+        amount(plan) < amount(low) ? plan : low,
+    ).price;
+}
+
+/** Beside the hero: the ways a customer pays, as a navy receipt. */
+function HowYouPay({ trialDays, plans }: { trialDays: number; plans: Plan[] }) {
+    const from = lowestMonthly(plans);
+    const rows = [
+        { label: 'Free trial', value: trialDuration(trialDays) },
+        {
+            label: 'Subscription',
+            value: from ? `from ${from} / month` : 'monthly or yearly',
+        },
+        { label: 'Desktop licence', value: 'once, where offered' },
+        { label: 'Custom work', value: 'by quotation' },
+    ];
+
+    return (
+        <div className="site-dark mx-auto max-w-md rounded-xl bg-site-accent p-7 text-white shadow-xl sm:p-8 lg:mr-0">
+            <h2 className="text-lg font-semibold">How you pay</h2>
+            <dl className="mt-5 divide-y divide-dashed divide-site-navy-line border-y border-dashed border-site-navy-line">
+                {rows.map((row) => (
+                    <div
+                        key={row.label}
+                        className="flex items-baseline justify-between gap-4 py-4"
+                    >
+                        <dt className="text-sm">{row.label}</dt>
+                        <dd className="text-right font-semibold text-site-highlight">
+                            {row.value}
+                        </dd>
+                    </div>
+                ))}
+            </dl>
+            <p className="mt-5 flex items-start gap-2.5 text-sm">
+                <Check
+                    className="mt-0.5 size-4 shrink-0 text-site-highlight"
+                    aria-hidden
+                />
+                No payment details are needed to start.
+            </p>
+        </div>
     );
 }

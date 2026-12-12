@@ -1,7 +1,12 @@
 <?php
+// Since 2026-12-11 the wide logos come from the "Sky Blue" lockup (logo-lockup.png) and the
+// icons/favicons from the MGS globe mark (logo-original.png): run the lockup mode into a temp
+// folder and copy only logo-with-text* and logo-site*; the compose mode writes the icons.
 // Regenerate: php -d memory_limit=2G scripts/cut-logo.php public/images/logo-original.png public/images/logo-wordmark.png public
+// Lockup:     php -d memory_limit=2G scripts/cut-logo.php public/images/logo-lockup.png - <temp dir>
 //
-// Cuts the Miles Global Softwares logo variants (rebrand 2026-12-09, navy + blue).
+// Cuts the Miles Global Softwares logo variants (2026-12-11: "MGS Globe Swoosh Logo",
+// 1536×1024 transparent: navy "MGS", blue globe, orange swoosh; was the 2026-12-09 orbit).
 // - logo-original.png: "MGS Orbital Wave Logo" (1254×1254, transparent): navy
 //   "MGS" under a navy globe, a sky-to-royal-blue orbit with two circuit
 //   nodes, a sky blue and silver wave. It is the mark; the wordmark
@@ -151,12 +156,13 @@ $markLight = recolour($mark, function ($r, $g, $b) use ($isMarkNavy, $isDeepBlue
 });
 
 $whole = trim_box($source);
-$wholeLight = recolour($whole, function ($r, $g, $b) use ($isMarkNavy, $isDeepBlue, $lift) {
+$wholeLight = recolour($whole, function ($r, $g, $b) use ($isMarkNavy, $isDeepBlue, $lift, $lockupMode) {
     if ($isMarkNavy($r, $g, $b)) {
         return [255, 255, 255];
     }
 
-    return $isDeepBlue($r, $g, $b) ? $lift($r, $g, $b) : null;
+    // A lockup's blues sit in shaded fills (the Softwares pill); lifting part of a shade bands it.
+    return $isDeepBlue($r, $g, $b) && ! $lockupMode ? $lift($r, $g, $b) : null;
 });
 $word = $lockupMode ? $whole : trim_box(load($wordSrc), 0);
 $wordDark = recolour($word, function ($r, $g, $b) use ($isNavy) {

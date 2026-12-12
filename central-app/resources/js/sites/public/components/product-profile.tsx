@@ -41,6 +41,8 @@ type Props = ProductProfileProps & {
     renderPlan?: (plan: Plan) => ReactNode;
     /** A wide picture for the hero (see ImageHero); the navy band without. */
     hero?: HeroPicture;
+    /** The picture hero's own heading and paragraph; the catalog headline without. */
+    heroText?: { title: ReactNode; intro?: ReactNode };
 };
 
 const operatingSystems: Record<Platform, string> = {
@@ -65,6 +67,7 @@ export default function ProductProfile({
     customer = 'business',
     renderPlan = (plan) => <PlanCard key={plan.code} plan={plan} />,
     hero,
+    heroText,
 }: Props) {
     const comingSoon = product.status === 'coming_soon';
     const ProductIcon = catalogIcon(product.icon);
@@ -107,6 +110,9 @@ export default function ProductProfile({
     ].filter((app) => app.points.length > 0);
 
     const heading = 'text-2xl font-semibold tracking-tight text-slate-900';
+    const overview = product.overview?.length
+        ? product.overview
+        : [product.summary];
     // The hero's main action: cyan on the blue band.
     const onDark = button.light;
 
@@ -118,11 +124,14 @@ export default function ProductProfile({
             {hero ? (
                 <ImageHero
                     picture={hero}
-                    title={product.headline}
-                    intro={product.subhead}
+                    title={heroText?.title ?? product.headline}
+                    intro={heroText?.intro}
                 >
-                    {primary(onBlue)}
-                    <a href="#plans" className={outlineOnBlue}>
+                    {primary(hero.light ? button.primary : onBlue)}
+                    <a
+                        href="#plans"
+                        className={hero.light ? button.outline : outlineOnBlue}
+                    >
                         See plans
                     </a>
                 </ImageHero>
@@ -141,16 +150,10 @@ export default function ProductProfile({
                             <div className="flex-1">
                                 <div className="flex flex-wrap items-center gap-3">
                                     <h1 className="text-3xl font-semibold tracking-tight text-balance text-white sm:text-4xl">
-                                        {product.name}
+                                        {product.headline}
                                     </h1>
                                     <CatalogStatus status={product.status} />
                                 </div>
-                                <p className="mt-2 text-lg font-semibold text-white">
-                                    {product.headline}
-                                </p>
-                                <p className="mt-3 max-w-3xl leading-relaxed text-pretty text-white">
-                                    {product.subhead}
-                                </p>
                                 <div className="mt-6 flex flex-wrap gap-3">
                                     {primary(onDark)}
                                     <a
@@ -175,13 +178,25 @@ export default function ProductProfile({
                         <h2 id="overview-heading" className={heading}>
                             Overview
                         </h2>
-                        <div className="mt-3 space-y-4 leading-relaxed text-slate-700">
-                            {(product.overview?.length
-                                ? product.overview
-                                : [product.summary]
-                            ).map((paragraph) => (
-                                <p key={paragraph}>{paragraph}</p>
-                            ))}
+                        <div className="mt-3 leading-relaxed text-slate-700">
+                            <p>{overview[0]}</p>
+                            {overview.length > 1 && (
+                                <details className="group mt-3">
+                                    <summary className="cursor-pointer list-none text-sm font-semibold text-site-accent [&::-webkit-details-marker]:hidden">
+                                        <span className="group-open:hidden">
+                                            Read more
+                                        </span>
+                                        <span className="hidden group-open:inline">
+                                            Show less
+                                        </span>
+                                    </summary>
+                                    <div className="mt-3 space-y-4">
+                                        {overview.slice(1).map((paragraph) => (
+                                            <p key={paragraph}>{paragraph}</p>
+                                        ))}
+                                    </div>
+                                </details>
+                            )}
                         </div>
                     </section>
 
@@ -192,13 +207,21 @@ export default function ProductProfile({
                             </h2>
                             <ul className="mt-5 divide-y divide-site-line border-y border-site-line">
                                 {product.features.map((feature) => (
-                                    <li key={feature.title} className="py-4">
-                                        <h3 className="font-semibold text-slate-900">
-                                            {feature.title}
-                                        </h3>
-                                        <p className="mt-1 text-sm leading-relaxed text-slate-600">
-                                            {feature.body}
-                                        </p>
+                                    <li key={feature.title}>
+                                        <details className="group">
+                                            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 [&::-webkit-details-marker]:hidden">
+                                                <h3 className="font-semibold text-slate-900">
+                                                    {feature.title}
+                                                </h3>
+                                                <Plus
+                                                    className="size-4 shrink-0 text-site-accent-ink transition-transform group-open:rotate-45"
+                                                    aria-hidden
+                                                />
+                                            </summary>
+                                            <p className="pb-4 text-sm leading-relaxed text-slate-600">
+                                                {feature.body}
+                                            </p>
+                                        </details>
                                     </li>
                                 ))}
                             </ul>
