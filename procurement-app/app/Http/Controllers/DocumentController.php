@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Procurement\Documents;
 use App\Procurement\Models\Document;
+use App\Procurement\Models\Quotation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -29,7 +30,9 @@ class DocumentController extends Controller
 
     public function download(Document $document): StreamedResponse
     {
-        Documents::subject($document->getAttribute('subject_type'), $document->getAttribute('subject_id'));
+        [$subject] = Documents::subject($document->getAttribute('subject_type'), $document->getAttribute('subject_id'));
+        // ADR-0041 D4: a sealed bid's files stay closed until its bids are opened, like its prices.
+        abort_if($subject instanceof Quotation && ! $subject->event->pricesOpen(), 404);
 
         return Storage::disk('local')->download($document->getAttribute('path'), $document->getAttribute('name'));
     }

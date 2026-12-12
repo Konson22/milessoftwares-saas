@@ -51,7 +51,7 @@ it('adopts the standard set once and keeps names unique; only supplier managers 
 
 it('needs the expiry date of an expiring document, versions uploads and verifies by someone else', function () {
     upload($this->supplier, $this->tax)->assertSessionHasErrors('expires_on');
-    upload($this->supplier, $this->tax, ['reference' => 'TC-2026-114', 'issued_on' => '2026-01-10', 'expires_on' => '2027-01-09'])->assertSessionHasNoErrors();
+    upload($this->supplier, $this->tax, ['reference' => 'TC-2026-114', 'issued_on' => '2026-01-10', 'expires_on' => now()->addYear()->toDateString()])->assertSessionHasNoErrors();
     expect(compliance($this->supplier)['Tax clearance certificate']['state'])->toBe('pending')
         ->and(compliance($this->supplier)['Business registration certificate']['state'])->toBe('missing');
 
@@ -65,7 +65,7 @@ it('needs the expiry date of an expiring document, versions uploads and verifies
 
     // A new version supersedes the rejected one, which is kept.
     as_($this->team['officer'], 'procurement_officer');
-    upload($this->supplier, $this->tax, ['reference' => 'TC-2026-114', 'expires_on' => '2027-01-09'])->assertSessionHasNoErrors();
+    upload($this->supplier, $this->tax, ['reference' => 'TC-2026-114', 'expires_on' => now()->addYear()->toDateString()])->assertSessionHasNoErrors();
     $versions = inTenant(fn () => SupplierDocument::query()->orderBy('version')->get());
     expect($versions->pluck('status')->all())->toBe(['superseded', 'pending'])->and($versions[1]->version)->toBe(2);
     as_($this->team['manager'], 'procurement_manager');
@@ -102,7 +102,7 @@ it('asks for a category\'s document only of suppliers serving that category', fu
 });
 
 it('keeps supplier documents inside the organization', function () {
-    upload($this->supplier, $this->tax, ['expires_on' => '2027-01-09'])->assertSessionHasNoErrors();
+    upload($this->supplier, $this->tax, ['expires_on' => now()->addYear()->toDateString()])->assertSessionHasNoErrors();
     $doc = inTenant(fn () => SupplierDocument::query()->sole());
 
     $globex = team('globex');

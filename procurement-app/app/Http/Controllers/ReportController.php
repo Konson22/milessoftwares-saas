@@ -71,25 +71,25 @@ class ReportController extends Controller
             $out = fopen('php://output', 'w');
             assert($out !== false);
             fputcsv($out, ['Event', 'Title', 'Method', 'Status', 'Policy profile', 'Sealed', 'Bids opened', 'Requisition', 'Offers received', 'Eligible offers', 'Late offers', 'Expected', 'Evaluation method', 'Committee', 'Conflicts declared', 'Awarded to', 'Award status', 'Deviation', 'Issued', 'Closed'], escape: '');
+            $committees = Committee::query()->pluck('name', 'id');
             SourcingEvent::query()->with(['requisition:id,number', 'awards.supplier:id,name'])->withCount([
                 'quotations as received_count' => fn ($q) => $q->where('status', 'received'),
                 'quotations as eligible_count' => fn ($q) => $q->where('status', 'received')->where('eligible', true),
                 'quotations as late_count' => fn ($q) => $q->where('status', 'received')->where('late', true),
                 'declarations as conflicts_count' => fn ($q) => $q->where('has_conflict', true),
-            ])->orderBy('number')->chunk(500, function ($events) use ($out) {
-                $committees = Committee::query()->pluck('name', 'id');
+            ])->orderBy('number')->chunk(500, function ($events) use ($out, $committees) {
                 foreach ($events as $e) {
                     /** @var SourcingEvent $e */
                     $policy = $e->policy();
                     $award = $e->awards->first();
-                    fputcsv($out, [
+                    self::row($out, [
                         $e->number, $e->title, Sourcing::LABELS[$e->method] ?? $e->method, $e->status, $policy['profile'] ?? '', $e->sealed ? 'yes' : 'no',
                         self::date($e->bids_opened_at), $e->requisition->number,
                         $e->getAttribute('received_count'), $e->getAttribute('eligible_count'), $e->getAttribute('late_count'), $policy['min_quotations'],
                         Sourcing::EVALUATION_METHODS[$e->evaluation_method ?? 'lowest_compliant'], $e->committee_id !== null ? ($committees[$e->committee_id] ?? '') : '',
                         $e->getAttribute('conflicts_count'), $award?->supplier->name, $award?->status, trim((string) $award?->deviation_reason) !== '' ? 'yes' : 'no',
                         self::date($e->getAttribute('issued_at')), self::date($e->getAttribute('closed_at')),
-                    ], escape: '');
+                    ]);
                 }
             });
             fclose($out);
@@ -110,15 +110,28 @@ class ReportController extends Controller
             PurchaseOrder::query()->with(['supplier:id,name', 'requisition:id,number'])->orderBy('number')->chunk(500, function ($orders) use ($out, $base) {
                 foreach ($orders as $o) {
                     /** @var PurchaseOrder $o */
-                    fputcsv($out, [
+                    self::row($out, [
                         $o->number, $o->revision, $o->status, $o->supplier->name, Sourcing::LABELS[$o->method] ?? $o->method,
                         $o->getAttribute('department_name'), $o->currency, Money::major($o->total_minor, $o->currency), Money::major($o->total_base_minor, $base),
                         self::date($o->getAttribute('approved_at')), self::date($o->getAttribute('issued_at')), self::date($o->getAttribute('delivery_date')),
                         $o->requisition?->number, $o->getAttribute('project_reference'), $o->getAttribute('funding_reference'),
-                    ], escape: '');
+                    ]);
                 }
             });
             fclose($out);
         }, 'purchase-orders-'.now()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv']);
+    }
+
+    /**
+     * One CSV row. Text typed by users (supplier names, titles, references)
+     * that starts like a formula is prefixed with ' so a spreadsheet shows it
+     * instead of running it.
+     *
+     * @param  resource  $out
+     * @param  list<mixed>  $cells
+     */
+    private static function row($out, array $cells): void
+    {
+        fputcsv($out, array_map(fn (mixed $cell) => is_string($cell) && ! is_numeric($cell) && preg_match('/^[=+\-@\t\r]/', $cell) === 1 ? "'".$cell : $cell, $cells), escape: '');
     }
 }

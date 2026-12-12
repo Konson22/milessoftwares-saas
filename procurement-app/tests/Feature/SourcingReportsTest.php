@@ -20,7 +20,8 @@ it('reports competition, deviations, late offers and supplier compliance, and ex
     decide("requisitions/{$requisition->id}/decide");
     as_($officer, 'procurement_officer');
     $this->post(p('supplier-documents/standard'))->assertSessionHasNoErrors();
-    $alpha = supplier('Alpha Traders');
+    // A name that starts like a spreadsheet formula.
+    $alpha = supplier('=Alpha Traders');
     $beta = supplier('Beta Supplies');
     $event = issuedRfq($requisition, [$alpha, $beta]);
     $offer = quote($event, $alpha, [1 => '950', 2 => '350']); // 4,150
@@ -58,7 +59,7 @@ it('reports competition, deviations, late offers and supplier compliance, and ex
         ->where('sourcing.suppliers', ['active' => 2, 'complete' => 0, 'expired' => 0, 'missing' => 2, 'pending' => 0]));
 
     $csv = $this->get(p('reports/sourcing.csv'))->assertOk()->streamedContent();
-    expect($csv)->toContain($event->number)->toContain('Alpha Traders')->toContain(',approved,yes,')
+    expect($csv)->toContain($event->number)->toContain(',"\'=Alpha Traders",')->toContain(',approved,yes,')
         ->not->toContain('4150')->not->toContain('4,150');
     expect(inTenant(fn () => Quotation::query()->where('supplier_id', $beta->id)->sole()->eligible))->toBeFalse()
         ->and(inTenant(fn () => SupplierDocumentType::query()->where('required', true)->count()))->toBeGreaterThan(0);

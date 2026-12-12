@@ -1,9 +1,11 @@
 <?php
 
 use App\Procurement\Models\AuditEvent;
+use App\Procurement\Models\Document;
 use App\Procurement\Models\PurchaseOrder;
 use App\Procurement\Models\Requisition;
 use App\Procurement\Models\SupplierInvoice;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -290,7 +292,11 @@ it('hides sealed prices until an authorized person opens them after closing', fu
     $one = supplier('One');
     $event = issuedRfq($requisition, [$one], 'tender');
     expect($event->sealed)->toBeTrue();
-    quote($event, $one, [1 => '1000', 2 => '400']);
+    $offer = quote($event, $one, [1 => '1000', 2 => '400']);
+    // The bid's own file is sealed like its prices.
+    $this->post(p("documents/quotation/{$offer->id}"), ['file' => UploadedFile::fake()->create('One offer.pdf', 20, 'application/pdf')])->assertSessionHasNoErrors();
+    $bidFile = inTenant(fn () => Document::query()->where('subject_type', 'quotation')->sole());
+    $this->get(p("documents/{$bidFile->id}"))->assertNotFound();
 
     $this->get(p("sourcing/{$event->id}"))->assertInertia(fn (Assert $page) => $page->where('quotations.0.total', null)->where('quotations.0.lines.0.unitPrice', null));
     $this->post(p("sourcing/{$event->id}/close"));
@@ -302,6 +308,7 @@ it('hides sealed prices until an authorized person opens them after closing', fu
     $this->get(p("sourcing/{$event->id}"))->assertInertia(fn (Assert $page) => $page->where('event.canOpenBids', true));
     $this->post(p("sourcing/{$event->id}/open-bids"))->assertSessionHasNoErrors()->assertRedirect();
     $this->get(p("sourcing/{$event->id}"))->assertInertia(fn (Assert $page) => $page->where('quotations.0.total', '4400.00')->where('event.bidsOpenedBy', $this->team['manager']->name));
+    $this->get(p("documents/{$bidFile->id}"))->assertOk()->assertDownload('One offer.pdf');
     $this->post(p("sourcing/{$event->id}/open-bids"))->assertSessionHasErrors('event');
 });
 
