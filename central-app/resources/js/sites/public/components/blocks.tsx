@@ -97,7 +97,7 @@ export const cardSurface =
 const ordinal = (i: number) => String(i + 1).padStart(2, '0');
 
 /**
- * Numbered steps on a navy band: a heading, the steps in a row of
+ * Numbered steps on a light band: a heading, the steps in a row of
  * cards joined by a dashed line, and optional actions under them.
  */
 export function StepBand({
@@ -118,7 +118,7 @@ export function StepBand({
     return (
         <section
             aria-labelledby={`${id}-heading`}
-            className={`site-dark relative isolate overflow-hidden bg-site-accent text-white ${className}`}
+            className={`relative isolate overflow-hidden bg-site-wash ${className}`}
         >
             <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
                 <SectionHeading
@@ -130,20 +130,20 @@ export function StepBand({
                 <ol className="relative mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
                     <span
                         aria-hidden
-                        className="absolute top-11 right-[12%] left-[12%] hidden border-t-2 border-dashed border-site-navy-line lg:block"
+                        className="absolute top-11 right-[12%] left-[12%] hidden border-t-2 border-dashed border-site-line lg:block"
                     />
                     {steps.map((step, i) => (
                         <li
                             key={step.title}
-                            className="relative rounded-xl bg-site-accent p-6 ring-1 ring-site-navy-line transition-colors hover:bg-site-navy sm:p-7"
+                            className="relative rounded-xl bg-white p-6 ring-1 ring-site-line transition-colors hover:ring-site-accent sm:p-7"
                         >
-                            <span className="inline-flex size-10 items-center justify-center rounded-full bg-site-accent text-sm font-semibold text-white ring-4 ring-site-navy-line">
+                            <span className="inline-flex size-10 items-center justify-center rounded-full bg-site-accent text-sm font-semibold text-white ring-4 ring-site-tint">
                                 {ordinal(i)}
                             </span>
-                            <h3 className="mt-5 text-lg font-semibold text-white">
+                            <h3 className="mt-5 text-lg font-semibold text-site-ink">
                                 {step.title}
                             </h3>
-                            <p className="mt-2 text-sm leading-relaxed text-white">
+                            <p className="mt-2 text-sm leading-relaxed text-slate-600">
                                 {step.body}
                             </p>
                         </li>

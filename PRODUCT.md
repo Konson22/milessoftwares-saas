@@ -80,14 +80,16 @@ Set by the owner. These are binding.
 
 - **Names:** the brand is Miles Global Softwares, a product of Miles Global Link Co. Ltd. Products are
   named "Miles <Product>".
-- **Logo:** Sky Blue (since 2026-12-11): "MILES GLOBAL" in navy over a royal "SOFTWARES" pill on a
-  sky-blue globe and swoosh (`central-app/public/images/logo-lockup.png`). The wide files
-  (`logo-with-text*`, `logo-site*`) are cut from it; the text covers the globe, so the square icon and
-  favicons are the MGS globe mark (`logo-original.png`). On dark backgrounds the navy lettering is white.
-  `central-app/scripts/cut-logo.php` cuts both. Do not redraw it.
-- **Colour:** the logo's palette: navy `#012856`, royal `#0173DA`, sky `#01A0F4`, pale sky `#E6F5FE`,
-  slate `#46536A`, white and greys. The tokens and their roles are in
-  `central-app/resources/css/app.css`. Sky as a fill carries navy text, never white. No green text.
+- **Logo:** Dynamic Green MGS Globe (since 2026-12-12): forest "M" and "S", lime "G", inside forest, green
+  and lime arcs (`central-app/public/images/logo-original.png`). The wide files (`logo-with-text*`,
+  `logo-site*`) set the "Miles Global / Softwares" wordmark beside it: forest `#02570C` over green
+  `#279B01`; on dark backgrounds white over lime. The square icon and favicons are the mark alone.
+  `central-app/scripts/cut-logo.php` cuts them all. Do not redraw it.
+- **Colour (public site):** the logo's palette: forest `#02570C`, green `#237F02`, lime `#74E105`, pale
+  green `#EAF8E0`, ink `#0F2A14`, grey-green `#4A5A4D`, white and greys. The tokens and their roles are in
+  `central-app/resources/css/app.css`. Lime is for icons, outlines and highlighted words on forest only,
+  never text on white; as a fill it carries forest text. Signed-in pages keep the navy/royal/sky brand
+  tokens.
 - **Solid colours only:** no gradients, opacity or transparency effects.
 - **No eyebrows:** no small label above a heading.
 - **No browser confirm boxes:** applications use their own dialogs.

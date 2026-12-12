@@ -103,10 +103,10 @@ export default function Platform({ canonical }: Props) {
                     lead="There is no bundle to buy. Your workspace starts with the application you need first, and grows one application at a time."
                     steps={cloudSteps}
                 >
-                    <Link href="/pricing" className={button.light}>
+                    <Link href="/pricing" className={button.primary}>
                         See plans and pricing
                     </Link>
-                    <Link href="/products" className={button.outlineDark}>
+                    <Link href="/products" className={button.outline}>
                         Explore Miles Products
                     </Link>
                 </StepBand>

@@ -135,14 +135,24 @@ function Brand({ light = false }: { light?: boolean }) {
             <img
                 src={
                     light
-                        ? '/images/logo-site-light.webp?v=20261211b'
-                        : '/images/logo-site.webp?v=20261211b'
+                        ? '/images/logo-site-light.webp?v=20261212'
+                        : '/images/logo-site.webp?v=20261212'
                 }
                 alt="Miles Global Softwares"
-                width={325}
+                width={584}
                 height={160}
-                className="h-16 w-auto sm:h-[4.25rem]"
+                className={`h-11 w-auto sm:h-14 xl:h-[4.25rem] ${light ? '' : 'lg:max-xl:hidden'}`}
             />
+            {/* Between lg and xl the full nav leaves no room for the wordmark. */}
+            {!light && (
+                <img
+                    src="/images/logo-icon.png?v=20261212"
+                    alt=""
+                    width={256}
+                    height={256}
+                    className="hidden size-14 lg:max-xl:block"
+                />
+            )}
         </Link>
     );
 }

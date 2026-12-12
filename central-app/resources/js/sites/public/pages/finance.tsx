@@ -204,7 +204,7 @@ export default function FinancePage({
             {product.connections && (
                 <section
                     aria-labelledby="connections-heading"
-                    className={`site-dark bg-site-accent ${section}`}
+                    className={`bg-site-wash ${section}`}
                 >
                     <div className={container}>
                         <SectionHeading
@@ -217,17 +217,15 @@ export default function FinancePage({
                                 <li key={link.slug}>
                                     <Link
                                         href={link.url}
-                                        className="group flex h-full flex-col rounded-xl bg-site-accent p-6 ring-1 ring-site-navy-line transition-colors hover:ring-site-highlight"
+                                        className="group flex h-full flex-col rounded-xl bg-white p-6 ring-1 ring-site-line transition-colors hover:ring-site-accent"
                                     >
-                                        <h3 className="text-lg font-semibold text-white">
+                                        <h3 className="text-lg font-semibold text-site-ink">
                                             {link.name}
                                         </h3>
-                                        <p
-                                            className={`mt-2 flex-1 text-sm leading-relaxed ${onBlueSoft}`}
-                                        >
+                                        <p className="mt-2 flex-1 text-sm leading-relaxed text-slate-600">
                                             {link.body}
                                         </p>
-                                        <span className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-white">
+                                        <span className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-site-accent">
                                             View {link.name}
                                             <ArrowRight
                                                 className="size-4 transition-transform group-hover:translate-x-0.5"
@@ -237,13 +235,11 @@ export default function FinancePage({
                                     </Link>
                                 </li>
                             ))}
-                            <li className="flex flex-col justify-center rounded-xl border border-dashed border-site-navy-line p-6">
-                                <p className="text-lg font-semibold text-white">
+                            <li className="flex flex-col justify-center rounded-xl border border-dashed border-site-line p-6">
+                                <p className="text-lg font-semibold text-site-ink">
                                     Or on its own
                                 </p>
-                                <p
-                                    className={`mt-2 text-sm leading-relaxed ${onBlueSoft}`}
-                                >
+                                <p className="mt-2 text-sm leading-relaxed text-slate-600">
                                     Use Finance without an ERP; it connects
                                     automatically if you add one later.
                                 </p>

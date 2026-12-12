@@ -296,7 +296,7 @@ export default function RestaurantPage({
             {product.workflow.length > 0 && (
                 <section
                     aria-labelledby="workflow-heading"
-                    className={`site-dark ${tone.deep} ${section}`}
+                    className={`bg-white ${section}`}
                 >
                     <div className={container}>
                         <SectionHeading
@@ -308,17 +308,15 @@ export default function RestaurantPage({
                             {product.workflow.map((step, i) => (
                                 <li
                                     key={step.title}
-                                    className={`rounded-xl ${tone.deeper} p-6`}
+                                    className="rounded-xl bg-site-wash p-6 ring-1 ring-site-line"
                                 >
-                                    <span className="inline-flex size-10 items-center justify-center rounded-full bg-white text-base font-bold text-site-navy">
+                                    <span className="inline-flex size-10 items-center justify-center rounded-full bg-site-accent text-base font-bold text-white">
                                         {i + 1}
                                     </span>
-                                    <h3 className="mt-5 text-lg font-semibold text-white">
+                                    <h3 className="mt-5 text-lg font-semibold text-site-ink">
                                         {step.title}
                                     </h3>
-                                    <p
-                                        className={`mt-2 text-sm leading-relaxed ${tone.soft}`}
-                                    >
+                                    <p className="mt-2 text-sm leading-relaxed text-slate-600">
                                         {step.body}
                                     </p>
                                 </li>
@@ -777,7 +775,7 @@ function Emblem({
     className?: string;
 }) {
     const shape = emblemShapes[index % emblemShapes.length];
-    const fill = index % 2 === 0 ? '#012856' : '#0B3A73';
+    const fill = index % 2 === 0 ? '#02570C' : '#0B6E17';
 
     return (
         <svg

@@ -1,12 +1,8 @@
 <?php
-// Since 2026-12-11 the wide logos come from the "Sky Blue" lockup (logo-lockup.png) and the
-// icons/favicons from the MGS globe mark (logo-original.png): run the lockup mode into a temp
-// folder and copy only logo-with-text* and logo-site*; the compose mode writes the icons.
+// Since 2026-12-12 logo-original.png is the "Dynamic Green MGS Globe Logo" (1536×1024 on white:
+// forest "M" and "S", lime "G", forest/green/lime arcs); compose mode sets the wordmark beside it.
 // Regenerate: php -d memory_limit=2G scripts/cut-logo.php public/images/logo-original.png public/images/logo-wordmark.png public
-// Lockup:     php -d memory_limit=2G scripts/cut-logo.php public/images/logo-lockup.png - <temp dir>
 //
-// Cuts the Miles Global Softwares logo variants (2026-12-11: "MGS Globe Swoosh Logo",
-// 1536×1024 transparent: navy "MGS", blue globe, orange swoosh; was the 2026-12-09 orbit).
 // - logo-original.png: "MGS Orbital Wave Logo" (1254×1254, transparent): navy
 //   "MGS" under a navy globe, a sky-to-royal-blue orbit with two circuit
 //   nodes, a sky blue and silver wave. It is the mark; the wordmark
@@ -130,8 +126,8 @@ function unwhite(GdImage $im): GdImage
     return $out;
 }
 
-// The new mark's navy is darker and less blue than the old one.
-$isMarkNavy = fn (int $r, int $g, int $b) => $r < 80 && $g < 90 && $b < 130 && $b >= $r + 8;
+// The dark forest green (#02570C) of the letters and lower arc; mid greens have g > 130.
+$isMarkNavy = fn (int $r, int $g, int $b) => $g < 120 && $g > $r + 30 && $g > $b + 30;
 $lockupMode = $wordSrc === '-';
 $source = load($markSrc);
 // A white page is taken out; a transparent source passes through.
@@ -147,13 +143,8 @@ if ($lockupMode) {
 // Deep blue (the royal end of the orbit): lifted towards sky blue on navy.
 $isDeepBlue = fn (int $r, int $g, int $b) => $r < 40 && $b > 140 && $g < 150;
 $lift = fn (int $r, int $g, int $b) => [$r, min(255, $g + 70), min(255, $b + 35)];
-$markLight = recolour($mark, function ($r, $g, $b) use ($isMarkNavy, $isDeepBlue, $lift) {
-    if ($isMarkNavy($r, $g, $b)) {
-        return [255, 255, 255];
-    }
-    // The logo's silver and sky blue read on navy as they are.
-    return $isDeepBlue($r, $g, $b) ? $lift($r, $g, $b) : null;
-});
+// The logo's mid greens and lime read on the forest bands as they are.
+$markLight = recolour($mark, fn ($r, $g, $b) => $isMarkNavy($r, $g, $b) ? [255, 255, 255] : null);
 
 $whole = trim_box($source);
 $wholeLight = recolour($whole, function ($r, $g, $b) use ($isMarkNavy, $isDeepBlue, $lift, $lockupMode) {
@@ -167,17 +158,17 @@ $wholeLight = recolour($whole, function ($r, $g, $b) use ($isMarkNavy, $isDeepBl
 $word = $lockupMode ? $whole : trim_box(load($wordSrc), 0);
 $wordDark = recolour($word, function ($r, $g, $b) use ($isNavy) {
     if ($isNavy($r, $g, $b)) {
-        return [0x01, 0x21, 0x53];
+        return [0x02, 0x57, 0x0c];
     }
 
-    return $b > 120 ? [0x00, 0x68, 0xc0] : null;
+    return $b > 120 ? [0x27, 0x9b, 0x01] : null;
 });
 $wordLight = recolour($word, function ($r, $g, $b) use ($isNavy) {
     if ($isNavy($r, $g, $b)) {
         return [255, 255, 255];
     }
 
-    return $b > 120 ? [0x00, 0xb4, 0xf0] : null;
+    return $b > 120 ? [0x74, 0xe1, 0x05] : null;
 });
 
 /** The mark, then the name, on one line, $h px high. */

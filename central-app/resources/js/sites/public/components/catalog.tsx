@@ -347,7 +347,7 @@ export function StatusBadge({
 }
 
 /**
- * The featured product card: a navy head with the product's icon, name and
+ * The featured product card: a white head with the product's icon, name and
  * summary (and its promotion badge, StatusBadge), then a light foot with
  * where it runs and the next step. The feature list stays on the product's
  * own page, so a grid of cards stays short. Only a product open for trials
@@ -372,18 +372,18 @@ export function ProductCard({
 
     return (
         <article className="group relative flex h-full flex-col rounded-2xl bg-white shadow-[0_1px_2px_rgb(7_26_61/0.06),0_12px_28px_-16px_rgb(7_26_61/0.3)] ring-1 ring-site-line transition-[box-shadow,transform,--tw-ring-color] duration-300 hover:-translate-y-1 hover:shadow-[0_2px_4px_rgb(7_26_61/0.08),0_24px_44px_-18px_rgb(7_26_61/0.4)] hover:ring-site-leaf">
-            {/* Head: navy, the product's icon, name and summary. */}
-            <div className="site-dark relative flex-1 overflow-hidden rounded-t-2xl bg-site-accent px-6 pt-6 pb-7 sm:px-7">
+            {/* Head: white, the product's icon, name and summary. */}
+            <div className="relative flex-1 overflow-hidden rounded-t-2xl bg-white px-6 pt-6 pb-7 sm:px-7">
                 {/* Two solid rings in the corner, drifting on hover. */}
                 <span
                     aria-hidden
-                    className="absolute -right-14 -bottom-20 size-48 rounded-full border-[18px] border-site-navy-light group-hover:-translate-x-3 motion-safe:transition-transform motion-safe:duration-500"
+                    className="absolute -right-14 -bottom-20 size-48 rounded-full border-[18px] border-site-tint group-hover:-translate-x-3 motion-safe:transition-transform motion-safe:duration-500"
                 />
                 <span
                     aria-hidden
-                    className="absolute -right-4 -bottom-10 size-24 rounded-full border-[10px] border-site-navy-line group-hover:-translate-y-2 motion-safe:transition-transform motion-safe:duration-500"
+                    className="absolute -right-4 -bottom-10 size-24 rounded-full border-[10px] border-site-leaf-tint group-hover:-translate-y-2 motion-safe:transition-transform motion-safe:duration-500"
                 />
-                <span className="relative inline-flex size-12 items-center justify-center rounded-xl bg-site-accent text-white ring-4 ring-site-navy-light transition-colors group-hover:bg-site-leaf group-hover:text-site-ink">
+                <span className="relative inline-flex size-12 items-center justify-center rounded-xl bg-site-accent text-white ring-4 ring-site-tint transition-colors group-hover:bg-site-leaf group-hover:text-site-ink">
                     <Icon className="size-6" strokeWidth={1.75} aria-hidden />
                 </span>
                 <Heading
@@ -396,12 +396,12 @@ export function ProductCard({
                         {name}
                     </Link>
                 </Heading>
-                <p className="relative mt-2 line-clamp-3 text-sm leading-relaxed text-site-silver-light">
+                <p className="relative mt-2 line-clamp-3 text-sm leading-relaxed text-slate-600">
                     {product.subhead || product.summary}
                 </p>
                 <span
                     aria-hidden
-                    className="absolute bottom-0 left-6 h-1 w-10 rounded-t-full bg-site-leaf transition-[width] duration-500 group-hover:w-20 sm:left-7"
+                    className="absolute bottom-0 left-6 h-1 w-10 rounded-t-full bg-site-accent transition-[width] duration-500 group-hover:w-20 sm:left-7"
                 />
             </div>
 

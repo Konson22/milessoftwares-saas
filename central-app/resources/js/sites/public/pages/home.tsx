@@ -2,13 +2,10 @@ import { Link } from '@inertiajs/react';
 import {
     ArrowRight,
     CalendarDays,
-    FileText,
     KeyRound,
     LifeBuoy,
     MapPin,
-    MessagesSquare,
     MonitorSmartphone,
-    PackageCheck,
     Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -31,7 +28,6 @@ import {
     button,
     container,
     display,
-    panel,
     section,
 } from '@/sites/public/components/styles';
 
@@ -44,19 +40,16 @@ type Props = {
 };
 
 /** How a custom project runs, in three plain steps (no links). */
-const customSteps: { icon: LucideIcon; title: string; body: string }[] = [
+const customSteps: { title: string; body: string }[] = [
     {
-        icon: MessagesSquare,
         title: 'Scoped with you',
         body: 'We map your workflows, approvals and reports first.',
     },
     {
-        icon: FileText,
         title: 'Quoted up front',
         body: 'A fixed scope and price before any work starts.',
     },
     {
-        icon: PackageCheck,
         title: 'Delivered and supported',
         body: 'Set up, your team trained, and support after launch.',
     },
@@ -117,18 +110,11 @@ export default function MarketingHome({ catalog, canonical }: Props) {
                         <h1
                             className={`mx-auto max-w-2xl text-[2rem] lg:mx-0 leading-[1.1] sm:text-[2.75rem] xl:text-[3.25rem] ${display}`}
                         >
-                            Business software for your trade,{' '}
+                            Business software,{' '}
                             <span className="text-site-highlight">
                                 set up and supported in Juba
                             </span>
                         </h1>
-                        <p className="mx-auto mt-5 max-w-xl lg:mx-0 text-base leading-relaxed text-pretty text-white sm:text-lg">
-                            Systems for pharmacies, shops, restaurants and
-                            petrol stations, and finance, HR, procurement and
-                            projects for NGOs and government. Our team sets it
-                            up, loads your data, trains your staff and stays to
-                            support you.
-                        </p>
                         <div className="mt-8 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
                             <a href="#products" className={button.cyan}>
                                 Explore Products
@@ -176,7 +162,7 @@ export default function MarketingHome({ catalog, canonical }: Props) {
             <section
                 id="products"
                 aria-labelledby="erp-heading"
-                className="site-dark scroll-mt-24 bg-site-accent text-white"
+                className="scroll-mt-24 bg-site-wash"
             >
                 <div className={`${container} ${section}`}>
                     <div className="flex flex-wrap items-end justify-between gap-6">
@@ -191,7 +177,7 @@ export default function MarketingHome({ catalog, canonical }: Props) {
                             lead="One system for each kind of organization. Finance, HR, procurement and the other single apps are on the products page."
                             align="left"
                         />
-                        <Link href="/products" className={button.light}>
+                        <Link href="/products" className={button.outline}>
                             View all products
                             <ArrowRight className="size-4" aria-hidden />
                         </Link>
@@ -217,10 +203,10 @@ export default function MarketingHome({ catalog, canonical }: Props) {
             <section
                 id="custom"
                 aria-labelledby="custom-heading"
-                className="relative scroll-mt-24 overflow-hidden bg-site-wash"
+                className="relative scroll-mt-24 overflow-hidden bg-white"
             >
                 <div className={`${container} ${section}`}>
-                    <div className="grid items-end gap-10 lg:grid-cols-[1fr_1.1fr] lg:gap-16">
+                    <div className="grid items-center gap-10 lg:grid-cols-[1fr_1.1fr] lg:gap-16">
                         <div>
                             <SectionHeading
                                 id="custom-heading"
@@ -232,7 +218,7 @@ export default function MarketingHome({ catalog, canonical }: Props) {
                                         </Accent>
                                     </>
                                 }
-                                lead="Apart from our subscription products, we build and adapt software around your workflows: scoped with you, quoted, and delivered as a project."
+                                lead="Beyond our ready-made products, we build software around how you work, as a quoted project."
                                 align="left"
                             />
                             <div className="mt-8 flex flex-wrap gap-3">
@@ -254,19 +240,33 @@ export default function MarketingHome({ catalog, canonical }: Props) {
                                 </Link>
                             </div>
                         </div>
-                        <ol className="grid gap-3 sm:grid-cols-3">
-                            {customSteps.map((step) => (
-                                <li key={step.title} className={`p-4 ${panel}`}>
-                                    <step.icon
-                                        className="size-5 text-site-accent"
+                        {/* The project steps on a forest panel, joined by a line. */}
+                        <ol className="site-dark rounded-xl bg-site-accent p-6 text-white sm:p-10">
+                            {customSteps.map((step, index) => (
+                                <li
+                                    key={step.title}
+                                    className="relative flex gap-5 pb-8 last:pb-0"
+                                >
+                                    {index < customSteps.length - 1 && (
+                                        <span
+                                            aria-hidden
+                                            className="absolute top-12 bottom-0 left-6 w-0.5 bg-site-navy"
+                                        />
+                                    )}
+                                    <span
                                         aria-hidden
-                                    />
-                                    <p className="mt-3 font-semibold text-site-ink">
-                                        {step.title}
-                                    </p>
-                                    <p className="mt-1 text-sm leading-relaxed text-slate-600">
-                                        {step.body}
-                                    </p>
+                                        className="grid size-12 shrink-0 place-items-center rounded-lg bg-site-navy text-lg font-bold text-site-highlight tabular-nums"
+                                    >
+                                        {String(index + 1).padStart(2, '0')}
+                                    </span>
+                                    <div className="pt-1.5">
+                                        <h3 className="text-lg font-semibold">
+                                            {step.title}
+                                        </h3>
+                                        <p className="mt-1 leading-relaxed text-site-silver">
+                                            {step.body}
+                                        </p>
+                                    </div>
                                 </li>
                             ))}
                         </ol>
