@@ -295,8 +295,8 @@ function ProductsHero({
             <ImageHero
                 picture={{
                     // Composed from hero-devices and the hero app icons on solid royal.
-                    src: '/images/hero/products-hero-royal.webp?v=20261216',
-                    small: '/images/hero/products-hero-royal-1280.webp?v=20261216',
+                    src: '/images/hero/products-hero-royal.webp?v=20261217',
+                    small: '/images/hero/products-hero-royal-1280.webp?v=20261217',
                     base: 'bg-site-accent',
                     // Its icons start near the middle.
                     from: 'xl',

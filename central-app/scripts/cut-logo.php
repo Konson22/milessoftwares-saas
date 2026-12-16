@@ -105,6 +105,30 @@ $isNavy = fn (int $r, int $g, int $b) => $r < 70 && $g < 90 && $b < 170 && $b > 
 // Grey: the silver slashes.
 $isGrey = fn (int $r, int $g, int $b) => abs($r - $g) < 18 && abs($g - $b) < 18;
 
+/**
+ * A white page made transparent by the lowest colour channel: white goes, saturated colour (the pale
+ * yellow highlights too) stays opaque, and only the edge ramp is un-blended from white.
+ */
+function unwhite_solid(GdImage $im): GdImage
+{
+    [$W, $H] = [imagesx($im), imagesy($im)];
+    $out = blank($W, $H);
+    for ($y = 0; $y < $H; $y++) {
+        for ($x = 0; $x < $W; $x++) {
+            $c = imagecolorat($im, $x, $y);
+            [$r, $g, $b] = [($c >> 16) & 255, ($c >> 8) & 255, $c & 255];
+            $a = max(0.0, min(1.0, (250 - min($r, $g, $b)) / 60));
+            if ($a < 0.02) {
+                continue;
+            }
+            $un = fn (int $v) => (int) max(0, min(255, round(($v - 255 * (1 - $a)) / $a)));
+            imagesetpixel($out, $x, $y, imagecolorallocatealpha($out, $un($r), $un($g), $un($b), (int) round(127 * (1 - $a))));
+        }
+    }
+
+    return $out;
+}
+
 /** A white page made transparent: colour-to-alpha against white. */
 function unwhite(GdImage $im): GdImage
 {
@@ -126,7 +150,7 @@ function unwhite(GdImage $im): GdImage
     return $out;
 }
 
-// Since 2026-12-16 logo-original.png is "Gradient Pixel Wave Badge Logo.png" (1254x1254 on white, mark only),
+// Since 2026-12-16 logo-original.png is "Navy-gold interlocking M logo.png" (1254x1254 on white, mark only),
 // set beside logo-wordmark.png (navy "Miles Global", royal "Softwares", cut from "Miles Global Software Logo.png"):
 // php -d memory_limit=2G scripts/cut-logo.php public/images/logo-original.png public/images/logo-wordmark.png public
 // With "-" as the second argument the source is a whole lockup instead (mark = x < $markWidth).
@@ -137,7 +161,7 @@ $lockupMode = $wordSrc === '-';
 $source = load($markSrc);
 // A white page is taken out; a transparent source passes through.
 $hasAlpha = ((imagecolorat($source, 0, 0) >> 24) & 127) > 0;
-$source = $hasAlpha ? $source : unwhite($source);
+$source = $hasAlpha ? $source : unwhite_solid($source);
 if ($lockupMode) {
     $ring = blank($markWidth, imagesy($source));
     imagecopy($ring, $source, 0, 0, 0, 0, $markWidth, imagesy($source));
@@ -145,12 +169,16 @@ if ($lockupMode) {
 } else {
     $mark = trim_box($source);
 }
-// The emblem's deep blues (#0131A1) vanish on navy: lifted towards sky, smoothly so the shading does not band.
+// The emblem's navy (#0C2961) vanishes on navy bands: lifted towards a lighter blue, smoothly so the shading does not band.
 $liftDeep = function (int $r, int $g, int $b): array {
+    // Blue pixels only: the gold's dark shading keeps its colour.
+    if ($b < $r + 10) {
+        return [$r, $g, $b];
+    }
     $lum = 0.3 * $r + 0.59 * $g + 0.11 * $b;
-    $k = max(0.0, (130 - $lum) / 130) * 0.85;
+    $k = max(0.0, (100 - $lum) / 100) * 0.62;
 
-    return [(int) round($r + (60 - $r) * $k), (int) round($g + (185 - $g) * $k), (int) round($b + (255 - $b) * $k)];
+    return [(int) round($r + (80 - $r) * $k), (int) round($g + (135 - $g) * $k), (int) round($b + (235 - $b) * $k)];
 };
 $markLight = recolour($mark, fn ($r, $g, $b) => $liftDeep($r, $g, $b));
 
@@ -168,15 +196,11 @@ $wholeLight = recolour($whole, function ($r, $g, $b, $x) use ($isMarkNavy, $lift
     return $b > 150 && $r < 120 ? [0x01, 0xC6, 0xFE] : null;
 });
 $word = $lockupMode ? $whole : trim_box(load($wordSrc), 0);
-// The wordmark file is already navy "Miles Global" and royal "Softwares" (cut from the lockup).
-$wordDark = $word;
-$wordLight = recolour($word, function ($r, $g, $b) use ($isMarkNavy) {
-    if ($isMarkNavy($r, $g, $b)) {
-        return [255, 255, 255];
-    }
-
-    return $b > 150 && $r < 120 ? [0x01, 0xC6, 0xFE] : null;
-});
+// The wordmark file is navy "Miles Global" and royal "Softwares" (cut from an earlier lockup); here
+// navy #0C2961 and deep gold #C28100 (3.2:1 on white); on dark bands white and gold #FFC20E.
+$isRoyal = fn (int $r, int $g, int $b) => $b > 150 && $r < 120;
+$wordDark = recolour($word, fn ($r, $g, $b) => $isMarkNavy($r, $g, $b) ? [0x0C, 0x29, 0x61] : ($isRoyal($r, $g, $b) ? [0xC2, 0x81, 0x00] : null));
+$wordLight = recolour($word, fn ($r, $g, $b) => $isMarkNavy($r, $g, $b) ? [255, 255, 255] : ($isRoyal($r, $g, $b) ? [0xFF, 0xC2, 0x0E] : null));
 
 /** The mark, then the name, on one line, $h px high. */
 $lockup = function (GdImage $m, GdImage $w, int $h): GdImage {
