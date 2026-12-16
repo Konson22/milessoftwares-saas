@@ -202,7 +202,8 @@ function SaleForm({ page, path, reload }: ScreenProps<SellProps>) {
       toast(problem, 'error');
       return;
     }
-    if (page.stale) return keep();
+    // Always try the station first, even on a form kept from earlier: the
+    // connection may be back. Only a call that cannot reach it keeps it here.
     setBusy(true);
     setErrors({});
     try {
@@ -443,7 +444,7 @@ export function SalesScreen({ page, reload }: ScreenProps<{ sales: SaleRow[] | {
       {queued.length > 0 ? (
         <Panel title="On this phone" right={<Button title="Outbox" variant="ghost" onPress={() => router.push('/outbox')} />}>
           {queued.map((e) => (
-            <ListRow key={e.id} title={e.label} subtitle={e.error ?? `Waiting to be sent · ${time(e.queued_at)}`} right={<Badge label={e.error ? 'refused' : 'waiting'} tone={e.error ? 'red' : 'amber'} />} />
+            <ListRow key={e.id} title={e.label} subtitle={e.error ?? `Saved on this phone, not yet at the station · ${time(e.queued_at)}${e.note ? ` · ${e.note}` : ''}`} onPress={() => router.push('/outbox')} right={<Badge label={e.error ? 'refused' : 'waiting'} tone={e.error ? 'red' : 'amber'} />} />
           ))}
         </Panel>
       ) : null}

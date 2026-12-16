@@ -135,7 +135,8 @@ export function BillScreen({ page, path, reload }: ScreenProps<SellProps>) {
       toast(problem, 'error');
       return;
     }
-    if (page.stale) return keep();
+    // Always try the station first, even on a form kept from earlier: the
+    // connection may be back. Only a call that cannot reach it keeps it here.
     setBusy(true);
     setErrors({});
     try {

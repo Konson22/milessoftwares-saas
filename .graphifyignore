@@ -1,0 +1,8 @@
+# Pictures: each one needs its own model run, and they are mostly logos,
+# icons and screenshots.
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.svg

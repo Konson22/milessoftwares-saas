@@ -39,6 +39,8 @@ export interface Entry {
   /** Why the station refused it; null while it waits to be sent. */
   error: string | null;
   attempts: number;
+  /** Why the last try did not get through (no connection, the station down); it is tried again. */
+  note?: string | null;
 }
 
 export interface Sent {
@@ -154,6 +156,8 @@ export const useOutbox = create<OutboxState>()(
           const out: FlushResult = { sent: 0, refused: 0, stopped: false };
 
           for (const entry of get().entries.filter((e) => e.owner === owner && e.error === null)) {
+            // Let go meanwhile: not sent.
+            if (!get().entries.some((e) => e.id === entry.id)) continue;
             set((s) => ({ entries: s.entries.map((e) => (e.id === entry.id ? { ...e, attempts: e.attempts + 1 } : e)) }));
             try {
               const result = await send(entry);
@@ -167,6 +171,8 @@ export const useOutbox = create<OutboxState>()(
               out.sent++;
             } catch (e) {
               if (tryLater(e)) {
+                const note = e instanceof ApiError && e.offline ? 'No connection to the station.' : (e as Error).message;
+                set((s) => ({ entries: s.entries.map((x) => (x.id === entry.id ? { ...x, note } : x)) }));
                 out.stopped = true;
                 break;
               }

@@ -31,7 +31,9 @@ export default function OutboxScreen() {
   const letGo = async (entry: Entry) => {
     const ok = await confirm(
       'Let it go?',
-      `“${entry.label}” will not be posted. The station keeps a record that it was let go on this phone.`,
+      entry.error === null
+        ? `“${entry.label}” will not be sent. Do this only when it is already at the station, for example the bill was entered again and printed. The station keeps a record that it was let go on this phone.`
+        : `“${entry.label}” will not be posted. The station keeps a record that it was let go on this phone.`,
       'Let go',
       true,
     );
@@ -75,12 +77,14 @@ export default function OutboxScreen() {
             <Text className="px-4 py-5 text-center text-base text-slate-500">Nothing waiting: the station has everything.</Text>
           ) : (
             waiting.map((entry) => (
-              <View key={entry.id} className="border-b border-slate-100 px-4 py-2.5">
+              <View key={entry.id} className="gap-2 border-b border-slate-100 px-4 py-2.5">
                 <Text className="text-base text-slate-900">{entry.label}</Text>
                 <Text className="text-xs text-slate-500">
-                  {time(entry.queued_at)}
+                  Not yet at the station · {time(entry.queued_at)}
                   {entry.attempts > 0 ? ` · tried ${entry.attempts}×` : ''}
                 </Text>
+                {entry.note ? <Text className="text-xs text-amber-700">{entry.note}</Text> : null}
+                <Button title="Already at the station: let go" icon="trash-outline" variant="ghost" disabled={running || !reachable} onPress={() => void letGo(entry)} />
               </View>
             ))
           )}

@@ -158,22 +158,19 @@ export default function GetStarted({
                 </p>
             )}
 
-            <div className="grid gap-3 lg:grid-cols-2">
-                <Panel aria-labelledby="existing">
-                    <PanelHeader
-                        title={
-                            <span id="existing">
-                                Add it to an organization you own
-                            </span>
-                        }
-                        description="Only an organization's owner can add products to it."
-                    />
-                    {organizations.length === 0 ? (
-                        <p className="p-4 text-sm text-muted-foreground">
-                            You have no organizations yet. Create one to
-                            continue.
-                        </p>
-                    ) : (
+            <div
+                className={`grid gap-3 ${organizations.length > 0 ? 'lg:grid-cols-2' : ''}`}
+            >
+                {organizations.length > 0 && (
+                    <Panel aria-labelledby="existing">
+                        <PanelHeader
+                            title={
+                                <span id="existing">
+                                    Add it to an organization you own
+                                </span>
+                            }
+                            description="Only an organization's owner can add products to it."
+                        />
                         <Form
                             {...GetStartedController.store.form({
                                 intent: selection?.id ?? '',
@@ -256,8 +253,8 @@ export default function GetStarted({
                                 </>
                             )}
                         </Form>
-                    )}
-                </Panel>
+                    </Panel>
+                )}
 
                 <div className="space-y-3">
                     <Panel aria-labelledby="new" className="h-fit">

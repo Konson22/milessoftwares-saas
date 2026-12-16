@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "border-accent-on-rounded",
+        "value": "*",
+        "files": [
+          "central-app/resources/js/sites/public/components/why-miles.tsx"
+        ],
+        "createdAt": "2026-12-11T17:57:38.084Z",
+        "reason": "Claude triage: the border-t-2 at L96 is on the lg:after: pseudo-element (dashed connector to the hub picture), not on the rounded card; pre-existing design"
+      }
+    ]
+  }
+}

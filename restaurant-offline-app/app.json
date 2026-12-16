@@ -1,0 +1,53 @@
+{
+  "expo": {
+    "name": "Miles Resto Offline",
+    "slug": "miles-resto-offline",
+    "version": "1.0.0",
+    "orientation": "default",
+    "icon": "./assets/images/icon.png",
+    "scheme": "com.milesoftwares.restooffline",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.milesoftwares.restooffline"
+    },
+    "android": {
+      "package": "com.milesoftwares.restooffline",
+      "adaptiveIcon": {
+        "backgroundColor": "#E8400A",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "backgroundImage": "./assets/images/android-icon-background.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-sqlite",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#3E0904",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 150
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "c3f36d3e-d11a-478f-b0dc-00a802be8008"
+      }
+    },
+    "owner": "konsonaks-team"
+  }
+}

@@ -18,3 +18,9 @@ Thumbs.db
 /.mcp.json
 /AGENTS.md
 /CLAUDE.md
+
+# graphify knowledge graph (local, generated)
+graphify-out/
+
+# Playwright MCP snapshots and logs (local)
+/.playwright-mcp/

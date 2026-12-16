@@ -1182,7 +1182,7 @@
             "icon": "package",
             "registry": {
                 "type": "application",
-                "code": "logbook"
+                "code": "assets"
             },
             "highlights": [
                 "Branches, offices, stores and staff",
@@ -1305,7 +1305,7 @@
             "icon": "book-open-check",
             "registry": {
                 "type": "application",
-                "code": "logbook"
+                "code": "assets"
             },
             "offering": {
                 "platforms": ["web"],

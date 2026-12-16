@@ -86,7 +86,7 @@ return [
 
     // Applications whose backend may add a member with a username and a
     // temporary password its own form collected (Api\MemberAccountController).
-    'member_account_applications' => ['petrol', 'logbook'],
+    'member_account_applications' => ['petrol', 'logbook', 'assets'],
 
     /*
     | Applications whose own managers look after their people: application
@@ -98,6 +98,7 @@ return [
 
     'application_people_managers' => [
         'logbook' => 'logbook.people.manage',
+        'assets' => 'assets.people.manage',
     ],
 
     'slug' => [

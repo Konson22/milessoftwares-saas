@@ -1,10 +1,12 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import {
     AlertTriangle,
+    ArrowLeftRight,
     ArrowRight,
-    ArrowUpRight,
     Building2,
+    ChevronRight,
     Clock,
+    CreditCard,
     GitBranch,
     MailPlus,
     Plus,
@@ -15,25 +17,22 @@ import {
     Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import type { PropsWithChildren, ReactNode } from 'react';
 import { EmptyState } from '@miles/ui/components/empty-state';
+import { PageHeader } from '@miles/ui/components/page-header';
 import { Panel, PanelHeader } from '@miles/ui/components/panel';
 import { StatusBadge } from '@miles/ui/components/status-badge';
 import type { Tone } from '@miles/ui/components/status-badge';
 import { Button } from '@/shared/components/ui/button';
 import { appIcon } from '@/shared/lib/app-icons';
-import {
-    formatDate,
-    formatMoney,
-    humanize,
-    invoiceTone,
-} from '@/shared/lib/billing';
+import { formatDate, formatMoney } from '@/shared/lib/billing';
 import { workspaceRoutes } from '@/sites/central/lib/workspace-routes';
 
 /*
- * The workspace home for administrators: the applications first (the reason
- * people come here), then the team and, for the owner, what is owed, and
- * what else the business could add. Subscriptions and payments have their
- * own pages under billing.
+ * The workspace home, kept to a few lists of places: the applications first
+ * (the reason people come here), then the pages an administrator manages,
+ * each with the figure that matters there, and for the owner up to three
+ * applications to add. Billing problems show on top until they are solved.
  */
 
 type Organization = {
@@ -122,16 +121,6 @@ type Props = {
     current: Current | null;
 };
 
-function greeting(): string {
-    const hour = new Date().getHours();
-
-    return hour < 12
-        ? 'Good morning'
-        : hour < 18
-          ? 'Good afternoon'
-          : 'Good evening';
-}
-
 function daysUntil(date: string): number {
     const [year, month, day] = date.split('-').map(Number);
     const target = new Date(year, month - 1, day).getTime();
@@ -144,99 +133,70 @@ const plural = (n: number, one: string, many = `${one}s`) =>
     `${n} ${n === 1 ? one : many}`;
 
 export default function Dashboard({ organizations, current }: Props) {
-    const { auth } = usePage().props;
-    const firstName = auth.user?.name.split(' ')[0];
+    const { platform } = usePage().props;
+
+    if (!current) {
+        return (
+            <>
+                <Head title="Home" />
+                <PageHeader title="Your businesses" />
+                <Businesses organizations={organizations} />
+            </>
+        );
+    }
 
     return (
         <>
             <Head title="Home" />
-
-            <div className="flex flex-col gap-4">
-                <Welcome
-                    title={`${greeting()}${firstName ? `, ${firstName}` : ''}`}
-                    current={current}
-                />
-
-                {current?.billing && (
-                    <BillingAlerts billing={current.billing} />
-                )}
-
-                {current && (
-                    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-                        <div className="flex min-w-0 flex-col gap-4">
-                            <Applications current={current} />
-                            {current.billing && (
-                                <Recommendations
-                                    modules={current.billing.modules}
-                                />
-                            )}
-                        </div>
-                        <aside className="flex flex-col gap-4">
-                            <Team current={current} />
-                            {current.billing && (
-                                <BillingCard billing={current.billing} />
-                            )}
-                            <Businesses organizations={organizations} />
-                        </aside>
-                    </div>
-                )}
-
-                {!current && <Businesses organizations={organizations} />}
-            </div>
-        </>
-    );
-}
-
-/** The greeting, the business, and the two things an administrator does most. */
-function Welcome({
-    title,
-    current,
-}: {
-    title: string;
-    current: Current | null;
-}) {
-    return (
-        <section className="rounded-xl border bg-card p-5 sm:p-6">
-            <div className="flex flex-wrap items-end justify-between gap-4">
-                <div className="min-w-0">
-                    <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-                        {title}
-                    </h1>
-                    <p className="mt-1 text-muted-foreground">
-                        {current ? (
-                            <>
-                                You are in{' '}
-                                <span className="font-medium text-foreground">
-                                    {current.displayName}
-                                </span>
-                                {current.applications.length > 0 &&
-                                    ` · ${plural(current.applications.length, 'application')}`}
-                            </>
-                        ) : (
-                            'Your Miles Global Softwares account.'
+            <PageHeader
+                title={current.displayName}
+                actions={
+                    <>
+                        {organizations.length > 1 && (
+                            <Button asChild size="sm" variant="outline">
+                                <a href={platform.workspacesUrl}>
+                                    <ArrowLeftRight /> Switch business
+                                </a>
+                            </Button>
                         )}
-                    </p>
-                </div>
-                {current && (
-                    <div className="flex flex-wrap gap-2">
                         {current.canManageAccess && (
-                            <Button asChild>
+                            <Button asChild size="sm">
                                 <Link href="/manage/invitations">
                                     <MailPlus /> Invite people
                                 </Link>
                             </Button>
                         )}
-                        {current.isOwner && (
-                            <Button asChild variant="outline">
-                                <Link href={workspaceRoutes.settings}>
-                                    <Settings /> Settings
-                                </Link>
-                            </Button>
-                        )}
-                    </div>
+                    </>
+                }
+            />
+
+            <div className="flex flex-col gap-3">
+                {current.billing && <BillingAlerts billing={current.billing} />}
+                <Applications current={current} />
+                <Shortcuts current={current} />
+                {current.billing && (
+                    <Recommendations modules={current.billing.modules} />
                 )}
             </div>
-        </section>
+        </>
+    );
+}
+
+/** A titled block on the home page: the heading, then one flat panel. */
+function Section({
+    id,
+    title,
+    action,
+    children,
+}: PropsWithChildren<{ id: string; title: string; action?: ReactNode }>) {
+    return (
+        <Panel aria-labelledby={id}>
+            <PanelHeader
+                title={<span id={id}>{title}</span>}
+                actions={action}
+            />
+            {children}
+        </Panel>
     );
 }
 
@@ -322,272 +282,242 @@ function BillingAlerts({ billing }: { billing: Billing }) {
     );
 }
 
-/** The launcher: one large tile per application, a trial's days on its tile. */
+/**
+ * One line on the home page that leads somewhere: an icon, the name, a
+ * short hint, and on the right a figure or status. Every row is the whole
+ * link, so the target is large and the page reads as a list of places.
+ */
+function Row({
+    href,
+    external = false,
+    icon: Icon,
+    strongIcon = false,
+    title,
+    hint,
+    meta,
+}: {
+    href: string;
+    external?: boolean;
+    icon: LucideIcon;
+    strongIcon?: boolean;
+    title: string;
+    hint?: string | null;
+    meta?: ReactNode;
+}) {
+    const body = (
+        <>
+            <span
+                className={`grid size-9 shrink-0 place-items-center ${strongIcon ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'}`}
+            >
+                <Icon className="size-4" aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium">
+                    {title}
+                </span>
+                {hint && (
+                    <span className="block truncate text-xs text-muted-foreground">
+                        {hint}
+                    </span>
+                )}
+            </span>
+            {meta && <span className="shrink-0 text-right">{meta}</span>}
+            <ChevronRight
+                className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground"
+                aria-hidden
+            />
+        </>
+    );
+    const className =
+        'group flex items-center gap-3 px-3 py-2.5 hover:bg-muted focus-visible:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring';
+
+    return (
+        <li>
+            {external ? (
+                <a href={href} className={className}>
+                    {body}
+                </a>
+            ) : (
+                <Link href={href} className={className}>
+                    {body}
+                </Link>
+            )}
+        </li>
+    );
+}
+
+/** The applications the member opens, first because that is why they came. */
 function Applications({ current }: { current: Current }) {
     const trials = new Map(
         (current.billing?.trials ?? []).map((trial) => [trial.code, trial]),
     );
 
     return (
-        <section aria-labelledby="applications">
-            <div className="mb-3 flex items-end justify-between gap-3">
-                <div>
-                    <h2
-                        id="applications"
-                        className="text-lg font-semibold tracking-tight"
-                    >
-                        Your applications
-                    </h2>
-                    <p className="text-sm text-muted-foreground">
-                        Everything opens in this workspace, with the same
-                        sign-in.
-                    </p>
-                </div>
-            </div>
-
+        <Section
+            id="applications"
+            title="Applications"
+            action={
+                current.isOwner && current.applications.length > 0 ? (
+                    <Button asChild size="sm" variant="ghost">
+                        <Link href={workspaceRoutes.plans}>
+                            <Plus /> Add
+                        </Link>
+                    </Button>
+                ) : undefined
+            }
+        >
             {current.applications.length === 0 ? (
-                <Panel>
-                    <EmptyState
-                        icon={Sparkles}
-                        title="No applications yet"
-                        action={
-                            current.isOwner && (
-                                <Button asChild size="sm">
-                                    <Link href={workspaceRoutes.plans}>
-                                        Browse plans
-                                    </Link>
-                                </Button>
-                            )
-                        }
-                    >
-                        {current.isOwner
-                            ? 'Choose a plan or start a free trial to begin.'
-                            : 'No applications have been given to you yet. Ask an administrator for access.'}
-                    </EmptyState>
-                </Panel>
+                <EmptyState
+                    icon={Sparkles}
+                    title="No applications yet"
+                    action={
+                        current.isOwner && (
+                            <Button asChild size="sm">
+                                <Link href={workspaceRoutes.plans}>
+                                    Browse plans
+                                </Link>
+                            </Button>
+                        )
+                    }
+                >
+                    {current.isOwner
+                        ? 'Choose a plan or start a free trial to begin.'
+                        : 'No applications have been given to you yet. Ask an administrator for access.'}
+                </EmptyState>
             ) : (
-                <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <ul className="divide-y">
                     {current.applications.map((application) => {
-                        const Icon = appIcon(application.code);
                         const trial = trials.get(application.code);
 
                         return (
-                            <li key={application.code}>
-                                <a
-                                    href={application.href}
-                                    className="group flex h-full flex-col gap-3 rounded-xl border bg-card p-4 transition hover:-translate-y-0.5 hover:border-primary hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                                >
-                                    <span className="flex items-start justify-between gap-2">
-                                        <span className="grid size-11 place-items-center rounded-lg bg-primary text-primary-foreground shadow-sm">
-                                            <Icon
-                                                className="size-5"
-                                                aria-hidden
-                                            />
-                                        </span>
-                                        <ArrowUpRight
-                                            className="size-4 text-muted-foreground transition group-hover:text-primary"
-                                            aria-hidden
-                                        />
-                                    </span>
-                                    <span className="min-w-0">
-                                        <span className="block font-semibold">
-                                            {application.name}
-                                        </span>
-                                        {application.description && (
-                                            <span className="mt-0.5 line-clamp-2 block text-sm text-muted-foreground">
-                                                {application.description}
-                                            </span>
-                                        )}
-                                    </span>
-                                    {trial && trial.daysLeft !== null && (
-                                        <span className="mt-auto">
-                                            <StatusBadge
-                                                tone={
-                                                    trial.daysLeft <= 7
-                                                        ? 'warning'
-                                                        : 'info'
-                                                }
-                                            >
-                                                {trial.daysLeft === 0
-                                                    ? 'Free trial ends today'
-                                                    : `Free trial · ${plural(trial.daysLeft, 'day')} left`}
-                                            </StatusBadge>
-                                        </span>
-                                    )}
-                                </a>
-                            </li>
+                            <Row
+                                key={application.code}
+                                href={application.href}
+                                external
+                                icon={appIcon(application.code)}
+                                strongIcon
+                                title={application.name}
+                                hint={application.description}
+                                meta={
+                                    trial &&
+                                    trial.daysLeft !== null && (
+                                        <StatusBadge
+                                            tone={
+                                                trial.daysLeft <= 7
+                                                    ? 'warning'
+                                                    : 'info'
+                                            }
+                                        >
+                                            {trial.daysLeft === 0
+                                                ? 'Trial ends today'
+                                                : `Trial · ${plural(trial.daysLeft, 'day')} left`}
+                                        </StatusBadge>
+                                    )
+                                }
+                            />
                         );
                     })}
-                    {current.isOwner && (
-                        <li>
-                            <Link
-                                href={workspaceRoutes.plans}
-                                className="flex h-full min-h-32 flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-4 text-sm text-muted-foreground transition hover:border-primary hover:text-primary"
-                            >
-                                <Plus className="size-5" aria-hidden />
-                                Add an application
-                            </Link>
-                        </li>
-                    )}
                 </ul>
             )}
-        </section>
+        </Section>
     );
 }
 
-/** The people side of the business, each figure leading to its page. */
-function Team({ current }: { current: Current }) {
-    const figures: {
-        label: string;
-        value: number;
-        icon: LucideIcon;
-        href: string;
-    }[] = [
+/**
+ * The places an administrator goes, each with the figure that matters
+ * there: who is in, who is invited, how the business is organized, what is
+ * owed. Only what the member may open is listed.
+ */
+function Shortcuts({ current }: { current: Current }) {
+    const { abilities } = usePage().props;
+    const billing = current.billing;
+    const count = (n: number) => (
+        <span className="text-sm font-semibold tabular-nums">{n}</span>
+    );
+
+    const rows: (Parameters<typeof Row>[0] & { show: boolean })[] = [
         {
-            label: 'Members',
-            value: current.counts.members,
-            icon: Users,
+            show: true,
             href: '/members',
+            icon: Users,
+            title: 'Members',
+            hint: 'Everyone in this business',
+            meta: count(current.counts.members),
         },
         {
-            label: 'Invitations waiting',
-            value: current.counts.pendingInvitations,
-            icon: MailPlus,
+            show: current.canManageAccess,
             href: '/manage/invitations',
+            icon: MailPlus,
+            title: 'Invitations',
+            hint: 'Invite people and follow up',
+            meta:
+                current.counts.pendingInvitations > 0 ? (
+                    <StatusBadge tone="warning">
+                        {current.counts.pendingInvitations} waiting
+                    </StatusBadge>
+                ) : undefined,
         },
         {
-            label: 'Branches',
-            value: current.counts.branches,
+            show: current.canManageAccess,
+            href: '/manage/access',
+            icon: ShieldCheck,
+            title: 'Who can use what',
+            hint: 'Applications and roles per person',
+        },
+        {
+            show: abilities?.manageStructure ?? false,
+            href: '/manage/structure',
             icon: GitBranch,
-            href: '/manage/structure',
+            title: 'Branches and departments',
+            hint: `${plural(current.counts.branches, 'branch', 'branches')} · ${plural(current.counts.departments, 'department')}`,
         },
         {
-            label: 'Departments',
-            value: current.counts.departments,
-            icon: Building2,
-            href: '/manage/structure',
+            show: billing !== null,
+            href: workspaceRoutes.billing,
+            icon: ReceiptText,
+            title: 'Billing',
+            hint: billing?.nextDue
+                ? `${billing.overdueInvoices > 0 ? 'Overdue since' : 'Next due'} ${formatDate(billing.nextDue.dueOn)}`
+                : 'All invoices are paid',
+            meta:
+                billing && billing.balances.length > 0 ? (
+                    <span
+                        className={`text-sm font-semibold tabular-nums ${billing.overdueInvoices > 0 ? 'text-red-700 dark:text-red-300' : ''}`}
+                    >
+                        {billing.balances
+                            .map((entry) =>
+                                formatMoney(entry.amountMinor, entry.currency),
+                            )
+                            .join(' · ')}
+                    </span>
+                ) : undefined,
+        },
+        {
+            show: current.isOwner,
+            href: workspaceRoutes.subscription,
+            icon: CreditCard,
+            title: 'Plans and subscription',
+            hint: 'What you pay for and when it renews',
+        },
+        {
+            show: current.isOwner,
+            href: workspaceRoutes.settings,
+            icon: Settings,
+            title: 'Settings',
+            hint: 'Name, logo, address and currencies',
         },
     ];
 
     return (
-        <Panel aria-labelledby="team">
-            <PanelHeader title={<span id="team">Your team</span>} />
-            <ul className="grid grid-cols-2 gap-px border-t bg-border">
-                {figures.map((figure) => (
-                    <li key={figure.label} className="bg-card">
-                        <Link
-                            href={figure.href}
-                            className="flex flex-col gap-1 p-4 hover:bg-muted"
-                        >
-                            <figure.icon
-                                className="size-4 text-muted-foreground"
-                                aria-hidden
-                            />
-                            <span className="text-2xl font-semibold tabular-nums">
-                                {figure.value}
-                            </span>
-                            <span className="text-xs text-muted-foreground">
-                                {figure.label}
-                            </span>
-                        </Link>
-                    </li>
-                ))}
-            </ul>
-            {current.canManageAccess && (
-                <div className="border-t px-4 py-3">
-                    <Link
-                        href="/manage/access"
-                        className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
-                    >
-                        <ShieldCheck className="size-4" aria-hidden /> Who can
-                        use what
-                    </Link>
-                </div>
-            )}
-        </Panel>
-    );
-}
-
-/** What is owed, for the owner: the balance, the next due date, the last invoices. */
-function BillingCard({ billing }: { billing: Billing }) {
-    const overdue = billing.overdueInvoices > 0;
-
-    return (
-        <Panel aria-labelledby="billing">
-            <PanelHeader
-                title={<span id="billing">Billing</span>}
-                actions={
-                    <Button asChild size="sm" variant="ghost">
-                        <Link href={workspaceRoutes.billing}>View all</Link>
-                    </Button>
-                }
-            />
-            <div className="border-t px-4 py-4">
-                <p className="text-xs text-muted-foreground">Balance due</p>
-                <p
-                    className={`text-2xl font-semibold tabular-nums ${overdue ? 'text-red-700 dark:text-red-300' : ''}`}
-                >
-                    {billing.balances.length === 0
-                        ? 'Nothing due'
-                        : billing.balances
-                              .map((entry) =>
-                                  formatMoney(
-                                      entry.amountMinor,
-                                      entry.currency,
-                                  ),
-                              )
-                              .join(' · ')}
-                </p>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                    {billing.nextDue
-                        ? `${overdue ? 'Overdue since' : 'Next due'} ${formatDate(billing.nextDue.dueOn)}`
-                        : 'All invoices are paid'}
-                </p>
-                {billing.nextDue && (
-                    <Button asChild size="sm" className="mt-3 w-full">
-                        <Link
-                            href={workspaceRoutes.invoice(billing.nextDue.id)}
-                        >
-                            Pay {billing.nextDue.number}
-                        </Link>
-                    </Button>
-                )}
-            </div>
-            {billing.recentInvoices.length > 0 && (
-                <ul className="divide-y border-t">
-                    {billing.recentInvoices.map((invoice) => (
-                        <li key={invoice.id}>
-                            <Link
-                                href={workspaceRoutes.invoice(invoice.id)}
-                                className="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-muted"
-                            >
-                                <span className="min-w-0 flex-1">
-                                    <span className="block truncate font-medium">
-                                        {invoice.number}
-                                    </span>
-                                    <span className="text-xs text-muted-foreground">
-                                        Due {formatDate(invoice.dueOn)}
-                                    </span>
-                                </span>
-                                <span className="text-right">
-                                    <span className="block tabular-nums">
-                                        {formatMoney(
-                                            invoice.totalMinor,
-                                            invoice.currency,
-                                        )}
-                                    </span>
-                                    <StatusBadge
-                                        tone={invoiceTone[invoice.status]}
-                                    >
-                                        {humanize(invoice.status)}
-                                    </StatusBadge>
-                                </span>
-                            </Link>
-                        </li>
+        <Section id="manage" title="Manage">
+            <ul className="grid divide-y lg:grid-cols-2 lg:divide-y-0 lg:[&>li]:border-b lg:[&>li:nth-child(odd)]:border-r">
+                {rows
+                    .filter((row) => row.show)
+                    .map(({ show: _show, ...row }) => (
+                        <Row key={row.title} {...row} />
                     ))}
-                </ul>
-            )}
-        </Panel>
+            </ul>
+        </Section>
     );
 }
 
@@ -605,23 +535,14 @@ const moduleStates: Record<
 };
 
 /**
- * What the owner could add next: what can be added today first, those
- * that work with an installed application ahead. Six at most; the plans
- * page has the rest.
+ * What the owner could add next: only what can be added today, those that
+ * work with an installed application first. Three at most; the plans page
+ * has the rest.
  */
 function Recommendations({ modules }: { modules: Module[] }) {
-    const order: Module['state'][] = [
-        'trialable',
-        'available',
-        'on_request',
-        'requested',
-        'coming_soon',
-    ];
+    const order: Module['state'][] = ['trialable', 'available', 'on_request'];
     const sorted = modules
-        .filter(
-            (module) =>
-                module.state !== 'installed' && module.state !== 'trialing',
-        )
+        .filter((module) => order.includes(module.state))
         .map((module, index) => ({ module, index }))
         .sort(
             (a, b) =>
@@ -630,168 +551,94 @@ function Recommendations({ modules }: { modules: Module[] }) {
                 a.index - b.index,
         )
         .map(({ module }) => module)
-        .slice(0, 6);
+        .slice(0, 3);
 
     if (sorted.length === 0) {
         return null;
     }
 
     return (
-        <section aria-labelledby="recommendations">
-            <div className="mb-3 flex items-end justify-between gap-3">
-                <div>
-                    <h2
-                        id="recommendations"
-                        className="text-lg font-semibold tracking-tight"
-                    >
-                        Grow your workspace
-                    </h2>
-                    <p className="text-sm text-muted-foreground">
-                        Applications that work with what you already use.
-                    </p>
-                </div>
-                <Link
-                    href={workspaceRoutes.plans}
-                    className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-primary hover:underline"
-                >
-                    See all <ArrowRight className="size-3.5" aria-hidden />
-                </Link>
-            </div>
-            <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <Section
+            id="recommendations"
+            title="Add to your workspace"
+            action={
+                <Button asChild size="sm" variant="ghost">
+                    <Link href={workspaceRoutes.plans}>
+                        See all <ArrowRight />
+                    </Link>
+                </Button>
+            }
+        >
+            <ul className="divide-y">
                 {sorted.map((module) => {
                     const state = moduleStates[module.state];
-                    const Icon = appIcon(module.code);
-                    const body = (
-                        <>
-                            <span className="flex items-start justify-between gap-2">
-                                <span className="grid size-9 place-items-center rounded-lg bg-muted text-foreground">
-                                    <Icon className="size-4" aria-hidden />
-                                </span>
+
+                    return (
+                        <Row
+                            key={module.code}
+                            href={
+                                module.state === 'trialable'
+                                    ? workspaceRoutes.trial(module.code)
+                                    : workspaceRoutes.plans
+                            }
+                            icon={appIcon(module.code)}
+                            title={module.name}
+                            hint={
+                                module.pairsWith
+                                    ? `Works with ${module.pairsWith}`
+                                    : (module.tagline ?? module.description)
+                            }
+                            meta={
                                 <StatusBadge tone={state.tone}>
                                     {state.label}
                                 </StatusBadge>
-                            </span>
-                            <span className="min-w-0">
-                                <span className="block font-medium">
-                                    {module.name}
-                                </span>
-                                {(module.tagline ?? module.description) && (
-                                    <span className="mt-0.5 line-clamp-2 block text-sm text-muted-foreground">
-                                        {module.tagline ?? module.description}
-                                    </span>
-                                )}
-                            </span>
-                            <span className="mt-auto flex items-center justify-between gap-2 text-xs">
-                                <span className="text-muted-foreground">
-                                    {module.pairsWith &&
-                                        `Works with ${module.pairsWith}`}
-                                </span>
-                                {state.cta && (
-                                    <span className="inline-flex items-center gap-1 font-medium text-primary">
-                                        {state.cta}
-                                        <ArrowRight
-                                            className="size-3.5"
-                                            aria-hidden
-                                        />
-                                    </span>
-                                )}
-                            </span>
-                        </>
-                    );
-                    const className =
-                        'flex h-full flex-col gap-3 rounded-xl border bg-card p-4';
-
-                    return (
-                        <li key={module.code}>
-                            {state.cta ? (
-                                <Link
-                                    href={
-                                        module.state === 'trialable'
-                                            ? workspaceRoutes.trial(module.code)
-                                            : workspaceRoutes.plans
-                                    }
-                                    className={`${className} transition hover:border-primary hover:shadow-sm`}
-                                >
-                                    {body}
-                                </Link>
-                            ) : (
-                                <div className={className}>{body}</div>
-                            )}
-                        </li>
+                            }
+                        />
                     );
                 })}
             </ul>
-        </section>
+        </Section>
     );
 }
 
-/** The member's businesses, to switch between them. */
+/** The member's businesses, shown when no business is open. */
 function Businesses({ organizations }: { organizations: Organization[] }) {
     const { platform } = usePage().props;
 
     return (
-        <Panel aria-labelledby="businesses">
-            <PanelHeader
-                title={<span id="businesses">Your businesses</span>}
-                actions={
-                    <Button asChild size="sm" variant="ghost">
-                        <a href={platform.newBusinessUrl}>
-                            <Plus /> New
-                        </a>
-                    </Button>
-                }
-            />
-            <ul className="divide-y border-t">
-                {organizations.map((organization) => {
-                    const row = (
-                        <>
-                            <span
-                                className={`grid size-8 shrink-0 place-items-center rounded-md text-sm font-semibold uppercase ${organization.isCurrent ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}
-                            >
-                                {organization.displayName.slice(0, 1)}
-                            </span>
-                            <span className="min-w-0 flex-1">
-                                <span className="block truncate text-sm font-medium">
-                                    {organization.displayName}
-                                </span>
-                                <span className="text-xs text-muted-foreground">
-                                    {[
-                                        organization.isCurrent &&
-                                            'You are here',
-                                        organization.isOwner && 'Owner',
-                                        organization.status === 'suspended' &&
-                                            'Suspended',
-                                    ]
-                                        .filter(Boolean)
-                                        .join(' · ') || 'Member'}
-                                </span>
-                            </span>
-                        </>
-                    );
-
-                    return (
-                        <li key={organization.id}>
-                            {!organization.isCurrent &&
-                            organization.workspaceUrl ? (
-                                <a
-                                    href={organization.workspaceUrl}
-                                    className="group flex items-center gap-3 px-4 py-2.5 hover:bg-muted"
-                                >
-                                    {row}
-                                    <ArrowRight
-                                        className="size-4 text-muted-foreground transition group-hover:text-primary"
-                                        aria-hidden
-                                    />
-                                </a>
-                            ) : (
-                                <div className="flex items-center gap-3 px-4 py-2.5">
-                                    {row}
-                                </div>
-                            )}
-                        </li>
-                    );
-                })}
+        <Section
+            id="businesses"
+            title="Your businesses"
+            action={
+                <Button asChild size="sm" variant="ghost">
+                    <a href={platform.newBusinessUrl}>
+                        <Plus /> New
+                    </a>
+                </Button>
+            }
+        >
+            <ul className="divide-y">
+                {organizations.map((organization) =>
+                    organization.workspaceUrl ? (
+                        <Row
+                            key={organization.id}
+                            href={organization.workspaceUrl}
+                            external
+                            icon={Building2}
+                            title={organization.displayName}
+                            hint={
+                                [
+                                    organization.isOwner ? 'Owner' : 'Member',
+                                    organization.status === 'suspended' &&
+                                        'Suspended',
+                                ]
+                                    .filter(Boolean)
+                                    .join(' · ') || null
+                            }
+                        />
+                    ) : null,
+                )}
             </ul>
-        </Panel>
+        </Section>
     );
 }
