@@ -80,16 +80,15 @@ Set by the owner. These are binding.
 
 - **Names:** the brand is Miles Global Softwares, a product of Miles Global Link Co. Ltd. Products are
   named "Miles <Product>".
-- **Logo:** Dynamic Green MGS Globe (since 2026-12-12): forest "M" and "S", lime "G", inside forest, green
-  and lime arcs (`central-app/public/images/logo-original.png`). The wide files (`logo-with-text*`,
-  `logo-site*`) set the "Miles Global / Softwares" wordmark beside it: forest `#02570C` over green
-  `#279B01`; on dark backgrounds white over lime. The square icon and favicons are the mark alone.
+- **Logo:** the blue "M" pixel-wave badge (since 2026-12-16, "Gradient Pixel Wave Badge Logo.png") set beside
+  the wordmark: navy "Miles Global" and royal "Softwares" (`central-app/public/images/logo-original.png` is the
+  badge, `logo-wordmark.png` the name). On dark backgrounds "Miles Global" turns white, "Softwares" sky blue and
+  the badge's deep blues are lifted. The square icon and favicons are the badge alone.
   `central-app/scripts/cut-logo.php` cuts them all. Do not redraw it.
-- **Colour (public site):** the logo's palette: forest `#02570C`, green `#237F02`, lime `#74E105`, pale
-  green `#EAF8E0`, ink `#0F2A14`, grey-green `#4A5A4D`, white and greys. The tokens and their roles are in
-  `central-app/resources/css/app.css`. Lime is for icons, outlines and highlighted words on forest only,
-  never text on white; as a fill it carries forest text. Signed-in pages keep the navy/royal/sky brand
-  tokens.
+- **Colour:** the logo's palette: navy `#002060`, royal blue `#0969F5` (white text 4.8:1), sky blue `#01C6FE`,
+  pale sky `#E6F5FE`, ink `#0A1A3C`, slate `#4A5A78`, white and cool greys. The tokens and their roles are in
+  `central-app/resources/css/app.css`; Central's signed-in brand tokens use the same navy and blues. Sky blue
+  is for icons, outlines and highlighted words on navy only, never text on white; as a fill it carries navy text.
 - **Solid colours only:** no gradients, opacity or transparency effects.
 - **No eyebrows:** no small label above a heading.
 - **No browser confirm boxes:** applications use their own dialogs.

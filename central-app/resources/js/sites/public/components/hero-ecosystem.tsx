@@ -132,7 +132,7 @@ export default function HeroEcosystem() {
                                     d={`M ${r * Math.cos(a)} ${r * Math.sin(a)} L 0 0`}
                                     pathLength={1}
                                     vectorEffect="non-scaling-stroke"
-                                    stroke={on ? '#74E105' : '#74E105'}
+                                    stroke={on ? '#01C6FE' : '#01C6FE'}
                                     strokeWidth={on ? 2.5 : 1.5}
                                     strokeLinecap="round"
                                     className="eco-line"
@@ -166,7 +166,7 @@ export default function HeroEcosystem() {
                             >
                                 <span className="absolute top-1/2 left-1/2 -mt-[1.1667%] -ml-[1.1667%] w-[2.3333%]">
                                     <span
-                                        className={`grid aspect-square place-items-center rounded-full bg-[#74E105] opacity-0 ${flow.direction === 'in' ? 'eco-flow-in' : 'eco-flow-out'}`}
+                                        className={`grid aspect-square place-items-center rounded-full bg-[#01C6FE] opacity-0 ${flow.direction === 'in' ? 'eco-flow-in' : 'eco-flow-out'}`}
                                         style={
                                             {
                                                 '--r': `${(FLOW_FROM / (RX * 2)) * 100}cqw`,
@@ -174,7 +174,7 @@ export default function HeroEcosystem() {
                                             } as CSSProperties
                                         }
                                     >
-                                        <span className="aspect-square w-[43%] rounded-full bg-[#74E105]" />
+                                        <span className="aspect-square w-[43%] rounded-full bg-[#01C6FE]" />
                                     </span>
                                 </span>
                             </div>
@@ -256,8 +256,8 @@ export default function HeroEcosystem() {
                 }}
             >
                 <img
-                    src="/images/home/hero-devices.webp?v=20261212g"
-                    srcSet="/images/home/hero-devices-800.webp?v=20261212g 800w, /images/home/hero-devices.webp?v=20261212g 1462w"
+                    src="/images/home/hero-devices.webp?v=20261216"
+                    srcSet="/images/home/hero-devices-800.webp?v=20261216 800w, /images/home/hero-devices.webp?v=20261216 1462w"
                     sizes="(min-width: 1024px) 36vw, 60vw"
                     alt="Miles Global Softwares on a laptop and a phone: a dashboard with sales, receivables, inventory and expenses, and the mobile app's Sales, Inventory, Finance, HR, Projects and Reports"
                     width={1462}

@@ -15,8 +15,8 @@ export default function AppLogo({
         <img
             src={
                 inverted
-                    ? '/images/logo-with-text-light.png?v=20261212'
-                    : '/images/logo-with-text.png?v=20261212'
+                    ? '/images/logo-with-text-light.png?v=20261216'
+                    : '/images/logo-with-text.png?v=20261216'
             }
             alt={alt}
             width={650}

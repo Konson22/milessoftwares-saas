@@ -10,16 +10,16 @@ colors:
   app-panel: "oklch(1 0 0)"
   app-text: "oklch(0.21 0.03 264)"
   app-border: "oklch(0.912 0.006 264)"
-  site-forest: "#02570C"
-  site-forest-hover: "#013F08"
-  site-green: "#237F02"
-  site-green-hover: "#1B6A01"
-  site-lime: "#74E105"
-  site-pale-green: "#EAF8E0"
-  site-silver: "#C9D3CB"
-  site-muted: "#4A5A4D"
-  site-line: "#E2E7E3"
-  site-wash: "#F2F4F2"
+  site-navy: "#002060"
+  site-navy-hover: "#00133F"
+  site-royal: "#0969F5"
+  site-royal-hover: "#0756C8"
+  site-sky: "#01C6FE"
+  site-pale-sky: "#E6F5FE"
+  site-silver: "#C3D0E6"
+  site-muted: "#4A5A78"
+  site-line: "#E3E6EC"
+  site-wash: "#F3F4F7"
   white: "#ffffff"
 typography:
   app-title:
@@ -61,14 +61,14 @@ components:
     height: "2rem"
     padding: "0 0.75rem"
   site-button:
-    backgroundColor: "{colors.site-forest}"
+    backgroundColor: "{colors.site-navy}"
     textColor: "{colors.white}"
     rounded: "{rounded.site-button}"
     height: "2.75rem"
     padding: "0 1.25rem"
   site-button-hero:
-    backgroundColor: "{colors.site-lime}"
-    textColor: "{colors.site-forest}"
+    backgroundColor: "{colors.site-sky}"
+    textColor: "{colors.site-navy}"
     rounded: "{rounded.site-button}"
     height: "2.75rem"
 ---
@@ -85,7 +85,7 @@ There are two looks. Find out which one a screen belongs to before changing it.
 | **Public site** | the marketing pages in `central-app/resources/js/sites/public` | `central-app/resources/css/app.css` (`site-*` tokens) and `components/styles.ts` |
 
 Applications are work tools: dense, square-cornered and quiet, with a navy sidebar, a light grey
-canvas and white panels. The public site is roomier, with forest-green bands and the logo's greens.
+canvas and white panels. The public site is roomier, with navy bands and the logo's blues.
 
 Some products adjust the shared look in their own CSS. These are deliberate; keep to them in that app:
 
@@ -105,13 +105,13 @@ correct this file.
 raw colours, so an app's own theme still applies. Status always has words beside the colour; use
 `StatusBadge` tones: neutral, info, success, warning, danger.
 
-**Public site.** The Dynamic Green MGS logo's colours (since 2026-12-12), each with a job:
+**Public site.** The navy + blue MGS logo's colours (since 2026-12-16), each with a job:
 
-- forest: links, bands, the hero, the footer and primary buttons; ink (near-black forest) for text;
-- green: accent buttons and badge ribbons, with white text;
-- lime: highlighted heading words, icons and outlines on forest; as a fill it carries forest text;
+- navy: links, bands, the hero, the footer and primary buttons; ink (near-black navy) for text;
+- royal blue: accent buttons and badge ribbons, with white text;
+- sky blue: highlighted heading words, icons and outlines on navy; as a fill it carries navy text;
   never on white;
-- pale green: soft icon tiles; grey-green: secondary text; greys: lines and pale sections.
+- pale sky: soft icon tiles; slate: secondary text; greys: lines and pale sections.
 
 Colours are solid everywhere: no gradients and no see-through tints.
 

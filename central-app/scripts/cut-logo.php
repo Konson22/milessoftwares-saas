@@ -1,7 +1,7 @@
 <?php
-// Since 2026-12-12 logo-original.png is the "Dynamic Green MGS Globe Logo" (1536×1024 on white:
-// forest "M" and "S", lime "G", forest/green/lime arcs); compose mode sets the wordmark beside it.
-// Regenerate: php -d memory_limit=2G scripts/cut-logo.php public/images/logo-original.png public/images/logo-wordmark.png public
+// Since 2026-12-15 logo-original.png is the whole lockup (1672×941 on white: navy "MGS", ring and
+// "Miles Global", red "Softwares" and swooshes; the mark is x < 548), so lockup mode:
+// Regenerate: php -d memory_limit=2G scripts/cut-logo.php public/images/logo-original.png - public
 //
 // - logo-original.png: "MGS Orbital Wave Logo" (1254×1254, transparent): navy
 //   "MGS" under a navy globe, a sky-to-royal-blue orbit with two circuit
@@ -9,7 +9,7 @@
 //   (logo-wordmark.png, "Miles Global / Softwares") is set beside it:
 //   "Miles Global" in the logo navy, "Softwares" in its royal blue.
 // - With "-" as the second argument the source is a whole lockup instead,
-//   whose left part (x < 728) is the mark (the red logo of 2026-12-07).
+//   whose left part (x < $markWidth) is the mark.
 //
 // The -light variants, for the site's navy bands: navy turns white, the
 // deep blues of the orbit lighten so they read on navy, "Softwares" turns
@@ -70,7 +70,7 @@ function recolour(GdImage $im, callable $map): GdImage
             if ($a === 127) {
                 continue;
             }
-            $to = $map(($c >> 16) & 255, ($c >> 8) & 255, $c & 255);
+            $to = $map(($c >> 16) & 255, ($c >> 8) & 255, $c & 255, $x, $y);
             if ($to !== null) {
                 imagesetpixel($out, $x, $y, imagecolorallocatealpha($out, $to[0], $to[1], $to[2], $a));
             }
@@ -126,49 +126,56 @@ function unwhite(GdImage $im): GdImage
     return $out;
 }
 
-// The dark forest green (#02570C) of the letters and lower arc; mid greens have g > 130.
-$isMarkNavy = fn (int $r, int $g, int $b) => $g < 120 && $g > $r + 30 && $g > $b + 30;
+// Since 2026-12-16 logo-original.png is "Gradient Pixel Wave Badge Logo.png" (1254x1254 on white, mark only),
+// set beside logo-wordmark.png (navy "Miles Global", royal "Softwares", cut from "Miles Global Software Logo.png"):
+// php -d memory_limit=2G scripts/cut-logo.php public/images/logo-original.png public/images/logo-wordmark.png public
+// With "-" as the second argument the source is a whole lockup instead (mark = x < $markWidth).
+// The wordmark navy: white on dark bands. The emblem keeps its own colours.
+$isMarkNavy = fn (int $r, int $g, int $b) => $r < 40 && $g < 70 && $b < 130 && $b > $g + 40;
+$markWidth = 686;
 $lockupMode = $wordSrc === '-';
 $source = load($markSrc);
 // A white page is taken out; a transparent source passes through.
 $hasAlpha = ((imagecolorat($source, 0, 0) >> 24) & 127) > 0;
 $source = $hasAlpha ? $source : unwhite($source);
 if ($lockupMode) {
-    $ring = blank(728, imagesy($source));
-    imagecopy($ring, $source, 0, 0, 0, 0, 728, imagesy($source));
+    $ring = blank($markWidth, imagesy($source));
+    imagecopy($ring, $source, 0, 0, 0, 0, $markWidth, imagesy($source));
     $mark = trim_box($ring);
 } else {
     $mark = trim_box($source);
 }
-// Deep blue (the royal end of the orbit): lifted towards sky blue on navy.
-$isDeepBlue = fn (int $r, int $g, int $b) => $r < 40 && $b > 140 && $g < 150;
-$lift = fn (int $r, int $g, int $b) => [$r, min(255, $g + 70), min(255, $b + 35)];
-// The logo's mid greens and lime read on the forest bands as they are.
-$markLight = recolour($mark, fn ($r, $g, $b) => $isMarkNavy($r, $g, $b) ? [255, 255, 255] : null);
+// The emblem's deep blues (#0131A1) vanish on navy: lifted towards sky, smoothly so the shading does not band.
+$liftDeep = function (int $r, int $g, int $b): array {
+    $lum = 0.3 * $r + 0.59 * $g + 0.11 * $b;
+    $k = max(0.0, (130 - $lum) / 130) * 0.85;
+
+    return [(int) round($r + (60 - $r) * $k), (int) round($g + (185 - $g) * $k), (int) round($b + (255 - $b) * $k)];
+};
+$markLight = recolour($mark, fn ($r, $g, $b) => $liftDeep($r, $g, $b));
 
 $whole = trim_box($source);
-$wholeLight = recolour($whole, function ($r, $g, $b) use ($isMarkNavy, $isDeepBlue, $lift, $lockupMode) {
+$wholeLight = recolour($whole, function ($r, $g, $b, $x) use ($isMarkNavy, $liftDeep, $markWidth) {
+    // The trimmed lockup starts a few px left of the source, hence the small offset.
+    if ($x < $markWidth - 40) {
+        return $liftDeep($r, $g, $b);
+    }
     if ($isMarkNavy($r, $g, $b)) {
         return [255, 255, 255];
     }
 
-    // A lockup's blues sit in shaded fills (the Softwares pill); lifting part of a shade bands it.
-    return $isDeepBlue($r, $g, $b) && ! $lockupMode ? $lift($r, $g, $b) : null;
+    // "Softwares", royal on light: sky blue on navy.
+    return $b > 150 && $r < 120 ? [0x01, 0xC6, 0xFE] : null;
 });
 $word = $lockupMode ? $whole : trim_box(load($wordSrc), 0);
-$wordDark = recolour($word, function ($r, $g, $b) use ($isNavy) {
-    if ($isNavy($r, $g, $b)) {
-        return [0x02, 0x57, 0x0c];
-    }
-
-    return $b > 120 ? [0x27, 0x9b, 0x01] : null;
-});
-$wordLight = recolour($word, function ($r, $g, $b) use ($isNavy) {
-    if ($isNavy($r, $g, $b)) {
+// The wordmark file is already navy "Miles Global" and royal "Softwares" (cut from the lockup).
+$wordDark = $word;
+$wordLight = recolour($word, function ($r, $g, $b) use ($isMarkNavy) {
+    if ($isMarkNavy($r, $g, $b)) {
         return [255, 255, 255];
     }
 
-    return $b > 120 ? [0x74, 0xe1, 0x05] : null;
+    return $b > 150 && $r < 120 ? [0x01, 0xC6, 0xFE] : null;
 });
 
 /** The mark, then the name, on one line, $h px high. */

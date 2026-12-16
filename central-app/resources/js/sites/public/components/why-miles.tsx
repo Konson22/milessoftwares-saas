@@ -124,8 +124,8 @@ function Hub() {
     return (
         <figure className="mx-auto w-full max-w-md lg:w-[24rem] lg:max-w-none xl:w-[32rem]">
             <img
-                src="/images/home/miles-ecosystem.webp?v=20261212g"
-                srcSet="/images/home/miles-ecosystem-700.webp?v=20261212g 700w, /images/home/miles-ecosystem.webp?v=20261212g 1190w"
+                src="/images/home/miles-ecosystem.webp?v=20261216"
+                srcSet="/images/home/miles-ecosystem-700.webp?v=20261216 700w, /images/home/miles-ecosystem.webp?v=20261216 1190w"
                 sizes="(min-width: 1280px) 32rem, (min-width: 1024px) 24rem, 28rem"
                 alt="Miles Global Softwares on a laptop, tablet and phone, joined to shop, team, device and cloud icons"
                 width={1190}
