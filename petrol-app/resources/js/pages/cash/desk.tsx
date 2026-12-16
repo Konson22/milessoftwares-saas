@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
-import { PageHeader } from '@miles/ui/components/page-header';
+import { PageHeader } from '@/components/page-header';
 import { Button } from '@miles/ui/components/ui/button';
 import { Input } from '@miles/ui/components/ui/input';
 import { cn } from '@miles/ui/lib/utils';
@@ -638,29 +638,25 @@ export default function CashDesk({
                         </Empty>
                     ) : (
                         <div className="overflow-x-auto">
-                            <table className="w-full text-sm">
-                                <thead className="bg-slate-50 text-left text-xs text-slate-500 uppercase">
+                            <table className="data-table">
+                                <thead className="text-slate-500">
                                     <tr>
-                                        <th className="px-4 py-2">Time</th>
-                                        <th className="px-4 py-2">Attendant</th>
-                                        <th className="px-4 py-2 text-right">
-                                            Said
-                                        </th>
-                                        <th className="px-4 py-2 text-right">
-                                            Counted
-                                        </th>
-                                        <th className="px-4 py-2">Status</th>
-                                        <th className="px-4 py-2">Cashier</th>
-                                        <th className="px-4 py-2" />
+                                        <th>Time</th>
+                                        <th>Attendant</th>
+                                        <th className="text-right">Said</th>
+                                        <th className="text-right">Counted</th>
+                                        <th>Status</th>
+                                        <th>Cashier</th>
+                                        <th />
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y">
                                     {counted.map((row) => (
                                         <tr key={row.id}>
-                                            <td className="px-4 py-2 tabular-nums">
+                                            <td className="tabular-nums">
                                                 {time(row.countedAt ?? row.at)}
                                             </td>
-                                            <td className="px-4 py-2">
+                                            <td>
                                                 {row.attendant}
                                                 {row.recordedByCashier && (
                                                     <span className="ml-2">
@@ -678,13 +674,13 @@ export default function CashDesk({
                                                     </span>
                                                 )}
                                             </td>
-                                            <td className="px-4 py-2 text-right tabular-nums">
+                                            <td className="text-right tabular-nums">
                                                 {formatMoney(
                                                     row.declaredMinor,
                                                     row.currency,
                                                 )}
                                             </td>
-                                            <td className="px-4 py-2 text-right font-medium tabular-nums">
+                                            <td className="text-right font-medium tabular-nums">
                                                 {row.countedMinor === null
                                                     ? '–'
                                                     : formatMoney(
@@ -692,7 +688,7 @@ export default function CashDesk({
                                                           row.currency,
                                                       )}
                                             </td>
-                                            <td className="px-4 py-2">
+                                            <td>
                                                 <Pill
                                                     tone={
                                                         row.status ===
@@ -712,10 +708,10 @@ export default function CashDesk({
                                                           : row.status}
                                                 </Pill>
                                             </td>
-                                            <td className="px-4 py-2 text-muted-foreground">
+                                            <td className="text-muted-foreground">
                                                 {row.cashier ?? ''}
                                             </td>
-                                            <td className="px-4 py-2 text-right">
+                                            <td className="text-right">
                                                 <a
                                                     className="inline-flex items-center gap-1 text-blue-700 hover:underline"
                                                     href={`/petrol/cash/transfers/${row.id}/slip`}
@@ -739,28 +735,18 @@ export default function CashDesk({
                     <Empty icon={UserCheck}>No cashier sessions yet.</Empty>
                 ) : (
                     <div className="overflow-x-auto">
-                        <table className="w-full text-sm">
-                            <thead className="bg-slate-50 text-left text-xs text-slate-500 uppercase">
+                        <table className="data-table">
+                            <thead className="text-slate-500">
                                 <tr>
-                                    <th className="px-4 py-2">Cashier</th>
-                                    <th className="px-4 py-2">Time</th>
-                                    <th className="px-4 py-2">Currency</th>
-                                    <th className="px-4 py-2 text-right">
-                                        Opened with
-                                    </th>
-                                    <th className="px-4 py-2 text-right">In</th>
-                                    <th className="px-4 py-2 text-right">
-                                        Out
-                                    </th>
-                                    <th className="px-4 py-2 text-right">
-                                        Should hold
-                                    </th>
-                                    <th className="px-4 py-2 text-right">
-                                        Counted
-                                    </th>
-                                    <th className="px-4 py-2 text-right">
-                                        Difference
-                                    </th>
+                                    <th>Cashier</th>
+                                    <th>Time</th>
+                                    <th>Currency</th>
+                                    <th className="text-right">Opened with</th>
+                                    <th className="text-right">In</th>
+                                    <th className="text-right">Out</th>
+                                    <th className="text-right">Should hold</th>
+                                    <th className="text-right">Counted</th>
+                                    <th className="text-right">Difference</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -772,16 +758,14 @@ export default function CashDesk({
                                                 i === 0 && 'border-t',
                                             )}
                                         >
-                                            <td className="px-4 py-2 font-medium">
+                                            <td className="font-medium">
                                                 {i === 0 ? session.cashier : ''}
                                             </td>
-                                            <td className="px-4 py-2 tabular-nums">
+                                            <td className="tabular-nums">
                                                 {i === 0 &&
                                                     `${time(session.openedAt)}–${session.closedAt ? time(session.closedAt) : 'now'}`}
                                             </td>
-                                            <td className="px-4 py-2">
-                                                {row.currency}
-                                            </td>
+                                            <td>{row.currency}</td>
                                             {[
                                                 row.openingMinor,
                                                 row.inMinor,
@@ -791,7 +775,7 @@ export default function CashDesk({
                                             ].map((value, j) => (
                                                 <td
                                                     key={j}
-                                                    className="px-4 py-2 text-right tabular-nums"
+                                                    className="text-right tabular-nums"
                                                 >
                                                     {value === null
                                                         ? '–'

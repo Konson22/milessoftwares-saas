@@ -21,6 +21,7 @@ import {
     DefinitionList,
     ErrorList,
     Notice,
+    ButtonLink,
 } from '@/components/ui';
 import { Changes } from '@/components/changes';
 import { humanAction } from '@/lib/format';
@@ -163,12 +164,12 @@ export default function BookingShow({
                             />
                         )}
                         {can.update && (
-                            <Link
+                            <ButtonLink
                                 href={appUrl(`/bookings/${b.id}/edit`)}
-                                className="inline-flex h-8 items-center gap-1.5 border bg-white px-3 text-sm hover:bg-accent"
+                                variant="outline"
                             >
                                 <Pencil className="size-4" /> Modify
-                            </Link>
+                            </ButtonLink>
                         )}
                         {can.complete && (
                             <Button variant="outline" onClick={complete}>

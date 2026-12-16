@@ -8,12 +8,15 @@ use App\Finance\Revaluations;
 use App\Models\Account;
 use App\Models\ExchangeRate;
 use App\Models\Revaluation;
+use App\Support\XlsxExport;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Other currencies: the rates typed by the organization, and month-end
@@ -59,6 +62,53 @@ class CurrencyController extends Controller
             'booksCurrency' => Money::currency(),
             'today' => CarbonImmutable::today()->toDateString(),
         ]);
+    }
+
+    /**
+     * Exchange gains and losses: realised in the period, revaluations posted
+     * in it, and what is unrealised at its last day's rates.
+     */
+    public function report(Request $request, Revaluations $revaluations): Response|StreamedResponse
+    {
+        $data = $request->validate([
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
+            'export' => ['nullable', Rule::in(['realised', 'unrealised'])],
+        ]);
+        $from = isset($data['from']) ? CarbonImmutable::parse($data['from']) : CarbonImmutable::today()->startOfYear();
+        $to = isset($data['to']) ? CarbonImmutable::parse($data['to']) : CarbonImmutable::today();
+        $result = $revaluations->exchangeResult($from, $to);
+
+        try {
+            $unrealised = $revaluations->preview($to);
+            $unrealisedError = null;
+        } catch (ValidationException $exception) {
+            $unrealised = [];
+            $unrealisedError = collect($exception->errors())->flatten()->first();
+        }
+        // A larger liability is a loss.
+        $unrealised = array_map(fn (array $row) => $row + ['gainMinor' => $row['kind'] === 'bill' ? -$row['differenceMinor'] : $row['differenceMinor']], $unrealised);
+
+        $range = "{$from->toDateString()}-{$to->toDateString()}";
+        if (($data['export'] ?? null) === 'realised') {
+            return XlsxExport::download("exchange-realised-{$range}", [
+                'Date' => 'date', 'Journal' => 'number', 'From' => 'source', 'Description' => 'description', 'Gain (loss)' => 'gainMinor',
+            ], $result['realised']);
+        }
+        if (($data['export'] ?? null) === 'unrealised') {
+            return XlsxExport::download("exchange-unrealised-{$to->toDateString()}", [
+                'Item' => 'label', 'Currency' => 'currency', 'Amount in currency' => 'currencyMinor', 'Rate' => 'rate',
+                'Carried' => 'carriedMinor', 'Value at rate' => 'valueMinor', 'Gain (loss)' => 'gainMinor',
+            ], $unrealised);
+        }
+
+        return Inertia::render('reports/exchange', [
+            'from' => $from->toDateString(),
+            'to' => $to->toDateString(),
+            'unrealised' => $unrealised,
+            'unrealisedMinor' => array_sum(array_column($unrealised, 'gainMinor')),
+            'unrealisedError' => $unrealisedError,
+        ] + $result);
     }
 
     public function storeRate(Request $request, Currencies $currencies): RedirectResponse

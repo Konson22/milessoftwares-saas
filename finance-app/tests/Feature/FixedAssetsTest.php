@@ -2,12 +2,16 @@
 
 use App\Finance\FixedAssets;
 use App\Models\Account;
+use App\Models\AssetAdjustment;
 use App\Models\AssetCategory;
 use App\Models\Bill;
 use App\Models\DepreciationRun;
+use App\Models\DimensionValue;
 use App\Models\FixedAsset;
 use App\Models\Journal;
+use App\Models\JournalLine;
 use App\Models\Supplier;
+use App\Models\Workspace;
 use Inertia\Testing\AssertableInertia as Assert;
 
 const ASSET_KEEPER = [
@@ -260,4 +264,113 @@ it('keeps registering, running and disposing to those who manage assets', functi
     $this->post(faUrl('asset-categories'), ['name' => 'X'])->assertForbidden();
     $this->post(faUrl('fixed-assets'), ['name' => 'X'])->assertForbidden();
     $this->post(faUrl('depreciation'), ['month' => '2026-01'])->assertForbidden();
+});
+
+/*
+| Phase 9: impairment and revaluation (IAS 36 / IAS 16) re-basing later
+| depreciation, the revaluation surplus realised on disposal, and transfers
+| charging depreciation to the asset's cost centre, project and grant.
+*/
+
+function faBought(string $name, string $cost, int $life, string $acquiredOn): string
+{
+    $category = faCategory("{$name} kind", AssetCategory::STRAIGHT_LINE, $life);
+    $journal = faPurchase($acquiredOn, $cost, "Bought {$name}");
+    faRegister(['asset_category_id' => $category->id, 'name' => $name, 'acquired_on' => $acquiredOn, 'cost' => $cost, 'journal_id' => $journal->id])->assertSessionHasNoErrors();
+
+    return faAsset($name)->id;
+}
+
+function faRevalue(string $id, string $kind, string $on, string $value)
+{
+    return test()->post(faUrl("fixed-assets/{$id}/revalue"), ['kind' => $kind, 'adjusted_on' => $on, 'value' => $value, 'reason' => 'Valuer report']);
+}
+
+it('impairs an asset and depreciates what is left over the rest of its life', function () {
+    $id = faBought('Generator', '1000', 10, '2026-01-10');
+    foreach (['2026-01', '2026-02', '2026-03'] as $month) {
+        faRun($month)->assertSessionHasNoErrors();
+    }
+
+    faRevalue($id, AssetAdjustment::IMPAIRMENT, '2026-02-28', '350')->assertSessionHasErrors('adjusted_on'); // March is run
+    faRevalue($id, AssetAdjustment::IMPAIRMENT, '2026-03-31', '800')->assertSessionHasErrors('value'); // above value, nothing to reverse
+    faRevalue($id, AssetAdjustment::IMPAIRMENT, '2026-03-31', '350')->assertSessionHasNoErrors();
+
+    expect(faBalance('6970'))->toBe(350_00)->and(faBalance('1590'))->toBe(-650_00);
+    $this->delete(faUrl('depreciation/'.$this->asTenant('acme', fn () => DepreciationRun::query()->whereDate('month', '2026-03-01')->sole()->id)))
+        ->assertSessionHasErrors('run');
+
+    // 350 over the 7 months left.
+    faRun('2026-04')->assertSessionHasNoErrors();
+    $this->get(faUrl("fixed-assets/{$id}"))->assertInertia(fn (Assert $page) => $page
+        ->where('asset.valueMinor', 300_00)
+        ->where('asset.impairedMinor', 350_00)
+        ->where('schedule.3.amountMinor', 50_00)
+        ->where('schedule.9.valueMinor', 0)
+        ->where('adjustments.0.lossMinor', 350_00));
+
+    // Written back up, at most to what was impaired.
+    faRevalue($id, AssetAdjustment::IMPAIRMENT, '2026-04-30', '700')->assertSessionHasErrors('value');
+    faRevalue($id, AssetAdjustment::IMPAIRMENT, '2026-04-30', '500')->assertSessionHasNoErrors();
+    expect(faBalance('6970'))->toBe(150_00);
+    faRegisterMatchesLedger();
+});
+
+it('revalues through the surplus, takes decreases from it first, and realises it on disposal', function () {
+    $id = faBought('Building', '1200', 12, '2026-01-05');
+    faRun('2026-01')->assertSessionHasNoErrors();
+
+    faRevalue($id, AssetAdjustment::REVALUATION, '2026-01-31', '1430')->assertSessionHasNoErrors(); // +330 surplus
+    expect(faBalance('3200'))->toBe(-330_00)->and(faBalance('1500'))->toBe(1530_00);
+
+    faRun('2026-02')->assertSessionHasNoErrors(); // 1430 over 11 months
+    faRevalue($id, AssetAdjustment::REVALUATION, '2026-02-28', '900')->assertSessionHasNoErrors(); // -400: 330 surplus, 70 loss
+    expect(faBalance('3200'))->toBe(0)->and(faBalance('6970'))->toBe(70_00);
+
+    faRun('2026-03')->assertSessionHasNoErrors(); // 900 over 10 months
+    faRevalue($id, AssetAdjustment::REVALUATION, '2026-03-31', '1000')->assertSessionHasNoErrors(); // +190: 70 reverses the loss, 120 surplus
+    expect(faBalance('6970'))->toBe(0)->and(faBalance('3200'))->toBe(-120_00);
+    faRegisterMatchesLedger();
+
+    $this->post(faUrl("fixed-assets/{$id}/dispose"), ['disposed_on' => '2026-03-31', 'proceeds' => '1000', 'account_id' => faAccount('1010')->id])
+        ->assertSessionHasNoErrors();
+    expect(faBalance('1500'))->toBe(0)->and(faBalance('1590'))->toBe(0)->and(faBalance('3200'))->toBe(0)
+        ->and(faBalance('6960'))->toBe(0)->and(faBalance('3100'))->toBe(-120_00);
+    expect($this->asTenant('acme', fn () => Journal::query()->where('source_type', Journal::ASSET_VALUATION)->count()))->toBe(3);
+});
+
+it('moves an asset and charges its depreciation to its cost centre, project and grant', function () {
+    [$centre, $project, $grant, $otherKind] = $this->asTenant('acme', function () {
+        Workspace::query()->firstOrFail()->forceFill(['dimensions' => [DimensionValue::GRANT]])->save();
+
+        return [
+            DimensionValue::query()->create(['kind' => DimensionValue::COST_CENTRE, 'code' => 'CC1', 'name' => 'Field office', 'active' => true]),
+            DimensionValue::query()->create(['kind' => DimensionValue::PROJECT, 'code' => 'P1', 'name' => 'Clinic', 'active' => true]),
+            DimensionValue::query()->create(['kind' => DimensionValue::GRANT, 'code' => 'G1', 'name' => 'Health fund', 'active' => true]),
+            DimensionValue::query()->create(['kind' => DimensionValue::PROJECT, 'code' => 'P2', 'name' => 'School', 'active' => true]),
+        ];
+    });
+    $id = faBought('Vehicle', '1200', 12, '2026-01-05');
+    $move = fn (array $fields) => $this->post(faUrl("fixed-assets/{$id}/transfer"), $fields + ['transferred_on' => '2026-01-20', 'reason' => 'Posted to the field']);
+
+    $move(['cost_centre_id' => $otherKind->id])->assertSessionHasErrors('cost_centre_id');
+    $move([])->assertSessionHasErrors('reason'); // nothing changed
+    $move(['tag' => 'MGL-V-01', 'location' => 'Juba', 'custodian' => 'Driver', 'cost_centre_id' => $centre->id, 'project_id' => $project->id, 'grant_id' => $grant->id])
+        ->assertSessionHasNoErrors();
+
+    faRun('2026-01')->assertSessionHasNoErrors();
+    $line = $this->asTenant('acme', fn () => JournalLine::query()->where('account_id', faAccount('6400')->id)->sole());
+    expect($line->cost_centre_id)->toBe($centre->id)->and($line->project_id)->toBe($project->id)->and($line->grant_id)->toBe($grant->id);
+
+    $this->get(faUrl("fixed-assets/{$id}"))->assertInertia(fn (Assert $page) => $page
+        ->where('asset.assignment.location', 'Juba')
+        ->where('adjustments.0.kind', AssetAdjustment::TRANSFER)
+        ->where('adjustments.0.after.grant_id', $grant->label())
+        ->where('adjustments.0.before.location', null));
+
+    // Only asset managers adjust.
+    $this->actingAsMember('acme', ['finance.accounts.view'], features: [FixedAssets::FEATURE], user: $this->platformUser(['name' => 'Viewer', 'email' => 'viewer@acme.test']));
+    $move(['location' => 'Wau'])->assertForbidden();
+    faRevalue($id, AssetAdjustment::IMPAIRMENT, '2026-01-31', '1')->assertForbidden();
+    expect($this->asTenant('acme', fn () => Account::query()->where('code', '6970')->exists()))->toBeFalse();
 });

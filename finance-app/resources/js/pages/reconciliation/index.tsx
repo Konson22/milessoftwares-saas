@@ -22,7 +22,7 @@ import { useCan } from '@/lib/access';
 import { DATE_FORMATS, parseAmount, parseCsv, parseDate } from '@/lib/csv';
 import { useAmountStep } from '@/lib/format';
 import { index as bankRules } from '@/routes/bank-rules';
-import { show, store } from '@/routes/reconciliation';
+import { sheet, show, store } from '@/routes/reconciliation';
 
 type Mapping = {
     header: string;
@@ -166,6 +166,7 @@ function ImportStatement({
     const [opening, setOpening] = useState('');
     const [closing, setClosing] = useState('');
     const [processing, setProcessing] = useState(false);
+    const [fileError, setFileError] = useState('');
 
     const { rows, problems } = useMemo(
         () => readRows(cells, mapping, decimals),
@@ -198,7 +199,45 @@ function ImportStatement({
             return;
         }
         setFileName(file.name);
-        setCells(parseCsv(await file.text()));
+        setFileError('');
+        if (!file.name.toLowerCase().endsWith('.xlsx')) {
+            setCells(parseCsv(await file.text()));
+
+            return;
+        }
+
+        // Excel is read on the server (nothing is stored): dates come as 2026-10-31, decimals with a full stop.
+        const body = new FormData();
+        body.append('file', file);
+        const token = document.cookie
+            .split('; ')
+            .find((cookie) => cookie.startsWith('XSRF-TOKEN='))
+            ?.split('=')[1];
+        const response = await fetch(sheet.url(), {
+            method: 'POST',
+            body,
+            credentials: 'same-origin',
+            headers: {
+                Accept: 'application/json',
+                'X-XSRF-TOKEN': decodeURIComponent(token ?? ''),
+            },
+        });
+        if (!response.ok) {
+            const failed = await response.json().catch(() => null);
+            setCells([]);
+            setFileError(
+                failed?.errors?.file?.[0] ??
+                    'The file could not be read. Save it again as .xlsx, or export CSV.',
+            );
+
+            return;
+        }
+        setCells((await response.json()).cells);
+        setMapping((current) => ({
+            ...current,
+            dateFormat: 'Y-m-d',
+            decimalMark: '.',
+        }));
     };
 
     const submit = () => {
@@ -245,7 +284,7 @@ function ImportStatement({
         <Panel className="mb-4">
             <PanelHeader
                 title="Import a bank statement"
-                description="Download the statement from your bank as CSV. The file is read here in your browser; only the lines are sent."
+                description="Download the statement from your bank as CSV or Excel (.xlsx). A CSV file is read here in your browser; an Excel file is read on the server and not kept. Only the lines are saved."
             />
             <PanelBody className="grid gap-4">
                 <div className="grid gap-3 sm:grid-cols-4">
@@ -266,11 +305,16 @@ function ImportStatement({
                             ))}
                         </Select>
                     </Field>
-                    <Field id="file" label="CSV file" className="sm:col-span-3">
+                    <Field
+                        id="file"
+                        label="CSV or Excel file"
+                        error={fileError}
+                        className="sm:col-span-3"
+                    >
                         <Input
                             id="file"
                             type="file"
-                            accept=".csv,text/csv,text/plain"
+                            accept=".csv,text/csv,text/plain,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                             onChange={(event) => read(event.target.files?.[0])}
                         />
                     </Field>

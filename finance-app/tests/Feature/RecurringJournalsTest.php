@@ -128,7 +128,7 @@ it('stops at a locked period with the reason, and carries on once it is open', f
         ->where('templates.0.lastError', fn (string $error) => str_contains($error, 'locked'))
         ->where('templates.0.due', true));
 
-    $this->post(rjUrl("periods/{$january->id}/unlock"))->assertSessionHasNoErrors();
+    $this->post(rjUrl("periods/{$january->id}/unlock"), ['reason' => 'Correction'])->assertSessionHasNoErrors();
     $this->artisan('finance:recurring')->assertSuccessful();
     expect(rjDates())->toBe(['2026-01-15', '2026-02-15'])
         ->and(rjTemplate()->last_error)->toBeNull();

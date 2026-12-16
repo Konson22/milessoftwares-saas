@@ -59,6 +59,59 @@ export default function BookingsIndex({
                         to: filters.to ?? '',
                         sort: filters.sort ?? '',
                     }}
+                    moreKeys={['type', 'department', 'sort']}
+                    more={(v, set) => (
+                        <>
+                            <FilterField label="Type">
+                                <Select
+                                    value={v.type}
+                                    onChange={(e) =>
+                                        set('type', e.target.value)
+                                    }
+                                >
+                                    <option value="">Any</option>
+                                    {types.map((t) => (
+                                        <option key={t.id} value={t.id}>
+                                            {t.name}
+                                        </option>
+                                    ))}
+                                </Select>
+                            </FilterField>
+                            <FilterField label="Department">
+                                <Select
+                                    value={v.department}
+                                    onChange={(e) =>
+                                        set('department', e.target.value)
+                                    }
+                                >
+                                    <option value="">Any</option>
+                                    {departments.map((d) => (
+                                        <option key={d.id} value={d.id}>
+                                            {d.name}
+                                        </option>
+                                    ))}
+                                </Select>
+                            </FilterField>
+                            <FilterField label="Sort">
+                                <Select
+                                    value={v.sort}
+                                    onChange={(e) =>
+                                        set('sort', e.target.value)
+                                    }
+                                >
+                                    <option value="">
+                                        Newest meeting first
+                                    </option>
+                                    <option value="oldest">
+                                        Oldest meeting first
+                                    </option>
+                                    <option value="created">
+                                        Recently requested
+                                    </option>
+                                </Select>
+                            </FilterField>
+                        </>
+                    )}
                 >
                     {(v, set) => (
                         <>
@@ -94,21 +147,6 @@ export default function BookingsIndex({
                                     ))}
                                 </Select>
                             </FilterField>
-                            <FilterField label="Type">
-                                <Select
-                                    value={v.type}
-                                    onChange={(e) =>
-                                        set('type', e.target.value)
-                                    }
-                                >
-                                    <option value="">Any</option>
-                                    {types.map((t) => (
-                                        <option key={t.id} value={t.id}>
-                                            {t.name}
-                                        </option>
-                                    ))}
-                                </Select>
-                            </FilterField>
                             <FilterField label="Resource">
                                 <Select
                                     value={v.resource}
@@ -120,21 +158,6 @@ export default function BookingsIndex({
                                     {resources.map((r) => (
                                         <option key={r.id} value={r.id}>
                                             {r.name}
-                                        </option>
-                                    ))}
-                                </Select>
-                            </FilterField>
-                            <FilterField label="Department">
-                                <Select
-                                    value={v.department}
-                                    onChange={(e) =>
-                                        set('department', e.target.value)
-                                    }
-                                >
-                                    <option value="">Any</option>
-                                    {departments.map((d) => (
-                                        <option key={d.id} value={d.id}>
-                                            {d.name}
                                         </option>
                                     ))}
                                 </Select>
@@ -154,24 +177,6 @@ export default function BookingsIndex({
                                     value={v.to}
                                     onChange={(e) => set('to', e.target.value)}
                                 />
-                            </FilterField>
-                            <FilterField label="Sort">
-                                <Select
-                                    value={v.sort}
-                                    onChange={(e) =>
-                                        set('sort', e.target.value)
-                                    }
-                                >
-                                    <option value="">
-                                        Newest meeting first
-                                    </option>
-                                    <option value="oldest">
-                                        Oldest meeting first
-                                    </option>
-                                    <option value="created">
-                                        Recently requested
-                                    </option>
-                                </Select>
                             </FilterField>
                         </>
                     )}
@@ -206,8 +211,7 @@ export function BookingTable({
                 <tr>
                     <th>Reference</th>
                     <th>Booking</th>
-                    <th>Date</th>
-                    <th>Time</th>
+                    <th>When</th>
                     <th>Resources</th>
                     <th>Organizer</th>
                     <th className="text-right">People</th>
@@ -220,7 +224,7 @@ export function BookingTable({
                         <td className="whitespace-nowrap">
                             <Link
                                 href={appUrl(`/bookings/${b.id}`)}
-                                className="font-medium text-primary hover:underline"
+                                className="font-medium whitespace-nowrap text-primary tabular-nums hover:underline"
                             >
                                 {b.reference}
                             </Link>
@@ -228,7 +232,7 @@ export function BookingTable({
                         <td className="min-w-48">
                             <Link
                                 href={appUrl(`/bookings/${b.id}`)}
-                                className="hover:underline"
+                                className="font-medium hover:underline"
                             >
                                 {b.title}
                             </Link>{' '}
@@ -253,10 +257,14 @@ export function BookingTable({
                                     </p>
                                 )}
                         </td>
-                        <td className="whitespace-nowrap">{b.dateLabel}</td>
                         <td className="whitespace-nowrap tabular-nums">
-                            {b.start}–
-                            {b.multiDay ? `${b.endDateLabel} ${b.end}` : b.end}
+                            {b.dateLabel}
+                            <p className="text-xs text-muted-foreground">
+                                {b.start}–
+                                {b.multiDay
+                                    ? `${b.endDateLabel} ${b.end}`
+                                    : b.end}
+                            </p>
                         </td>
                         <td className="min-w-40">{b.resourceLabel}</td>
                         <td className="whitespace-nowrap">

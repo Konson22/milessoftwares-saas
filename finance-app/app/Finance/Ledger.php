@@ -40,7 +40,7 @@ class Ledger
      * ($source['require_dimensions']) must name them on accounts that
      * require them; products' events and automatic entries need not.
      *
-     * @param  list<array{account: Account, debit?: int, credit?: int, description?: string|null, tax?: array{kind: string, code?: TaxCode|null, base?: int|null}|null, cost_centre?: DimensionValue|null, project?: DimensionValue|null, currency?: array{code: string, amount: int}|null}>  $lines
+     * @param  list<array{account: Account, debit?: int, credit?: int, description?: string|null, tax?: array{kind: string, code?: TaxCode|null, base?: int|null}|null, cost_centre?: DimensionValue|null, project?: DimensionValue|null, activity?: DimensionValue|null, fund?: DimensionValue|null, grant?: DimensionValue|null, currency?: array{code: string, amount: int}|null}>  $lines
      * @param  array{source_app?: string, source_type?: string, source_reference?: string|null, branch_id?: string|null, periods?: string, require_dimensions?: bool}  $source
      *
      * @throws ValidationException when the lines do not make a valid journal, or the day is locked
@@ -48,7 +48,7 @@ class Ledger
     public function post(CarbonImmutable $date, string $memo, array $lines, array $source = [], ?User $by = null): Journal
     {
         // Closing a year also clears accounts closed during it.
-        $this->check($lines, ($source['periods'] ?? null) === Periods::CLOSING, $source['require_dimensions'] ?? false);
+        $this->check($lines, ($source['periods'] ?? null) === Periods::CLOSING, $source['require_dimensions'] ?? false, $date);
         $tax = array_any($lines, fn (array $line) => $line['account']->system_key === Account::TAX);
 
         return DB::transaction(function () use ($date, $memo, $lines, $source, $by, $tax) {
@@ -71,7 +71,11 @@ class Ledger
             $journal->save();
 
             foreach ($lines as $position => $line) {
-                $journal->lines()->create([
+                $dimensions = [];
+                foreach (DimensionValue::KINDS as $kind) {
+                    $dimensions[DimensionValue::column($kind)] = ($line[$kind] ?? null)?->id;
+                }
+                $journal->lines()->create($dimensions + [
                     'account_id' => $line['account']->id,
                     'position' => $position + 1,
                     'debit_minor' => $line['debit'] ?? 0,
@@ -80,8 +84,6 @@ class Ledger
                     'tax_kind' => $line['tax']['kind'] ?? null,
                     'tax_code_id' => ($line['tax']['code'] ?? null)?->id,
                     'tax_base_minor' => $line['tax']['base'] ?? null,
-                    'cost_centre_id' => ($line['cost_centre'] ?? null)?->id,
-                    'project_id' => ($line['project'] ?? null)?->id,
                     'currency' => $line['currency']['code'] ?? null,
                     'currency_minor' => isset($line['currency']) ? (($line['debit'] ?? 0) > 0 ? $line['currency']['amount'] : -$line['currency']['amount']) : null,
                 ]);
@@ -113,8 +115,13 @@ class Ledger
             }
 
             $lines = [];
-            foreach ($locked->lines()->with(['account', 'taxCode', 'costCentre', 'project'])->get() as $line) {
-                $lines[] = [
+            $relations = array_map(DimensionValue::relation(...), DimensionValue::KINDS);
+            foreach ($locked->lines()->with(['account', 'taxCode', ...$relations])->get() as $line) {
+                $dimensions = [];
+                foreach (DimensionValue::KINDS as $kind) {
+                    $dimensions[$kind] = $line->getRelation(DimensionValue::relation($kind));
+                }
+                $lines[] = $dimensions + [
                     'account' => $line->account,
                     'debit' => $line->credit_minor,
                     'credit' => $line->debit_minor,
@@ -125,8 +132,6 @@ class Ledger
                         'code' => $line->taxCode,
                         'base' => $line->tax_base_minor === null ? null : -$line->tax_base_minor,
                     ],
-                    'cost_centre' => $line->costCentre,
-                    'project' => $line->project,
                     // The other side, so the amount in the currency flips too.
                     'currency' => $line->currency === null ? null : ['code' => $line->currency, 'amount' => abs((int) $line->currency_minor)],
                 ];
@@ -150,12 +155,14 @@ class Ledger
      * Whether the lines make a valid journal, without posting it (also used
      * to check a recurring journal when it is saved).
      *
-     * @param  list<array{account: Account, debit?: int, credit?: int, description?: string|null, tax?: array<string, mixed>|null, cost_centre?: DimensionValue|null, project?: DimensionValue|null, currency?: array{code: string, amount: int}|null}>  $lines
+     * @param  list<array{account: Account, debit?: int, credit?: int, description?: string|null, tax?: array<string, mixed>|null, cost_centre?: DimensionValue|null, project?: DimensionValue|null, activity?: DimensionValue|null, fund?: DimensionValue|null, grant?: DimensionValue|null, currency?: array{code: string, amount: int}|null}>  $lines
      *
      * @throws ValidationException
      */
-    public function check(array $lines, bool $closing = false, bool $requireDimensions = false): void
+    public function check(array $lines, bool $closing = false, bool $requireDimensions = false, ?CarbonImmutable $date = null): void
     {
+        $enabled = $requireDimensions ? DimensionValue::enabledKinds() : [];
+
         if (count($lines) < 2) {
             throw ValidationException::withMessages(['lines' => 'A journal needs at least two lines.']);
         }
@@ -181,14 +188,21 @@ class Ledger
             if (! $closing && ! $line['account']->active) {
                 throw ValidationException::withMessages(["lines.{$index}" => "{$line['account']->label()} is closed."]);
             }
-            foreach (['cost_centre' => DimensionValue::COST_CENTRE, 'project' => DimensionValue::PROJECT] as $key => $kind) {
-                $value = $line[$key] ?? null;
+            foreach (DimensionValue::KINDS as $kind) {
+                $value = $line[$kind] ?? null;
+                $noun = strtolower(DimensionValue::kindLabel($kind));
                 if ($value !== null && $value->kind !== $kind) {
-                    throw ValidationException::withMessages(["lines.{$index}" => "{$value->label()} is not a ".strtolower(DimensionValue::kindLabel($kind)).'.']);
+                    throw ValidationException::withMessages(["lines.{$index}" => "{$value->label()} is not a {$noun}."]);
                 }
-                $required = $kind === DimensionValue::PROJECT ? $line['account']->requires_project : $line['account']->requires_cost_centre;
-                if ($requireDimensions && $required && $value === null) {
-                    throw ValidationException::withMessages(["lines.{$index}" => "{$line['account']->label()} needs a ".strtolower(DimensionValue::kindLabel($kind)).'.']);
+                // Only entries made by hand: products' events never fail on a dimension.
+                if (! $requireDimensions) {
+                    continue;
+                }
+                if ($value === null && $line['account']->requires($kind) && in_array($kind, $enabled, true)) {
+                    throw ValidationException::withMessages(["lines.{$index}" => "{$line['account']->label()} needs a {$noun}."]);
+                }
+                if ($value !== null && $date !== null && ! $value->validOn($date)) {
+                    throw ValidationException::withMessages(["lines.{$index}" => "{$value->label()} is not open for entries on {$date->format('j M Y')}."]);
                 }
             }
 

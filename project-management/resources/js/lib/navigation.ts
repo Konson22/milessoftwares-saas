@@ -159,18 +159,21 @@ export function navigation(): NavGroup[] {
                 },
                 {
                     title: 'Funding listings',
+                    module: 'grants',
                     href: fundingListings(),
                     icon: Megaphone,
                     permission: 'marketplace.publish',
                 },
                 {
                     title: 'Expressions of interest',
+                    module: 'grants',
                     href: fundingInterests(),
                     icon: HandHeart,
                     permission: 'marketplace.publish',
                 },
                 {
                     title: 'Connected donors',
+                    module: 'grants',
                     href: donorConnections(),
                     icon: Handshake,
                     permission: 'organization.manage',
@@ -198,7 +201,7 @@ export function navigation(): NavGroup[] {
                 },
                 {
                     title: 'Staff advances',
-                    module: 'accounting',
+                    module: 'advances',
                     href: advances(),
                     icon: HandCoins,
                     permission: [
@@ -318,30 +321,35 @@ function fundingNavigation(): NavGroup[] {
             items: [
                 {
                     title: 'Beneficiaries',
+                    module: 'grants',
                     href: beneficiaries(),
                     icon: Handshake,
                     permission: 'grants.view',
                 },
                 {
                     title: 'Grants and payments',
+                    module: 'grants',
                     href: donorGrants(),
                     icon: HandCoins,
                     permission: 'grants.view',
                 },
                 {
                     title: 'Their reports',
+                    module: 'grants',
                     href: donorReports(),
                     icon: FileText,
                     permission: 'grants.view',
                 },
                 {
                     title: 'Funded projects',
+                    module: 'grants',
                     href: fundedProjects(),
                     icon: FolderKanban,
                     permission: 'grants.view',
                 },
                 {
                     title: 'Funded tasks',
+                    module: 'grants',
                     href: fundedTasks(),
                     icon: CheckSquare,
                     permission: 'grants.view',
@@ -353,18 +361,21 @@ function fundingNavigation(): NavGroup[] {
             items: [
                 {
                     title: 'Discover organizations',
+                    module: 'grants',
                     href: marketplaceOrganizations(),
                     icon: Search,
                     permission: 'grants.view',
                 },
                 {
                     title: 'Projects seeking funding',
+                    module: 'grants',
                     href: marketplaceProjects(),
                     icon: Megaphone,
                     permission: 'grants.view',
                 },
                 {
                     title: 'Interests',
+                    module: 'grants',
                     href: marketplaceInterests(),
                     icon: HandHeart,
                     permission: 'grants.view',

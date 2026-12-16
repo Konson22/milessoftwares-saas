@@ -55,7 +55,7 @@ class AuditController extends Controller
                 'ip' => $a->ip_address,
                 'at' => Clock::dateTime($a->created_at),
             ]),
-            'filters' => $request->only(['q', 'type', 'action', 'user', 'from', 'to', 'entity']),
+            'filters' => (object) $request->only(['q', 'type', 'action', 'user', 'from', 'to', 'entity']),
             'types' => AuditLog::query()->whereNotNull('entity_type')->distinct()->orderBy('entity_type')->pluck('entity_type'),
             'actions' => AuditLog::query()->distinct()->orderBy('action')->pluck('action'),
             'users' => User::query()->whereIn('id', AuditLog::query()->select('user_id')->whereNotNull('user_id'))->orderBy('name')->get(['id', 'name']),

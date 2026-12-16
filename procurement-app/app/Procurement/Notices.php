@@ -161,6 +161,44 @@ final class Notices
         return $made;
     }
 
+    /** ADR-0044: a supplier (new in the portal, or renewing) waits for qualification. */
+    /** ADR-0044 Phase 5: a pool application waits for a decision. */
+    public static function poolApplication(string $poolId, string $supplierId): void
+    {
+        $member = Models\SupplierPoolMember::query()->with(['pool', 'supplier'])->where('pool_id', $poolId)->where('supplier_id', $supplierId)->first();
+        if ($member === null || $member->status !== 'applied') {
+            return;
+        }
+        foreach (Notifications::holders('procurement.suppliers.manage') as $userId) {
+            Notifications::tell($userId, [
+                'category' => 'suppliers', 'event' => 'supplier.pool_application',
+                'title' => "{$member->supplier->name} applies to {$member->pool->name}",
+                'body' => 'Check the admission criteria and its documents, then admit or reject.',
+                'link' => "pools/{$poolId}",
+                'dedupe' => "pool:{$poolId}:{$supplierId}:".now()->toDateString(),
+                'email' => true,
+            ], 'procurement.suppliers.manage');
+        }
+    }
+
+    public static function qualificationRequested(string $supplierId): void
+    {
+        $supplier = Models\Supplier::query()->find($supplierId);
+        if ($supplier === null || $supplier->qualification !== 'pending') {
+            return;
+        }
+        foreach (Notifications::holders('procurement.suppliers.manage') as $userId) {
+            Notifications::tell($userId, [
+                'category' => 'suppliers', 'event' => 'supplier.qualification_requested',
+                'title' => "{$supplier->name} asks to be qualified",
+                'body' => $supplier->registered_via === 'portal' ? 'Registered in the supplier portal. Check its documents and declarations.' : 'Check its documents, then decide.',
+                'link' => "suppliers/{$supplier->id}",
+                'dedupe' => "qualification:{$supplier->id}:".now()->toDateString(),
+                'email' => true,
+            ], 'procurement.suppliers.manage');
+        }
+    }
+
     private static function link(string $type, Model $document): string
     {
         return match (true) {

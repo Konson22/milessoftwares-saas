@@ -71,7 +71,8 @@ it('refuses the pages of a module that is off, even to the owner, and keeps what
     foreach ([
         Modules::GRANTS => ['grants', 'funders', 'donor'],
         Modules::PROCUREMENT => ['procurement'],
-        Modules::ACCOUNTING => ['petty-cash', 'advances'],
+        Modules::ACCOUNTING => ['petty-cash'],
+        Modules::ADVANCES => ['advances'],
     ] as $module => $paths) {
         $this->put(foundationUrl("admin/settings/modules/{$module}"), ['enabled' => '0'])->assertSessionHasNoErrors();
         expect($organization->refresh()->hasModule($module))->toBeFalse()
@@ -89,6 +90,33 @@ it('refuses the pages of a module that is off, even to the owner, and keeps what
 
     expect($organization->refresh()->disabled_modules)->toBeNull();
     $this->put(foundationUrl('admin/settings/modules/payroll'), ['enabled' => '0'])->assertNotFound();
+});
+
+it('hands grants, funders, procurement and advances to Finance: off for everyone, not offered, data kept', function () {
+    [$organization, $owner] = foundationOrganization();
+    $this->actingAs($owner);
+    inOrganization($organization, fn () => Funder::query()->create(['name' => 'Kept Fund', 'kind' => FunderKind::cases()[0]->value]));
+    // The default outside tests.
+    config(['finance_integration.owned_modules' => ['grants', 'procurement', 'advances']]);
+
+    $this->get(foundationUrl('projects'))->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('organization.modules', ['documents', 'accounting']));
+    foreach (['grants', 'funders', 'donor', 'procurement', 'advances', 'funding-listings', 'funding-interests', 'donor-connections'] as $path) {
+        $this->get(foundationUrl($path))->assertForbidden();
+    }
+    // Petty cash, projects and documents carry on.
+    $this->get(foundationUrl('petty-cash'))->assertOk();
+
+    // Not a switch any more, even for the owner; nothing was deleted or recorded as switched off.
+    $this->get(foundationUrl('admin/settings'))->assertInertia(fn (Assert $page) => $page
+        ->where('settings.modules', fn ($modules) => collect($modules)->pluck('key')->all() === ['documents', 'accounting']));
+    $this->put(foundationUrl('admin/settings/modules/grants'), ['enabled' => '1'])->assertNotFound();
+    expect($organization->refresh()->disabled_modules)->toBeNull()
+        ->and(inOrganization($organization, fn () => Funder::query()->where('name', 'Kept Fund')->exists()))->toBeTrue();
+
+    // Emptying the list brings them back.
+    config(['finance_integration.owned_modules' => []]);
+    $this->get(foundationUrl('grants'))->assertOk();
 });
 
 it('leaves grants out of search while they are off', function () {

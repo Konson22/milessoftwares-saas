@@ -11,7 +11,7 @@ import {
 import { EmptyState } from '@miles/ui/components/empty-state';
 import { PageHeader } from '@miles/ui/components/page-header';
 import { cn } from '@miles/ui/lib/utils';
-import { AvailabilityBadge } from '@/components/ui';
+import { AvailabilityBadge, ButtonLink } from '@/components/ui';
 import type {
     Availability,
     ResourceKind,
@@ -74,22 +74,21 @@ export default function ResourcesIndex({
                 actions={
                     <>
                         {canManageTypes && (
-                            <Link
+                            <ButtonLink
                                 href={appUrl('/resource-types')}
-                                className="inline-flex h-8 items-center gap-1.5 border bg-white px-3 text-sm hover:bg-accent"
+                                variant="outline"
                             >
                                 <Boxes className="size-4" /> Resource types
-                            </Link>
+                            </ButtonLink>
                         )}
                         {canCreate && (
-                            <Link
+                            <ButtonLink
                                 href={appUrl(
                                     `/resources/create${query({ type: filters.type })}`,
                                 )}
-                                className="inline-flex h-8 items-center gap-1.5 bg-primary px-3 text-sm font-medium text-white hover:bg-blue-700"
                             >
                                 <Plus className="size-4" /> Add resource
-                            </Link>
+                            </ButtonLink>
                         )}
                     </>
                 }
@@ -144,26 +143,27 @@ export default function ResourcesIndex({
                             key={r.id}
                             className="flex flex-col border bg-card"
                         >
-                            {r.photo ? (
+                            {r.photo && (
                                 <img
                                     src={r.photo}
                                     alt=""
-                                    className="h-40 w-full object-cover"
+                                    className="h-32 w-full object-cover"
                                 />
-                            ) : (
-                                <div className="grid h-20 place-items-center bg-[#eef2f8] text-[#7b8794]">
-                                    <KindIcon
-                                        kind={r.kind}
-                                        className="size-8"
-                                    />
-                                </div>
                             )}
                             <div className="flex flex-1 flex-col gap-2 p-3">
-                                <div className="flex items-start justify-between gap-2">
-                                    <div>
+                                <div className="flex items-start gap-3">
+                                    {!r.photo && (
+                                        <span className="grid size-10 shrink-0 place-items-center bg-accent text-primary">
+                                            <KindIcon
+                                                kind={r.kind}
+                                                className="size-5"
+                                            />
+                                        </span>
+                                    )}
+                                    <div className="min-w-0 flex-1">
                                         <Link
                                             href={appUrl(`/resources/${r.id}`)}
-                                            className="text-base font-semibold hover:text-primary hover:underline"
+                                            className="font-semibold hover:text-primary hover:underline"
                                         >
                                             {r.name}
                                         </Link>
@@ -175,64 +175,70 @@ export default function ResourcesIndex({
                                         availability={r.availability}
                                     />
                                 </div>
-                                <p className="text-xs text-muted-foreground">
-                                    {r.availability.detail}
-                                </p>
-                                <ul className="grid gap-1 text-sm">
+                                <ul className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">
                                     {r.pooled && (
-                                        <li className="flex items-center gap-1.5">
-                                            <Package className="size-4 text-muted-foreground" />{' '}
+                                        <li className="flex items-center gap-1">
+                                            <Package
+                                                className="size-3.5"
+                                                aria-hidden
+                                            />
                                             {r.quantity} units
                                         </li>
                                     )}
                                     {r.seats !== null && (
-                                        <li className="flex items-center gap-1.5">
-                                            <Users className="size-4 text-muted-foreground" />{' '}
+                                        <li className="flex items-center gap-1">
+                                            <Users
+                                                className="size-3.5"
+                                                aria-hidden
+                                            />
                                             {r.seats} seats
                                         </li>
                                     )}
                                     {r.location && (
-                                        <li className="flex items-center gap-1.5">
-                                            <MapPin className="size-4 text-muted-foreground" />{' '}
+                                        <li className="flex items-center gap-1">
+                                            <MapPin
+                                                className="size-3.5"
+                                                aria-hidden
+                                            />
                                             {r.location}
                                         </li>
                                     )}
-                                    <li className="text-xs">
-                                        Approval: {r.approvalLabel}
-                                        {r.status !== 'active' && (
-                                            <strong> · {r.statusLabel}</strong>
-                                        )}
-                                    </li>
-                                    {r.managers.length > 0 && (
-                                        <li className="text-xs text-muted-foreground">
-                                            Managed by {r.managers.join(', ')}
-                                        </li>
-                                    )}
                                 </ul>
-                                <div className="mt-auto flex gap-2 pt-2">
-                                    <Link
-                                        href={appUrl(`/resources/${r.id}`)}
-                                        className="inline-flex h-8 items-center border bg-white px-3 text-sm hover:bg-accent"
-                                    >
-                                        Details
-                                    </Link>
+                                <p className="text-xs text-muted-foreground">
+                                    {r.availability.detail} · {r.approvalLabel}
+                                    {r.status !== 'active' && (
+                                        <strong className="text-foreground">
+                                            {' '}
+                                            · {r.statusLabel}
+                                        </strong>
+                                    )}
+                                    {r.managers.length > 0 &&
+                                        ` · Managed by ${r.managers.join(', ')}`}
+                                </p>
+                                <div className="mt-auto flex items-center gap-3 border-t pt-2">
                                     <Link
                                         href={appUrl(
                                             `/calendar?resource=${r.id}`,
                                         )}
-                                        className="inline-flex h-8 items-center border bg-white px-3 text-sm hover:bg-accent"
+                                        className="text-sm text-primary hover:underline"
                                     >
                                         Calendar
                                     </Link>
+                                    <Link
+                                        href={appUrl(`/resources/${r.id}`)}
+                                        className="text-sm text-primary hover:underline"
+                                    >
+                                        Details
+                                    </Link>
                                     {canBook && r.status === 'active' && (
-                                        <Link
+                                        <ButtonLink
                                             href={appUrl(
                                                 `/bookings/create?resource=${r.id}`,
                                             )}
-                                            className="ml-auto inline-flex h-8 items-center bg-primary px-3 text-sm font-medium text-white hover:bg-blue-700"
+                                            className="ml-auto"
                                         >
                                             Book
-                                        </Link>
+                                        </ButtonLink>
                                     )}
                                 </div>
                             </div>

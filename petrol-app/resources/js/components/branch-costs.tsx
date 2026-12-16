@@ -36,25 +36,19 @@ export function BranchCosts({ costs }: { costs: BranchCostsData }) {
     return (
         <div className="grid gap-4">
             <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                    <thead className="text-left text-muted-foreground">
+                <table className="data-table">
+                    <thead>
                         <tr>
-                            <th className="py-1 pr-3">Currency</th>
-                            <th className="py-1 pr-3 text-right">Expenses</th>
-                            <th className="py-1 pr-3 text-right">
+                            <th>Currency</th>
+                            <th className="text-right">Expenses</th>
+                            <th className="text-right">
                                 of which from the drawer
                             </th>
-                            <th className="py-1 pr-3 text-right">Staff pay</th>
-                            <th className="py-1 pr-3 text-right">
-                                Total spent
-                            </th>
-                            <th className="py-1 pr-3 text-right">
-                                Advances given
-                            </th>
-                            <th className="py-1 pr-3 text-right">
-                                Claims waiting
-                            </th>
-                            <th className="py-1 pr-3 text-right">Refused</th>
+                            <th className="text-right">Staff pay</th>
+                            <th className="text-right">Total spent</th>
+                            <th className="text-right">Advances given</th>
+                            <th className="text-right">Claims waiting</th>
+                            <th className="text-right">Refused</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -63,29 +57,29 @@ export function BranchCosts({ costs }: { costs: BranchCostsData }) {
                                 formatMoney(minor, row.currency);
 
                             return (
-                                <tr key={row.currency} className="border-t">
-                                    <td className="py-1 pr-3 font-medium">
+                                <tr key={row.currency}>
+                                    <td className="font-medium">
                                         {row.currency}
                                     </td>
-                                    <td className="py-1 pr-3 text-right">
+                                    <td className="text-right">
                                         {m(row.expensesMinor)}
                                     </td>
-                                    <td className="py-1 pr-3 text-right">
+                                    <td className="text-right">
                                         {m(row.fromDrawerMinor)}
                                     </td>
-                                    <td className="py-1 pr-3 text-right">
+                                    <td className="text-right">
                                         {m(row.staffPayMinor)}
                                     </td>
-                                    <td className="py-1 pr-3 text-right font-semibold">
+                                    <td className="text-right font-semibold">
                                         {m(row.totalMinor)}
                                     </td>
-                                    <td className="py-1 pr-3 text-right">
+                                    <td className="text-right">
                                         {m(row.advancesGivenMinor)}
                                     </td>
-                                    <td className="py-1 pr-3 text-right">
+                                    <td className="text-right">
                                         {m(row.waitingMinor)}
                                     </td>
-                                    <td className="py-1 pr-3 text-right">
+                                    <td className="text-right">
                                         {m(row.refusedMinor)}
                                     </td>
                                 </tr>
@@ -97,20 +91,15 @@ export function BranchCosts({ costs }: { costs: BranchCostsData }) {
             {costs.categories.length > 0 && (
                 <div>
                     <p className="mb-1 font-medium">Expenses by category</p>
-                    <table className="w-full text-sm">
+                    <table className="data-table">
                         <tbody>
                             {costs.categories.map((row) => (
-                                <tr
-                                    key={`${row.category}-${row.currency}`}
-                                    className="border-t"
-                                >
-                                    <td className="py-1 pr-3">
-                                        {row.category}
-                                    </td>
-                                    <td className="py-1 pr-3 text-muted-foreground">
+                                <tr key={`${row.category}-${row.currency}`}>
+                                    <td>{row.category}</td>
+                                    <td className="text-muted-foreground">
                                         {row.count}
                                     </td>
-                                    <td className="py-1 pr-3 text-right">
+                                    <td className="text-right">
                                         {formatMoney(row.minor, row.currency)}
                                     </td>
                                 </tr>

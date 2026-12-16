@@ -2,6 +2,8 @@ import { Form, Head, Link } from '@inertiajs/react';
 import { Ban } from 'lucide-react';
 import { useState } from 'react';
 import { Amount } from '@/components/amount';
+import { AttachmentsPanel } from '@/components/attachments';
+import type { Attachment } from '@/components/attachments';
 import { Field, Select } from '@/components/field';
 import { PageHeader } from '@miles/ui/components/page-header';
 import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
@@ -25,6 +27,8 @@ import { voidMethod as voidInvoice } from '@/routes/invoices';
 import { show as showJournal } from '@/routes/journals';
 
 type Props = {
+    attachments: Attachment[];
+    canAttach: boolean;
     invoice: {
         id: string;
         number: string;
@@ -79,6 +83,8 @@ export default function ShowInvoice({
     banks,
     methods,
     today,
+    attachments,
+    canAttach,
 }: Props) {
     const can = useCan();
     const canManage = can('finance.receivables.manage');
@@ -537,6 +543,12 @@ export default function ShowInvoice({
                             </ul>
                         )}
                     </Panel>
+                    <AttachmentsPanel
+                        subjects="invoices"
+                        id={invoice.id}
+                        attachments={attachments}
+                        canAttach={canAttach}
+                    />
                 </div>
             </div>
         </>

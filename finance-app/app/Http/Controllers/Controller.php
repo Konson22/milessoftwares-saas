@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Finance\Currencies;
 use App\Finance\Money;
+use App\Finance\StoredLines;
 use App\Models\Account;
 use App\Models\Bill;
 use App\Models\DimensionValue;
@@ -190,7 +191,7 @@ abstract class Controller
     }
 
     /**
-     * An active cost centre or project of this organization.
+     * An active value of the kind, of this organization.
      */
     protected function dimensionRule(string $kind): Exists
     {
@@ -198,30 +199,42 @@ abstract class Controller
     }
 
     /**
-     * Validation for lines[*][cost_centre_id] and lines[*][project_id].
+     * Validation for lines[*][{kind}_id], for the kinds the organization uses
+     * (a kind it has not switched on is not read at all).
      *
      * @return array<string, list<mixed>>
      */
     protected function lineDimensionRules(): array
     {
-        return [
-            'lines.*.cost_centre_id' => ['nullable', 'uuid', $this->dimensionRule(DimensionValue::COST_CENTRE)],
-            'lines.*.project_id' => ['nullable', 'uuid', $this->dimensionRule(DimensionValue::PROJECT)],
-        ];
+        $rules = [];
+        foreach (DimensionValue::enabledKinds() as $kind) {
+            $rules['lines.*.'.DimensionValue::column($kind)] = ['nullable', 'uuid', $this->dimensionRule($kind)];
+        }
+
+        return $rules;
     }
 
     /**
-     * The cost centre and project chosen on a validated line, for the ledger.
+     * The values chosen on a validated line, for the ledger (kind => value).
      *
      * @param  array<string, mixed>  $line
      * @param  Collection<string, DimensionValue>  $values
-     * @return array{cost_centre: DimensionValue|null, project: DimensionValue|null}
+     * @return array{cost_centre: DimensionValue|null, project: DimensionValue|null, activity: DimensionValue|null, fund: DimensionValue|null, grant: DimensionValue|null}
      */
     protected function lineDimensions(array $line, Collection $values): array
     {
+        $chosen = function (string $kind) use ($line, $values): ?DimensionValue {
+            $id = $line[DimensionValue::column($kind)] ?? null;
+
+            return is_string($id) ? $values->get($id) : null;
+        };
+
         return [
-            'cost_centre' => isset($line['cost_centre_id']) ? $values->get($line['cost_centre_id']) : null,
-            'project' => isset($line['project_id']) ? $values->get($line['project_id']) : null,
+            DimensionValue::COST_CENTRE => $chosen(DimensionValue::COST_CENTRE),
+            DimensionValue::PROJECT => $chosen(DimensionValue::PROJECT),
+            DimensionValue::ACTIVITY => $chosen(DimensionValue::ACTIVITY),
+            DimensionValue::FUND => $chosen(DimensionValue::FUND),
+            DimensionValue::GRANT => $chosen(DimensionValue::GRANT),
         ];
     }
 
@@ -230,56 +243,65 @@ abstract class Controller
      * as kept for later posting (App\Finance\StoredLines).
      *
      * @param  array<int, array<string, mixed>>  $lines
-     * @return list<array{account_id: string, debit_minor: int, credit_minor: int, description: string|null, cost_centre_id: string|null, project_id: string|null}>
+     * @return list<array{account_id: string, debit_minor: int, credit_minor: int, description: string|null, cost_centre_id: string|null, project_id: string|null, activity_id: string|null, fund_id: string|null, grant_id: string|null}>
      */
     protected function storedLines(array $lines): array
     {
+        $id = fn (array $line, string $column): ?string => isset($line[$column]) ? (string) $line[$column] : null;
+
+        // One {kind}_id per DimensionValue::KINDS.
         return array_values(array_map(fn (array $line) => [
             'account_id' => (string) $line['account_id'],
             'debit_minor' => ($line['debit'] ?? '') === '' ? 0 : Money::toMinor((string) $line['debit']),
             'credit_minor' => ($line['credit'] ?? '') === '' ? 0 : Money::toMinor((string) $line['credit']),
             'description' => isset($line['description']) ? (string) $line['description'] : null,
-            'cost_centre_id' => isset($line['cost_centre_id']) ? (string) $line['cost_centre_id'] : null,
-            'project_id' => isset($line['project_id']) ? (string) $line['project_id'] : null,
+            'cost_centre_id' => $id($line, 'cost_centre_id'),
+            'project_id' => $id($line, 'project_id'),
+            'activity_id' => $id($line, 'activity_id'),
+            'fund_id' => $id($line, 'fund_id'),
+            'grant_id' => $id($line, 'grant_id'),
         ], $lines));
     }
 
     /**
-     * The cost centres and projects chosen on validated lines, by id.
+     * The dimension values chosen on validated lines, by id.
      *
      * @param  array<int, array<string, mixed>>  $lines
      * @return Collection<string, DimensionValue>
      */
     protected function chosenDimensions(array $lines): Collection
     {
-        $ids = array_filter([...array_column($lines, 'cost_centre_id'), ...array_column($lines, 'project_id')]);
-
-        return DimensionValue::query()->whereIn('id', $ids)->get()->keyBy('id');
+        return DimensionValue::query()->whereIn('id', StoredLines::dimensionIds($lines))->get()->keyBy('id');
     }
 
     /**
-     * Active cost centres and projects for selects.
+     * The kinds the organization uses, each with its active values, for selects.
      *
-     * @return array{costCentres: list<array{id: string, label: string}>, projects: list<array{id: string, label: string}>}
+     * @return list<array{kind: string, label: string, options: list<array{id: string, label: string}>}>
      */
-    protected function dimensionOptions(): array
+    protected function dimensionOptions(bool $closedToo = false): array
     {
-        $values = DimensionValue::query()->where('active', true)->orderBy('code')->get();
-        $options = fn (string $kind) => array_values($values->where('kind', $kind)
-            ->map(fn (DimensionValue $value) => ['id' => $value->id, 'label' => $value->label()])
-            ->all());
+        $values = DimensionValue::query()->when(! $closedToo, fn ($query) => $query->where('active', true))->orderBy('code')->get();
 
-        return ['costCentres' => $options(DimensionValue::COST_CENTRE), 'projects' => $options(DimensionValue::PROJECT)];
+        return array_map(fn (string $kind) => [
+            'kind' => $kind,
+            'label' => DimensionValue::kindLabel($kind),
+            'options' => array_values($values->where('kind', $kind)
+                ->map(fn (DimensionValue $value) => ['id' => $value->id, 'label' => $value->label()])
+                ->all()),
+        ], DimensionValue::enabledKinds());
     }
 
     /**
      * Open accounts for a select: [{id, label, type, requires}], requires naming
      * the dimensions lines on the account must have.
      *
-     * @return list<array{id: string, label: string, type: string, requires: list<string>}>
+     * @return list<array{id: string, label: string, type: string, currency: string|null, requires: list<string>}>
      */
     protected function accountOptions(?bool $bank = null): array
     {
+        $kinds = DimensionValue::enabledKinds();
+
         return array_values(Account::query()
             ->where('active', true)
             ->when($bank === true, fn ($query) => $query->whereNotNull('bank_kind'))
@@ -291,7 +313,7 @@ abstract class Controller
                 'label' => $account->label(),
                 'type' => $account->type->value,
                 'currency' => $account->currency,
-                'requires' => array_keys(array_filter([DimensionValue::COST_CENTRE => $account->requires_cost_centre, DimensionValue::PROJECT => $account->requires_project])),
+                'requires' => array_values(array_filter($kinds, $account->requires(...))),
             ])
             ->all());
     }

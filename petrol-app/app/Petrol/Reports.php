@@ -85,22 +85,55 @@ class Reports
 
         $byNozzle = [];
         $byAttendant = [];
+        $nozzles = [];
+        $attendants = [];
+        $products = [];
+        $payments = [];
+        $days = [];
+        $timezone = BusinessDate::timezone();
+        $add = function (array &$into, string $key, FuelSale $sale, array $extra = []): void {
+            $into[$key] ??= ['totalMinor' => 0, 'milli' => 0, 'count' => 0, 'costMinor' => 0] + $extra;
+            $into[$key]['totalMinor'] += $sale->total_minor;
+            $into[$key]['milli'] += $sale->quantity_milli;
+            $into[$key]['count']++;
+            $into[$key]['costMinor'] += (int) $sale->cost_minor;
+        };
         foreach ($rows as $sale) {
             $byNozzle[$sale->nozzle->code] = ($byNozzle[$sale->nozzle->code] ?? 0) + $sale->total_minor;
             $byAttendant[$sale->attendant->name] = ($byAttendant[$sale->attendant->name] ?? 0) + $sale->total_minor;
+            $add($nozzles, $sale->nozzle->code, $sale, ['product' => $sale->product->name]);
+            $add($attendants, $sale->attendant_id, $sale, ['name' => $sale->attendant->name]);
+            $add($products, $sale->product->name, $sale);
+            $date = $sale->sold_at->setTimezone($timezone)->toDateString();
+            $days[$date] ??= ['totalMinor' => 0, 'milli' => 0, 'grades' => []];
+            $days[$date]['totalMinor'] += $sale->total_minor;
+            $days[$date]['milli'] += $sale->quantity_milli;
+            $days[$date]['grades'][$sale->product->name] = ($days[$date]['grades'][$sale->product->name] ?? 0) + $sale->total_minor;
+            $paid = 0;
+            foreach ($sale->payments as $payment) {
+                $payments[$payment->kind] = ($payments[$payment->kind] ?? 0) + $payment->amount_minor;
+                $paid += $payment->amount_minor;
+            }
+            // Metered sales posted at closing carry no payment rows: settled by the count.
+            if ($paid === 0) {
+                $payments['metered'] = ($payments['metered'] ?? 0) + $sale->total_minor;
+            }
         }
 
         $receipts = FuelReceipt::query()
+            ->with(['supplier:id,name', 'tank:id,code,fuel_product_id', 'tank.product:id,name'])
             ->where('branch_id', $branchId)
             ->whereBetween('received_at', [$start, $end])
-            ->get(['number', 'measured_milli', 'discrepancy_milli', 'total_minor']);
+            ->orderBy('received_at')
+            ->get(['id', 'number', 'supplier_id', 'tank_id', 'status', 'declared_milli', 'measured_milli', 'discrepancy_milli', 'total_minor', 'received_at']);
 
         $shifts = Shift::query()
             ->where('branch_id', $branchId)
             ->where('status', Shift::APPROVED)
             ->whereDate('business_date', '>=', $from)
             ->whereDate('business_date', '<=', $to)
-            ->get(['id', 'number', 'cash_difference_minor', 'expected_cash_minor']);
+            ->orderBy('business_date')
+            ->get(['id', 'number', 'business_date', 'cash_difference_minor', 'expected_cash_minor']);
 
         return [
             'sales' => $sales,
@@ -110,6 +143,11 @@ class Reports
             'profit_minor' => $sales['total_minor'] - $cost - $expenses - $staffPay,
             'by_nozzle' => $byNozzle,
             'by_attendant' => $byAttendant,
+            'nozzles' => $nozzles,
+            'attendants' => $attendants,
+            'products' => $products,
+            'payments' => $payments,
+            'days' => $days,
             'receipts' => $receipts,
             'shifts' => $shifts,
             'tanks' => Tank::query()->with('product')->where('branch_id', $branchId)->orderBy('code')->get(),

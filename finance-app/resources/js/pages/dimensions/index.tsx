@@ -1,5 +1,12 @@
 import { Form, Head } from '@inertiajs/react';
-import { FolderKanban, Plus, Shapes } from 'lucide-react';
+import {
+    FolderKanban,
+    HandCoins,
+    ListChecks,
+    PiggyBank,
+    Plus,
+    Shapes,
+} from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { EmptyState } from '@miles/ui/components/empty-state';
@@ -16,9 +23,9 @@ import {
     TableHeader,
     TableRow,
 } from '@miles/ui/components/ui/table';
-import { Field } from '@/components/field';
+import { Field, Select } from '@/components/field';
 import { useCan } from '@/lib/access';
-import { store, update } from '@/routes/dimensions';
+import { settings, store, update } from '@/routes/dimensions';
 
 type Value = {
     id: string;
@@ -26,17 +33,63 @@ type Value = {
     code: string;
     name: string;
     active: boolean;
+    parentId: string | null;
+    parent: string | null;
+    startsOn: string | null;
+    endsOn: string | null;
 };
 
-type Props = { costCentres: Value[]; projects: Value[] };
+type Kind = {
+    kind: string;
+    label: string;
+    optional: boolean;
+    enabled: boolean;
+    values: Value[];
+};
+
+type Props = { kinds: Kind[] };
+
+const KIND_HELP: Record<
+    string,
+    { title: string; icon: LucideIcon; hint: string }
+> = {
+    cost_centre: {
+        title: 'Cost centres',
+        icon: Shapes,
+        hint: 'For example: Administration, Pharmacy, Clinic.',
+    },
+    project: {
+        title: 'Projects',
+        icon: FolderKanban,
+        hint: 'For example a building works, an event or a programme.',
+    },
+    activity: {
+        title: 'Activities',
+        icon: ListChecks,
+        hint: 'What the money was spent doing, for example Training or Outreach.',
+    },
+    fund: {
+        title: 'Funds',
+        icon: PiggyBank,
+        hint: 'For example Unrestricted, or a restricted fund.',
+    },
+    grant: {
+        title: 'Grants',
+        icon: HandCoins,
+        hint: 'One per grant or award, to report its income and spending.',
+    },
+};
 
 function ValueFields({
     kind,
     value,
+    siblings,
     errors,
 }: {
     kind: string;
     value?: Value;
+    /** Values of the same kind it may sit under. */
+    siblings: Value[];
     errors: Record<string, string>;
 }) {
     const id = value?.id ?? `new-${kind}`;
@@ -65,6 +118,42 @@ function ValueFields({
                     required
                     maxLength={255}
                     defaultValue={value?.name}
+                />
+            </Field>
+            <Field id={`${id}-parent`} label="Under" error={errors.parent_id}>
+                <Select
+                    id={`${id}-parent`}
+                    name="parent_id"
+                    defaultValue={value?.parentId ?? ''}
+                >
+                    <option value="">Nothing (top level)</option>
+                    {siblings
+                        .filter((other) => other.id !== value?.id)
+                        .map((other) => (
+                            <option key={other.id} value={other.id}>
+                                {other.code} · {other.name}
+                            </option>
+                        ))}
+                </Select>
+            </Field>
+            <Field
+                id={`${id}-starts`}
+                label="Open from"
+                error={errors.starts_on}
+            >
+                <Input
+                    id={`${id}-starts`}
+                    name="starts_on"
+                    type="date"
+                    defaultValue={value?.startsOn ?? ''}
+                />
+            </Field>
+            <Field id={`${id}-ends`} label="Open until" error={errors.ends_on}>
+                <Input
+                    id={`${id}-ends`}
+                    name="ends_on"
+                    type="date"
+                    defaultValue={value?.endsOn ?? ''}
                 />
             </Field>
             {value && (
@@ -129,7 +218,11 @@ function Values({
                     >
                         {({ errors, processing }) => (
                             <>
-                                <ValueFields kind={kind} errors={errors} />
+                                <ValueFields
+                                    kind={kind}
+                                    siblings={values}
+                                    errors={errors}
+                                />
                                 <div className="self-end">
                                     <Button type="submit" disabled={processing}>
                                         Add {singular.toLowerCase()}
@@ -150,6 +243,8 @@ function Values({
                         <TableRow>
                             <TableHead>Code</TableHead>
                             <TableHead>Name</TableHead>
+                            <TableHead>Under</TableHead>
+                            <TableHead>Open</TableHead>
                             <TableHead>Status</TableHead>
                             {manage && <TableHead />}
                         </TableRow>
@@ -158,7 +253,7 @@ function Values({
                         {values.map((value) =>
                             editing === value.id ? (
                                 <TableRow key={value.id}>
-                                    <TableCell colSpan={manage ? 4 : 3}>
+                                    <TableCell colSpan={manage ? 6 : 5}>
                                         <Form
                                             {...update.form(value.id)}
                                             onSuccess={() => setEditing(null)}
@@ -169,6 +264,7 @@ function Values({
                                                     <ValueFields
                                                         kind={kind}
                                                         value={value}
+                                                        siblings={values}
                                                         errors={errors}
                                                     />
                                                     <div className="flex gap-2 sm:col-span-4">
@@ -201,6 +297,14 @@ function Values({
                                         {value.code}
                                     </TableCell>
                                     <TableCell>{value.name}</TableCell>
+                                    <TableCell className="text-muted-foreground">
+                                        {value.parent ?? '—'}
+                                    </TableCell>
+                                    <TableCell className="text-muted-foreground tabular-nums">
+                                        {value.startsOn || value.endsOn
+                                            ? `${value.startsOn ?? '…'} – ${value.endsOn ?? '…'}`
+                                            : 'Always'}
+                                    </TableCell>
                                     <TableCell>
                                         <StatusBadge
                                             tone={
@@ -236,38 +340,82 @@ function Values({
 }
 
 /**
- * Cost centres and projects: chosen on journal, invoice and bill lines to
- * report income and spending by what it was for.
+ * Dimensions: chosen on journal, invoice and bill lines to report income and
+ * spending by what it was for. Activities, funds and grants are switched on
+ * only by organizations that need them.
  */
-export default function Dimensions({ costCentres, projects }: Props) {
+export default function Dimensions({ kinds }: Props) {
     const can = useCan();
     const manage = can('finance.accounts.manage');
+    const optional = kinds.filter((kind) => kind.optional);
 
     return (
         <>
-            <Head title="Cost centres & projects" />
+            <Head title="Dimensions" />
             <PageHeader
-                title="Cost centres & projects"
+                title="Dimensions"
                 description="Chosen on journal, invoice and bill lines. An account can require them; see Reports → P&L by dimension."
             />
-            <Values
-                kind="cost_centre"
-                title="Cost centres"
-                singular="Cost centre"
-                icon={Shapes}
-                hint="For example: Administration, Pharmacy, Clinic."
-                values={costCentres}
-                manage={manage}
-            />
-            <Values
-                kind="project"
-                title="Projects"
-                singular="Project"
-                icon={FolderKanban}
-                hint="For example a grant, a building works or an event."
-                values={projects}
-                manage={manage}
-            />
+            {manage && (
+                <Panel className="mb-3">
+                    <PanelHeader title="In use" />
+                    <PanelBody>
+                        <Form
+                            {...settings.form()}
+                            className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm"
+                        >
+                            {({ processing }) => (
+                                <>
+                                    <span className="text-muted-foreground">
+                                        Cost centres and projects, and:
+                                    </span>
+                                    {optional.map((kind) => (
+                                        <label
+                                            key={kind.kind}
+                                            className="flex items-center gap-2"
+                                        >
+                                            <input
+                                                type="checkbox"
+                                                name="dimensions[]"
+                                                value={kind.kind}
+                                                defaultChecked={kind.enabled}
+                                            />
+                                            {KIND_HELP[kind.kind]?.title ??
+                                                kind.label}
+                                        </label>
+                                    ))}
+                                    <Button
+                                        type="submit"
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={processing}
+                                    >
+                                        Save
+                                    </Button>
+                                </>
+                            )}
+                        </Form>
+                    </PanelBody>
+                </Panel>
+            )}
+            {kinds
+                .filter((kind) => kind.enabled)
+                .map((kind) => {
+                    const help = KIND_HELP[kind.kind];
+
+                    return (
+                        <Values
+                            key={kind.kind}
+                            kind={kind.kind}
+                            title={help?.title ?? kind.label}
+                            singular={kind.label}
+                            icon={help?.icon ?? Shapes}
+                            hint={help?.hint ?? ''}
+                            values={kind.values}
+                            manage={manage}
+                        />
+                    );
+                })}
         </>
     );
 }

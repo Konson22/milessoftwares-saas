@@ -1,8 +1,8 @@
 import { Link } from '@inertiajs/react';
+import type { InertiaLinkProps } from '@inertiajs/react';
 import { Lock, Repeat } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
-import { StatusBadge } from '@miles/ui/components/status-badge';
-import type { Tone } from '@miles/ui/components/status-badge';
+import { Button } from '@miles/ui/components/ui/button';
 import { cn } from '@miles/ui/lib/utils';
 import type {
     Availability,
@@ -11,33 +11,32 @@ import type {
     Paginated,
 } from '@/types';
 
-const STATUS: Record<BookingStatus, { tone: Tone; label: string }> = {
-    pending: { tone: 'warning', label: 'Pending' },
-    approved: { tone: 'info', label: 'Approved' },
-    completed: { tone: 'success', label: 'Completed' },
-    rejected: { tone: 'danger', label: 'Rejected' },
-    cancelled: { tone: 'neutral', label: 'Cancelled' },
-    expired: { tone: 'neutral', label: 'Expired' },
+const STATUS: Record<BookingStatus, string> = {
+    pending: 'Pending',
+    approved: 'Approved',
+    completed: 'Completed',
+    rejected: 'Rejected',
+    cancelled: 'Cancelled',
+    expired: 'Expired',
 };
 
+/**
+ * A status in the calendar's colours (app.css `.badge`): the word, a dot,
+ * a solid tint. Pending has a hollow dot, as it is dashed on the calendar.
+ */
 export function BookingStatusBadge({ status }: { status: BookingStatus }) {
-    const s = STATUS[status];
-
-    return <StatusBadge tone={s.tone}>{s.label}</StatusBadge>;
+    return (
+        <span className="badge" data-tone={status}>
+            {STATUS[status]}
+        </span>
+    );
 }
 
-const AVAILABILITY: Record<Availability['state'], string> = {
-    available: 'border-emerald-300 bg-emerald-50 text-emerald-800',
-    reserved_later: 'border-amber-300 bg-amber-50 text-amber-800',
-    occupied: 'border-blue-300 bg-blue-50 text-blue-800',
-    unavailable: 'border-slate-300 bg-slate-100 text-slate-700',
-};
-
-const DOT: Record<Availability['state'], string> = {
-    available: 'bg-emerald-600',
-    reserved_later: 'bg-amber-500',
-    occupied: 'bg-blue-600',
-    unavailable: 'bg-slate-500',
+const AVAILABILITY_TONE: Record<Availability['state'], string> = {
+    available: 'completed',
+    reserved_later: 'pending',
+    occupied: 'approved',
+    unavailable: 'cancelled',
 };
 
 export function AvailabilityBadge({
@@ -47,16 +46,10 @@ export function AvailabilityBadge({
 }) {
     return (
         <span
-            className={cn(
-                'inline-flex items-center gap-1.5 border px-1.5 py-px text-xs font-medium whitespace-nowrap',
-                AVAILABILITY[availability.state],
-            )}
+            className="badge"
+            data-tone={AVAILABILITY_TONE[availability.state]}
             title={availability.detail}
         >
-            <span
-                className={cn('size-2 rounded-full', DOT[availability.state])}
-                aria-hidden
-            />
             {availability.label}
         </span>
     );
@@ -212,7 +205,7 @@ export function DataTable({
         <div className="overflow-x-auto">
             <table
                 className={cn(
-                    'w-full border-collapse text-sm [&_td]:border-t [&_td]:px-3 [&_td]:py-2 [&_td]:align-top [&_th]:bg-muted [&_th]:px-3 [&_th]:py-1.5 [&_th]:text-left [&_th]:text-xs [&_th]:font-semibold [&_th]:whitespace-nowrap [&_th]:text-muted-foreground',
+                    'data-table w-full border-collapse text-sm',
                     className,
                 )}
             >
@@ -271,5 +264,22 @@ export function DefinitionList({ items }: { items: [string, ReactNode][] }) {
                 </div>
             ))}
         </dl>
+    );
+}
+
+/** A link that looks like a button (the shared Button, so it gets the same styles). */
+export function ButtonLink({
+    variant = 'default',
+    size,
+    className,
+    ...props
+}: Omit<InertiaLinkProps, 'size'> & {
+    variant?: 'default' | 'outline' | 'ghost';
+    size?: 'default' | 'sm';
+}) {
+    return (
+        <Button asChild variant={variant} size={size} className={className}>
+            <Link {...props} />
+        </Button>
     );
 }

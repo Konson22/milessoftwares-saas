@@ -23,6 +23,9 @@ use Miles\PlatformClient\Tenancy\BelongsToTenant;
  * @property int|null $tax_base_minor the net amount the tax was charged on
  * @property string|null $cost_centre_id
  * @property string|null $project_id
+ * @property string|null $activity_id
+ * @property string|null $fund_id
+ * @property string|null $grant_id
  * @property string|null $currency set on lines in another currency than the books'
  * @property int|null $currency_minor the amount in that currency, positive on the debit side
  * @property-read Journal $journal
@@ -93,5 +96,29 @@ class JournalLine extends Model
     public function project(): BelongsTo
     {
         return $this->belongsTo(DimensionValue::class, 'project_id');
+    }
+
+    /**
+     * @return BelongsTo<DimensionValue, $this>
+     */
+    public function activity(): BelongsTo
+    {
+        return $this->belongsTo(DimensionValue::class, 'activity_id');
+    }
+
+    /**
+     * @return BelongsTo<DimensionValue, $this>
+     */
+    public function fund(): BelongsTo
+    {
+        return $this->belongsTo(DimensionValue::class, 'fund_id');
+    }
+
+    /**
+     * @return BelongsTo<DimensionValue, $this>
+     */
+    public function grant(): BelongsTo
+    {
+        return $this->belongsTo(DimensionValue::class, 'grant_id');
     }
 }

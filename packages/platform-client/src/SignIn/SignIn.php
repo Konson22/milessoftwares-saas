@@ -35,13 +35,25 @@ final class SignIn
 
     private const PENDING_TTL_SECONDS = 600;
 
+    public const HANDED_OFF_KEY = 'platform-client.handed-off';
+
+    /** A handed-off identity is taken within this many seconds of the callback. */
+    private const HANDED_OFF_TTL_SECONDS = 120;
+
     public function __construct(
         private readonly PlatformConfig $config,
         private readonly Http $http,
         private readonly KeySet $keys,
     ) {}
 
-    public function authorizationUrl(Request $request, string $redirectUri): string
+    /**
+     * With $handoff (a route name), the callback verifies the person as
+     * always but signs nobody in to the product: it hands the identity to
+     * that route (see handedOff()). For people the product serves outside
+     * workspace membership, a supplier portal say. Kept in this sign-in's
+     * pending record, so a later ordinary sign-in is never redirected.
+     */
+    public function authorizationUrl(Request $request, string $redirectUri, ?string $handoff = null): string
     {
         $pending = [
             'state' => Str::random(40),
@@ -49,6 +61,7 @@ final class SignIn
             'verifier' => Str::random(64),
             'redirect_uri' => $redirectUri,
             'created_at' => now()->getTimestamp(),
+            'handoff' => $handoff,
         ];
 
         $request->session()->put(self::SESSION_KEY, $pending);
@@ -63,6 +76,40 @@ final class SignIn
             'code_challenge' => self::base64Url(hash('sha256', $pending['verifier'], true)),
             'code_challenge_method' => 'S256',
         ]);
+    }
+
+    /** The route the pending sign-in hands its identity to, if any. */
+    public function pendingHandoff(Request $request): ?string
+    {
+        $handoff = ($request->session()->get(self::SESSION_KEY) ?? [])['handoff'] ?? null;
+
+        return is_string($handoff) && $handoff !== '' ? $handoff : null;
+    }
+
+    /** Called by the callback: keeps the verified identity for the handoff route. */
+    public function handOff(Request $request, Identity $identity, string $organizationId): void
+    {
+        $request->session()->put(self::HANDED_OFF_KEY, [
+            'identity' => [$identity->subject, $identity->name, $identity->email, $identity->emailVerified, $identity->username],
+            'organization' => $organizationId,
+            'at' => now()->getTimestamp(),
+        ]);
+    }
+
+    /**
+     * The identity a handoff sign-in verified for this organization, once:
+     * taken from the session, refused when stale or for another workspace.
+     */
+    public function handedOff(Request $request, string $organizationId): ?Identity
+    {
+        $handed = $request->session()->pull(self::HANDED_OFF_KEY);
+        if (! is_array($handed) || ($handed['organization'] ?? null) !== $organizationId
+            || now()->getTimestamp() - (int) ($handed['at'] ?? 0) > self::HANDED_OFF_TTL_SECONDS) {
+            return null;
+        }
+        [$subject, $name, $email, $verified, $username] = $handed['identity'];
+
+        return new Identity((string) $subject, (string) $name, (string) $email, (bool) $verified, (string) $username);
     }
 
     /**

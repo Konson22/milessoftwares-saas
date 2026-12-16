@@ -49,6 +49,11 @@ type Props = {
         committee_methods: string[];
         require_conflict_declaration: boolean;
         sealed_methods: string[];
+        supplier_portal: boolean;
+        supplier_self_registration: boolean;
+        require_qualification: boolean;
+        qualification_months: number;
+        dps_enabled: boolean;
     };
     currency: string;
     rules: Rule[];
@@ -66,6 +71,7 @@ export default function Settings(props: Props) {
         ...settings,
         min_quotations: String(settings.min_quotations),
         invoice_tolerance_percent: String(settings.invoice_tolerance_percent),
+        qualification_months: String(settings.qualification_months),
     });
     const errors = form.errors as Record<string, string>;
     const typeLabel = (value: string) =>
@@ -302,6 +308,59 @@ export default function Settings(props: Props) {
                                     form.setData('finance_expense_account', v)
                                 }
                                 error={errors.finance_expense_account}
+                            />
+                        </PanelBody>
+                    </Panel>
+
+                    <Panel>
+                        <PanelHeader
+                            title="Suppliers"
+                            description="The supplier portal lets suppliers sign in with their own account to make offers, ask questions and acknowledge orders. Sealed offers made there are stored encrypted until the opening."
+                        />
+                        <PanelBody className="grid gap-4 sm:grid-cols-2 sm:items-end">
+                            <div className="grid gap-3 sm:col-span-2">
+                                <Check
+                                    label="Open the supplier portal"
+                                    checked={form.data.supplier_portal}
+                                    onChange={(v) =>
+                                        form.setData('supplier_portal', v)
+                                    }
+                                />
+                                <Check
+                                    label="Let companies register themselves (reviewed before they may compete)"
+                                    checked={
+                                        form.data.supplier_self_registration
+                                    }
+                                    onChange={(v) =>
+                                        form.setData(
+                                            'supplier_self_registration',
+                                            v,
+                                        )
+                                    }
+                                />
+                                <Check
+                                    label="Only qualified suppliers compete"
+                                    checked={form.data.require_qualification}
+                                    onChange={(v) =>
+                                        form.setData('require_qualification', v)
+                                    }
+                                />
+                                <Check
+                                    label="Use supplier pools (dynamic purchasing; once the organization has approved them)"
+                                    checked={form.data.dps_enabled}
+                                    onChange={(v) =>
+                                        form.setData('dps_enabled', v)
+                                    }
+                                />
+                            </div>
+                            <TextField
+                                label="Qualification lasts (months)"
+                                inputMode="numeric"
+                                value={form.data.qualification_months}
+                                onChange={(v) =>
+                                    form.setData('qualification_months', v)
+                                }
+                                error={errors.qualification_months}
                             />
                         </PanelBody>
                     </Panel>

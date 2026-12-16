@@ -29,6 +29,9 @@ use Miles\PlatformClient\Tenancy\BelongsToTenant;
  * @property bool $active
  * @property bool $requires_cost_centre lines entered by hand must name a cost centre
  * @property bool $requires_project lines entered by hand must name a project
+ * @property bool $requires_activity
+ * @property bool $requires_fund
+ * @property bool $requires_grant
  * @property string|null $currency a bank or cash account held in another currency (null: the books')
  */
 class Account extends Model
@@ -96,6 +99,12 @@ class Account extends Model
     /** Grants received (from Projects): made on first use (ChartOfAccounts::onDemand). */
     public const GRANT_INCOME = 'grant_income';
 
+    /** Grant money received and not yet earned (App\Finance\Grants). */
+    public const DEFERRED_GRANT_INCOME = 'deferred_grant_income';
+
+    /** Grant income earned by spending ahead of the donor's payments. */
+    public const ACCRUED_GRANT_INCOME = 'accrued_grant_income';
+
     /** Project costs by category (from Projects), made on first use. */
     public const PROJECT_MATERIALS = 'project_materials';
 
@@ -107,6 +116,15 @@ class Account extends Model
 
     /** Staff advances nobody will account for (from Projects), made on first use. */
     public const ADVANCES_WRITTEN_OFF = 'advances_written_off';
+
+    /** Tax withheld from supplier payments, owed to the tax authority (App\Finance\Withholding). */
+    public const WITHHOLDING = 'withholding_payable';
+
+    /** Gains on revaluing fixed assets, held in equity until disposal (App\Finance\FixedAssets). */
+    public const REVALUATION_SURPLUS = 'revaluation_surplus';
+
+    /** Impairment and revaluation losses on fixed assets (a reversal is a credit). */
+    public const IMPAIRMENT = 'asset_impairment';
 
     protected $guarded = ['organization_id', 'system_key'];
 
@@ -120,7 +138,18 @@ class Account extends Model
             'active' => 'boolean',
             'requires_cost_centre' => 'boolean',
             'requires_project' => 'boolean',
+            'requires_activity' => 'boolean',
+            'requires_fund' => 'boolean',
+            'requires_grant' => 'boolean',
         ];
+    }
+
+    /**
+     * Whether lines entered by hand on it must name a value of the kind.
+     */
+    public function requires(string $kind): bool
+    {
+        return (bool) $this->getAttribute("requires_{$kind}");
     }
 
     /**

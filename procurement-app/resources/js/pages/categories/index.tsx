@@ -31,6 +31,7 @@ type Category = {
     active: boolean;
     needsReview: boolean;
     suppliers: number;
+    sensitive: boolean;
 };
 
 type Props = {
@@ -123,6 +124,14 @@ export default function Categories({ categories, kinds, canManage }: Props) {
                                                     Inactive
                                                 </StatusBadge>
                                             )}
+                                            {c.sensitive && (
+                                                <StatusBadge
+                                                    tone="info"
+                                                    className="ml-2"
+                                                >
+                                                    Sensitive
+                                                </StatusBadge>
+                                            )}
                                             {c.needsReview && (
                                                 <StatusBadge
                                                     tone="warning"
@@ -194,6 +203,7 @@ function CategoryForm({
         kind: category?.kind ?? 'goods',
         description: category?.description ?? '',
         active: category?.active ?? true,
+        sensitive: category?.sensitive ?? false,
     });
     const errors = form.errors as Record<string, string>;
     const parents = categories
@@ -257,6 +267,11 @@ function CategoryForm({
                         label="In use"
                         checked={form.data.active}
                         onChange={(v) => form.setData('active', v)}
+                    />
+                    <Check
+                        label="Sensitive (medicines, medical devices, quality-critical goods): never bought or auctioned on price alone"
+                        checked={form.data.sensitive}
+                        onChange={(v) => form.setData('sensitive', v)}
                     />
                     <div className="flex gap-2">
                         <Button type="submit" disabled={form.processing}>

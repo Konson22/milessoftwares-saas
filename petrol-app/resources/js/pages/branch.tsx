@@ -1,7 +1,7 @@
 import { Form, Head } from '@inertiajs/react';
 import { Building2 } from 'lucide-react';
 import { EmptyState } from '@miles/ui/components/empty-state';
-import { PageHeader } from '@miles/ui/components/page-header';
+import { PageHeader } from '@/components/page-header';
 import { Panel, PanelBody } from '@miles/ui/components/panel';
 import { Button } from '@miles/ui/components/ui/button';
 import { update } from '@/routes/branch';

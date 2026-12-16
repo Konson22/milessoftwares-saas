@@ -65,11 +65,23 @@ class Journal extends Model
     /** A fixed asset sold or written off. */
     public const ASSET_DISPOSAL = 'asset_disposal';
 
+    /** A fixed asset impaired or revalued. */
+    public const ASSET_VALUATION = 'asset_valuation';
+
     /** Posted by a recurring journal (App\Finance\RecurringJournals). */
     public const RECURRING = 'recurring';
 
     /** Reverses a reversing recurring journal the next day. */
     public const RECURRING_REVERSAL = 'recurring_reversal';
+
+    /** Money received for a grant (App\Finance\Grants). */
+    public const GRANT_RECEIPT = 'grant_receipt';
+
+    /** Grant income recognised as its spending happened. */
+    public const GRANT_RECOGNITION = 'grant_recognition';
+
+    /** A staff advance accounted for or written off (App\Finance\Advances). */
+    public const ADVANCE_SETTLEMENT = 'advance_settlement';
 
     protected $guarded = ['organization_id'];
 

@@ -1,5 +1,5 @@
 import { Head } from '@inertiajs/react';
-import { PageHeader } from '@miles/ui/components/page-header';
+import { PageHeader } from '@/components/page-header';
 import { Panel, PanelBody } from '@miles/ui/components/panel';
 
 export default function Audit({

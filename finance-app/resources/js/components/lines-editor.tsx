@@ -9,7 +9,7 @@ export type AccountOption = {
     id: string;
     label: string;
     type: string;
-    /** Dimensions lines on the account must name: cost_centre, project. */
+    /** Dimensions lines on the account must name: cost_centre, project, ... */
     requires?: string[];
 };
 
@@ -17,7 +17,12 @@ export type TaxCodeOption = { id: string; label: string; rate_bp: number };
 
 type Option = { id: string; label: string };
 
-export type DimensionOptions = { costCentres: Option[]; projects: Option[] };
+/** The dimensions in use, each with its values (cost centres, projects, ...). */
+export type DimensionOptions = {
+    kind: string;
+    label: string;
+    options: Option[];
+}[];
 
 type Row = {
     key: number;
@@ -25,28 +30,11 @@ type Row = {
     description: string;
     amount: string;
     taxCodeId: string;
-    costCentreId: string;
-    projectId: string;
+    /** Chosen value id per dimension kind. */
+    dims: Record<string, string>;
     debit: string;
     credit: string;
 };
-
-const DIMENSIONS = [
-    {
-        kind: 'cost_centre',
-        label: 'Cost centre',
-        field: 'cost_centre_id',
-        row: 'costCentreId',
-        options: 'costCentres',
-    },
-    {
-        kind: 'project',
-        label: 'Project',
-        field: 'project_id',
-        row: 'projectId',
-        options: 'projects',
-    },
-] as const;
 
 let nextKey = 1;
 
@@ -57,8 +45,7 @@ function emptyRow(accountId = ''): Row {
         description: '',
         amount: '',
         taxCodeId: '',
-        costCentreId: '',
-        projectId: '',
+        dims: {},
         debit: '',
         credit: '',
     };
@@ -84,9 +71,8 @@ export function taxOn(netMinor: number, rateBp: number): number {
  * Editable lines posted as lines[i][account_id|description|amount] (bills,
  * invoices, with lines[i][tax_code_id] when tax codes are given) or
  * lines[i][account_id|description|debit|credit] (journals), with running
- * totals. With cost centres or projects, each line also posts
- * lines[i][cost_centre_id] and lines[i][project_id], required where the
- * account says so. Amounts are in the books' currency unless another is
+ * totals. With dimensions in use, each line also posts lines[i][{kind}_id]
+ * (cost_centre_id, project_id, ...), required where the account says so. Amounts are in the books' currency unless another is
  * given.
  */
 export function LinesEditor({
@@ -95,7 +81,7 @@ export function LinesEditor({
     errors,
     minRows = 1,
     taxCodes = [],
-    dimensions = { costCentres: [], projects: [] },
+    dimensions = [],
     currency = null,
     initial = [],
 }: {
@@ -110,8 +96,10 @@ export function LinesEditor({
     initial?: Partial<Omit<Row, 'key'>>[];
 }) {
     const taxed = mode === 'amount' && taxCodes.length > 0;
-    const dimensioned =
-        dimensions.costCentres.length > 0 || dimensions.projects.length > 0;
+    const shownDimensions = dimensions.filter(
+        (dimension) => dimension.options.length > 0,
+    );
+    const dimensioned = shownDimensions.length > 0;
     const money = useMoney(currency);
     const step = useAmountStep(currency);
     const [rows, setRows] = useState<Row[]>(() =>
@@ -123,7 +111,20 @@ export function LinesEditor({
               ),
     );
 
-    const change = (key: number, field: keyof Row, value: string) =>
+    const changeDimension = (key: number, kind: string, value: string) =>
+        setRows((current) =>
+            current.map((row) =>
+                row.key === key
+                    ? { ...row, dims: { ...row.dims, [kind]: value } }
+                    : row,
+            ),
+        );
+
+    const change = (
+        key: number,
+        field: Exclude<keyof Row, 'key' | 'dims'>,
+        value: string,
+    ) =>
         setRows((current) =>
             current.map((row) =>
                 row.key === key
@@ -219,9 +220,8 @@ export function LinesEditor({
                                 </Select>
                                 {dimensioned && (
                                     <div className="mt-1.5 grid grid-cols-2 gap-1.5">
-                                        {DIMENSIONS.map((dimension) => {
-                                            const options =
-                                                dimensions[dimension.options];
+                                        {shownDimensions.map((dimension) => {
+                                            const options = dimension.options;
                                             const required = accounts
                                                 .find(
                                                     (account) =>
@@ -233,48 +233,39 @@ export function LinesEditor({
                                                 );
 
                                             return (
-                                                options.length > 0 && (
-                                                    <Select
-                                                        key={dimension.kind}
-                                                        name={`lines[${index}][${dimension.field}]`}
-                                                        value={
-                                                            row[dimension.row]
-                                                        }
-                                                        onChange={(event) =>
-                                                            change(
-                                                                row.key,
-                                                                dimension.row,
-                                                                event.target
-                                                                    .value,
-                                                            )
-                                                        }
-                                                        aria-label={`Line ${index + 1} ${dimension.label.toLowerCase()}`}
-                                                        required={required}
-                                                        className="h-8 text-xs"
-                                                    >
-                                                        <option value="">
-                                                            {required
-                                                                ? `${dimension.label} (required)…`
-                                                                : `No ${dimension.label.toLowerCase()}`}
+                                                <Select
+                                                    key={dimension.kind}
+                                                    name={`lines[${index}][${dimension.kind}_id]`}
+                                                    value={
+                                                        row.dims[
+                                                            dimension.kind
+                                                        ] ?? ''
+                                                    }
+                                                    onChange={(event) =>
+                                                        changeDimension(
+                                                            row.key,
+                                                            dimension.kind,
+                                                            event.target.value,
+                                                        )
+                                                    }
+                                                    aria-label={`Line ${index + 1} ${dimension.label.toLowerCase()}`}
+                                                    required={required}
+                                                    className="h-8 text-xs"
+                                                >
+                                                    <option value="">
+                                                        {required
+                                                            ? `${dimension.label} (required)…`
+                                                            : `No ${dimension.label.toLowerCase()}`}
+                                                    </option>
+                                                    {options.map((option) => (
+                                                        <option
+                                                            key={option.id}
+                                                            value={option.id}
+                                                        >
+                                                            {option.label}
                                                         </option>
-                                                        {options.map(
-                                                            (option) => (
-                                                                <option
-                                                                    key={
-                                                                        option.id
-                                                                    }
-                                                                    value={
-                                                                        option.id
-                                                                    }
-                                                                >
-                                                                    {
-                                                                        option.label
-                                                                    }
-                                                                </option>
-                                                            ),
-                                                        )}
-                                                    </Select>
-                                                )
+                                                    ))}
+                                                </Select>
                                             );
                                         })}
                                     </div>

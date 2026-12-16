@@ -5,18 +5,23 @@ use App\Http\Controllers\AuditController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CommitteeController;
 use App\Http\Controllers\DocumentController;
+use App\Http\Controllers\FrameworkController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PlanController;
 use App\Http\Controllers\PolicyController;
+use App\Http\Controllers\PoolController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\RequisitionController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SourcingController;
+use App\Http\Controllers\SourcingRoundsController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\SupplierDocumentController;
+use App\Http\Controllers\SupplierPortalController;
 use App\Http\Middleware\RememberMember;
+use App\Http\Middleware\SupplierSession;
 use Illuminate\Support\Facades\Route;
 use Miles\PlatformClient\Money\EntryCurrencyController;
 use Miles\PlatformClient\PlatformConfig;
@@ -100,7 +105,40 @@ Route::prefix(app(PlatformConfig::class)->path())
             Route::post('supplier-documents/{document}/verify', [SupplierDocumentController::class, 'verify'])->name('supplier-documents.verify');
             Route::put('suppliers/{supplier}', [SupplierController::class, 'update'])->name('suppliers.update');
             Route::post('suppliers/{supplier}/status', [SupplierController::class, 'status'])->name('suppliers.status');
+            // ADR-0044: portal access and qualification.
+            Route::post('suppliers/{supplier}/contacts', [SupplierController::class, 'inviteContact'])->middleware('throttle:30,1')->name('suppliers.contacts.store');
+            Route::post('suppliers/{supplier}/contacts/{contact}/revoke', [SupplierController::class, 'revokeContact'])->whereUuid('contact')->name('suppliers.contacts.revoke');
+            Route::post('suppliers/{supplier}/qualification', [SupplierController::class, 'qualification'])->name('suppliers.qualification');
+            // ADR-0044 Phase 5: dynamic supplier pools.
+            Route::post('pools', [PoolController::class, 'store'])->name('pools.store');
+            Route::put('pools/{pool}', [PoolController::class, 'update'])->name('pools.update');
+            Route::post('pools/{pool}/members', [PoolController::class, 'addMember'])->name('pools.members.store');
+            Route::post('pools/{pool}/members/{member}/decide', [PoolController::class, 'decide'])->whereUuid('member')->name('pools.members.decide');
         });
+        Route::middleware('can:procurement.view')->group(function () {
+            Route::get('pools', [PoolController::class, 'index'])->name('pools.index');
+            Route::get('pools/{pool}', [PoolController::class, 'show'])->name('pools.show');
+            // ADR-0044 Phase 6: framework agreements and recurring demand.
+            Route::get('frameworks', [FrameworkController::class, 'index'])->name('frameworks.index');
+            Route::get('frameworks/{agreement}', [FrameworkController::class, 'show'])->name('frameworks.show');
+        });
+        Route::middleware('can:procurement.sourcing.manage')->group(function () {
+            Route::post('frameworks', [FrameworkController::class, 'store'])->name('frameworks.store');
+            Route::put('frameworks/{agreement}', [FrameworkController::class, 'update'])->name('frameworks.update');
+            Route::post('awards/{award}/framework', [FrameworkController::class, 'fromAward'])->name('frameworks.from-award');
+            Route::post('frameworks/{agreement}/activate', [FrameworkController::class, 'activate'])->name('frameworks.activate');
+            Route::post('frameworks/{agreement}/terminate', [FrameworkController::class, 'terminate'])->name('frameworks.terminate');
+            // ADR-0044 Phases 4–7 on an event.
+            Route::post('sourcing/{event}/clarifications', [SourcingRoundsController::class, 'ask'])->name('sourcing.clarifications.store');
+            Route::post('sourcing/{event}/clarifications/{clarification}/answer', [SourcingRoundsController::class, 'answer'])->whereUuid('clarification')->name('sourcing.clarifications.answer');
+            Route::post('sourcing/{event}/addenda', [SourcingRoundsController::class, 'addendum'])->name('sourcing.addenda.store');
+            Route::post('sourcing/{event}/revised-offers', [SourcingRoundsController::class, 'revisedOffers'])->name('sourcing.revised-offers');
+            Route::post('sourcing/{event}/requisitions', [SourcingRoundsController::class, 'joinRequisition'])->name('sourcing.requisitions.store');
+            Route::put('sourcing/{event}/pool', [SourcingRoundsController::class, 'pool'])->name('sourcing.pool');
+            Route::post('sourcing/{event}/auction', [SourcingRoundsController::class, 'scheduleAuction'])->name('sourcing.auction');
+            Route::post('sourcing/{event}/auction/cancel', [SourcingRoundsController::class, 'cancelAuction'])->name('sourcing.auction.cancel');
+        });
+        Route::post('frameworks/{agreement}/orders', [FrameworkController::class, 'callOff'])->middleware('can:procurement.orders.manage')->name('frameworks.call-off');
 
         // Sourcing, evaluation and awards
         Route::middleware('can:procurement.view')->group(function () {
@@ -188,4 +226,45 @@ Route::prefix(app(PlatformConfig::class)->path())
             Route::put('policy/profiles/{profile}', [PolicyController::class, 'update'])->name('policy.profiles.update');
         });
         Route::get('audit', AuditController::class)->middleware('can:procurement.audit.view')->name('audit.index');
+    });
+
+/*
+| The supplier portal (ADR-0044): people acting for suppliers, signed in
+| with their Central account on the "supplier" guard. Workspace membership
+| plays no part; SupplierSession decides who acts for which company.
+*/
+Route::prefix(app(PlatformConfig::class)->path().'/supplier')->name('supplier.')
+    ->middleware(['web', 'platform.tenant'])
+    ->group(function () {
+        Route::get('login', [SupplierPortalController::class, 'login'])->middleware('throttle:20,1')->name('login');
+        Route::get('signed-in', [SupplierPortalController::class, 'signedIn'])->name('signed-in');
+        Route::get('join/{token}', [SupplierPortalController::class, 'join'])->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:20,1')->name('join');
+        Route::post('logout', [SupplierPortalController::class, 'logout'])->name('logout');
+
+        Route::middleware(SupplierSession::class.':any')->group(function () {
+            Route::get('/', [SupplierPortalController::class, 'home'])->name('home');
+            Route::post('register', [SupplierPortalController::class, 'register'])->middleware('throttle:10,1')->name('register');
+        });
+        Route::middleware(SupplierSession::class)->group(function () {
+            Route::post('switch', [SupplierPortalController::class, 'switch'])->name('switch');
+            Route::get('company', [SupplierPortalController::class, 'company'])->name('company');
+            Route::put('company', [SupplierPortalController::class, 'updateCompany'])->name('company.update');
+            Route::post('company/declarations', [SupplierPortalController::class, 'declarations'])->name('company.declarations');
+            Route::post('company/documents', [SupplierPortalController::class, 'uploadDocument'])->middleware('throttle:30,1')->name('company.documents');
+            Route::post('company/qualification', [SupplierPortalController::class, 'requestQualification'])->name('company.qualification');
+            Route::post('company/contacts', [SupplierPortalController::class, 'inviteContact'])->middleware('throttle:20,1')->name('company.contacts.store');
+            Route::post('company/contacts/{contact}/revoke', [SupplierPortalController::class, 'revokeContact'])->whereUuid('contact')->name('company.contacts.revoke');
+            Route::get('events/{event}', [SupplierPortalController::class, 'event'])->whereUuid('event')->name('events.show');
+            Route::post('events/{event}/quotation', [SupplierPortalController::class, 'submitQuotation'])->whereUuid('event')->middleware('throttle:30,1')->name('events.quotation');
+            Route::post('events/{event}/quotation/withdraw', [SupplierPortalController::class, 'withdrawQuotation'])->whereUuid('event')->name('events.quotation.withdraw');
+            Route::post('events/{event}/quotation/files', [SupplierPortalController::class, 'uploadQuotationFile'])->whereUuid('event')->middleware('throttle:30,1')->name('events.quotation.files');
+            Route::post('events/{event}/questions', [SupplierPortalController::class, 'ask'])->whereUuid('event')->middleware('throttle:20,1')->name('events.questions');
+            Route::post('events/{event}/bids', [SupplierPortalController::class, 'bid'])->whereUuid('event')->middleware('throttle:60,1')->name('events.bids');
+            Route::get('files/{document}', [SupplierPortalController::class, 'download'])->whereUuid('document')->name('files');
+            Route::get('orders/{order}', [SupplierPortalController::class, 'order'])->whereUuid('order')->name('orders.show');
+            Route::post('orders/{order}/acknowledge', [SupplierPortalController::class, 'acknowledge'])->whereUuid('order')->name('orders.acknowledge');
+            Route::get('pools', [SupplierPortalController::class, 'pools'])->name('pools');
+            Route::post('pools/{pool}/apply', [SupplierPortalController::class, 'applyToPool'])->whereUuid('pool')->name('pools.apply');
+            Route::post('pools/{pool}/withdraw', [SupplierPortalController::class, 'withdrawFromPool'])->whereUuid('pool')->name('pools.withdraw');
+        });
     });

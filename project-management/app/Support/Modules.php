@@ -14,8 +14,10 @@ final class Modules
 
     public const PROCUREMENT = 'procurement';
 
-    /** Petty cash and staff advances; the key predates the books moving to Finance. */
+    /** Petty cash; the key predates the books moving to Finance. */
     public const ACCOUNTING = 'accounting';
+
+    public const ADVANCES = 'advances';
 
     public const DOCUMENTS = 'documents';
 
@@ -33,16 +35,43 @@ final class Modules
             'description' => 'Purchase requests, quotes, orders and goods received.',
         ],
         self::ACCOUNTING => [
-            'name' => 'Petty cash and advances',
-            'description' => 'Petty cash boxes and staff advances. The books are in Finance, which is told what is paid and received whether or not this is on.',
+            'name' => 'Petty cash',
+            'description' => 'Petty cash boxes. The books are in Finance, which is told what is paid and received whether or not this is on.',
+        ],
+        self::ADVANCES => [
+            'name' => 'Staff advances',
+            'description' => 'Advances to staff and their retirement.',
         ],
     ];
 
     /**
+     * Every module, including those Finance owns.
+     *
      * @return list<string>
      */
     public static function keys(): array
     {
         return array_keys(self::ALL);
+    }
+
+    /**
+     * Modules kept in Finance now: off for every organization, whatever its
+     * settings, and not offered as a switch. Their data stays.
+     *
+     * @return list<string>
+     */
+    public static function financeOwned(): array
+    {
+        return array_values(array_intersect(self::keys(), (array) config('finance_integration.owned_modules', [])));
+    }
+
+    /**
+     * Modules an organization may switch on and off here.
+     *
+     * @return list<string>
+     */
+    public static function switchable(): array
+    {
+        return array_values(array_diff(self::keys(), self::financeOwned()));
     }
 }

@@ -36,7 +36,7 @@ class Receivables
      * In another currency ($foreign), the amounts are in it and each line is
      * converted at the rate; the receivable keeps the total in the currency.
      *
-     * @param  list<array{account: Account, description: string, amount_minor: int, tax_code?: TaxCode|null, cost_centre?: DimensionValue|null, project?: DimensionValue|null}>  $lines
+     * @param  list<array{account: Account, description: string, amount_minor: int, tax_code?: TaxCode|null, cost_centre?: DimensionValue|null, project?: DimensionValue|null, activity?: DimensionValue|null, fund?: DimensionValue|null, grant?: DimensionValue|null}>  $lines
      * @param  array{currency: string, rate: string}|null  $foreign
      */
     public function raise(string $customerName, CarbonImmutable $issuedOn, ?CarbonImmutable $dueOn, array $lines, int $taxMinor, User $by, ?array $foreign = null): Invoice
@@ -50,7 +50,7 @@ class Receivables
 
             $credits = [];
             foreach ($lines as $line) {
-                $credits[] = ['account' => $line['account'], 'credit' => $books($line['amount_minor']), 'description' => $line['description'], 'cost_centre' => $line['cost_centre'] ?? null, 'project' => $line['project'] ?? null];
+                $credits[] = ['account' => $line['account'], 'credit' => $books($line['amount_minor']), 'description' => $line['description']] + array_intersect_key($line, array_flip(DimensionValue::KINDS));
             }
             foreach (Tax::journalLines($byCode, JournalLine::OUTPUT) as $taxLine) {
                 $taxLine['credit'] = $books($taxLine['credit'] ?? 0);

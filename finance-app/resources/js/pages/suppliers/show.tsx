@@ -3,7 +3,12 @@ import { Banknote, Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Amount } from '@/components/amount';
 import { DocumentsTable } from '@/components/documents-table';
-import { Field } from '@/components/field';
+import { Field, Select } from '@/components/field';
+import { LinesEditor } from '@/components/lines-editor';
+import type {
+    AccountOption,
+    DimensionOptions,
+} from '@/components/lines-editor';
 import { PageHeader } from '@miles/ui/components/page-header';
 import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
 import { StatusBadge } from '@miles/ui/components/status-badge';
@@ -19,11 +24,16 @@ import {
     TableRow,
 } from '@miles/ui/components/ui/table';
 import { useCan } from '@/lib/access';
-import { sourceLabel, useMoney } from '@/lib/format';
+import { sourceLabel, useAmountStep, useMoney } from '@/lib/format';
 import { create as newBill, show as showBill } from '@/routes/bills';
 import { show as showJournal } from '@/routes/journals';
 import { create as pay } from '@/routes/payment-requests';
-import { update } from '@/routes/suppliers';
+import { apply as applyCredit } from '@/routes/supplier-credits';
+import { apply as applyPayment } from '@/routes/supplier-payments';
+import { statement, update } from '@/routes/suppliers';
+import { store as storeDebitNote } from '@/routes/suppliers/debit-notes';
+
+type OpenBill = { id: string; number: string; outstandingMinor: number };
 
 type Props = {
     supplier: {
@@ -31,9 +41,16 @@ type Props = {
         name: string;
         email: string | null;
         phone: string | null;
+        paymentTermsDays: number | null;
+        withholdingRateId: string | null;
         source: string | null;
         outstandingMinor: number;
     };
+    openBills: OpenBill[];
+    accounts: AccountOption[];
+    dimensions: DimensionOptions;
+    today: string;
+    withholdingRates: { id: string; label: string }[];
     bills: {
         id: string;
         number: string;
@@ -52,6 +69,7 @@ type Props = {
         account: string | null;
         reference: string | null;
         journalId: string;
+        onAccountMinor: number;
     }[];
     credits: {
         id: string;
@@ -74,6 +92,11 @@ export default function ShowSupplier({
     bills,
     payments,
     credits,
+    openBills,
+    accounts,
+    dimensions,
+    today,
+    withholdingRates,
 }: Props) {
     const can = useCan();
     const money = useMoney();
@@ -81,6 +104,7 @@ export default function ShowSupplier({
     // Paying is a separate duty: a payment request, approved and disbursed.
     const canPay = can('finance.payments.prepare');
     const [editing, setEditing] = useState(false);
+    const [debiting, setDebiting] = useState(false);
 
     return (
         <>
@@ -94,63 +118,168 @@ export default function ShowSupplier({
                         </StatusBadge>
                     )
                 }
-                description={`Owed: ${money(supplier.outstandingMinor)}${supplier.phone ? ` · ${supplier.phone}` : ''}${supplier.email ? ` · ${supplier.email}` : ''}`}
+                description={`Owed: ${money(supplier.outstandingMinor)}${supplier.paymentTermsDays !== null ? ` · Pays in ${supplier.paymentTermsDays} days` : ''}${supplier.phone ? ` · ${supplier.phone}` : ''}${supplier.email ? ` · ${supplier.email}` : ''}`}
                 actions={
-                    (canManage || canPay) && (
-                        <>
-                            {canManage && (
-                                <>
-                                    <Button
-                                        variant="outline"
-                                        onClick={() =>
-                                            setEditing((value) => !value)
-                                        }
-                                    >
-                                        <Pencil
-                                            className="size-4"
-                                            aria-hidden
-                                        />
-                                        Edit
-                                    </Button>
-                                    <Button variant="outline" asChild>
+                    <>
+                        <Button variant="outline" asChild>
+                            <Link href={statement(supplier.id)}>Statement</Link>
+                        </Button>
+                        {canManage && (
+                            <Button
+                                variant="outline"
+                                onClick={() => setDebiting((value) => !value)}
+                            >
+                                Debit note
+                            </Button>
+                        )}
+                        {(canManage || canPay) && (
+                            <>
+                                {canManage && (
+                                    <>
+                                        <Button
+                                            variant="outline"
+                                            onClick={() =>
+                                                setEditing((value) => !value)
+                                            }
+                                        >
+                                            <Pencil
+                                                className="size-4"
+                                                aria-hidden
+                                            />
+                                            Edit
+                                        </Button>
+                                        <Button variant="outline" asChild>
+                                            <Link
+                                                href={newBill({
+                                                    query: {
+                                                        supplier: supplier.id,
+                                                    },
+                                                })}
+                                            >
+                                                <Plus
+                                                    className="size-4"
+                                                    aria-hidden
+                                                />
+                                                New bill
+                                            </Link>
+                                        </Button>
+                                    </>
+                                )}
+                                {canPay && (
+                                    <Button asChild>
                                         <Link
-                                            href={newBill({
+                                            href={pay({
                                                 query: {
+                                                    kind: 'supplier',
                                                     supplier: supplier.id,
                                                 },
                                             })}
                                         >
-                                            <Plus
+                                            <Banknote
                                                 className="size-4"
                                                 aria-hidden
                                             />
-                                            New bill
+                                            Request payment
                                         </Link>
                                     </Button>
-                                </>
-                            )}
-                            {canPay && (
-                                <Button asChild>
-                                    <Link
-                                        href={pay({
-                                            query: {
-                                                kind: 'supplier',
-                                                supplier: supplier.id,
-                                            },
-                                        })}
-                                    >
-                                        <Banknote
-                                            className="size-4"
-                                            aria-hidden
-                                        />
-                                        Request payment
-                                    </Link>
-                                </Button>
-                            )}
-                        </>
-                    )
+                                )}
+                            </>
+                        )}
+                    </>
                 }
             />
+
+            {debiting && (
+                <Panel className="mb-3">
+                    <PanelHeader
+                        title="Debit note"
+                        description="What you claim back from the supplier (returns, overcharges): taken off a bill, or left on account. It is booked against the accounts you choose."
+                    />
+                    <PanelBody>
+                        <Form
+                            {...storeDebitNote.form(supplier.id)}
+                            onSuccess={() => setDebiting(false)}
+                            className="grid gap-3"
+                        >
+                            {({ errors, processing }) => (
+                                <>
+                                    <LinesEditor
+                                        accounts={accounts}
+                                        mode="amount"
+                                        errors={errors}
+                                        dimensions={dimensions}
+                                    />
+                                    <div className="grid gap-3 sm:grid-cols-4">
+                                        <Field
+                                            id="dn-date"
+                                            label="Date"
+                                            error={errors.credited_on}
+                                        >
+                                            <Input
+                                                id="dn-date"
+                                                name="credited_on"
+                                                type="date"
+                                                required
+                                                defaultValue={today}
+                                            />
+                                        </Field>
+                                        <Field
+                                            id="dn-bill"
+                                            label="Take off bill"
+                                            error={errors.bill_id}
+                                        >
+                                            <Select
+                                                id="dn-bill"
+                                                name="bill_id"
+                                                defaultValue=""
+                                            >
+                                                <option value="">
+                                                    None: leave on account
+                                                </option>
+                                                {openBills.map((bill) => (
+                                                    <option
+                                                        key={bill.id}
+                                                        value={bill.id}
+                                                    >
+                                                        {bill.number} (
+                                                        {money(
+                                                            bill.outstandingMinor,
+                                                        )}
+                                                        )
+                                                    </option>
+                                                ))}
+                                            </Select>
+                                        </Field>
+                                        <Field
+                                            id="dn-reason"
+                                            label="Reason"
+                                            error={
+                                                errors.reason ?? errors.lines
+                                            }
+                                            className="sm:col-span-2"
+                                        >
+                                            <Input
+                                                id="dn-reason"
+                                                name="reason"
+                                                required
+                                                maxLength={255}
+                                            />
+                                        </Field>
+                                    </div>
+                                    <div>
+                                        <Button
+                                            type="submit"
+                                            disabled={processing}
+                                        >
+                                            Record debit note
+                                        </Button>
+                                    </div>
+                                </>
+                            )}
+                        </Form>
+                    </PanelBody>
+                </Panel>
+            )}
 
             {editing && (
                 <Panel className="mb-3">
@@ -199,6 +328,50 @@ export default function ShowSupplier({
                                             defaultValue={supplier.phone ?? ''}
                                         />
                                     </Field>
+                                    <Field
+                                        id="payment_terms_days"
+                                        label="Payment terms (days)"
+                                        error={errors.payment_terms_days}
+                                    >
+                                        <Input
+                                            id="payment_terms_days"
+                                            name="payment_terms_days"
+                                            type="number"
+                                            min="0"
+                                            max="365"
+                                            defaultValue={
+                                                supplier.paymentTermsDays ?? ''
+                                            }
+                                        />
+                                    </Field>
+                                    {withholdingRates.length > 0 && (
+                                        <Field
+                                            id="withholding_rate_id"
+                                            label="Usual withholding"
+                                            error={errors.withholding_rate_id}
+                                        >
+                                            <Select
+                                                id="withholding_rate_id"
+                                                name="withholding_rate_id"
+                                                defaultValue={
+                                                    supplier.withholdingRateId ??
+                                                    ''
+                                                }
+                                            >
+                                                <option value="">None</option>
+                                                {withholdingRates.map(
+                                                    (rate) => (
+                                                        <option
+                                                            key={rate.id}
+                                                            value={rate.id}
+                                                        >
+                                                            {rate.label}
+                                                        </option>
+                                                    ),
+                                                )}
+                                            </Select>
+                                        </Field>
+                                    )}
                                     <div className="sm:col-span-4">
                                         <Button
                                             type="submit"
@@ -239,11 +412,14 @@ export default function ShowSupplier({
                             <TableHead>Paid from</TableHead>
                             <TableHead>Reference</TableHead>
                             <TableHead className="text-right">Amount</TableHead>
+                            <TableHead className="text-right">
+                                On account
+                            </TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
                         {payments.length === 0 && (
-                            <TableEmpty colSpan={5}>
+                            <TableEmpty colSpan={6}>
                                 No payments yet.
                             </TableEmpty>
                         )}
@@ -267,6 +443,22 @@ export default function ShowSupplier({
                                 <TableCell className="text-right">
                                     <Amount minor={payment.amountMinor} />
                                 </TableCell>
+                                <TableCell className="text-right">
+                                    <Amount
+                                        minor={payment.onAccountMinor}
+                                        blankZero
+                                    />
+                                    {canManage &&
+                                        payment.onAccountMinor > 0 &&
+                                        openBills.length > 0 && (
+                                            <ApplyForm
+                                                form={applyPayment.form(
+                                                    payment.id,
+                                                )}
+                                                bills={openBills}
+                                            />
+                                        )}
+                                </TableCell>
                             </TableRow>
                         ))}
                     </TableBody>
@@ -276,8 +468,8 @@ export default function ShowSupplier({
             {credits.length > 0 && (
                 <Panel className="mt-3">
                     <PanelHeader
-                        title="Credits"
-                        description="Goods returned: taken off the bill they came on; any rest stays on account."
+                        title="Credits and debit notes"
+                        description="Goods returned or amounts claimed back: taken off a bill; any rest stays on account until set against another."
                     />
                     <Table>
                         <TableHeader>
@@ -337,6 +529,16 @@ export default function ShowSupplier({
                                             minor={credit.unappliedMinor}
                                             blankZero
                                         />
+                                        {canManage &&
+                                            credit.unappliedMinor > 0 &&
+                                            openBills.length > 0 && (
+                                                <ApplyForm
+                                                    form={applyCredit.form(
+                                                        credit.id,
+                                                    )}
+                                                    bills={openBills}
+                                                />
+                                            )}
                                     </TableCell>
                                 </TableRow>
                             ))}
@@ -345,5 +547,59 @@ export default function ShowSupplier({
                 </Panel>
             )}
         </>
+    );
+}
+
+/** Sets an amount on account against one of the supplier's open bills. */
+function ApplyForm({
+    form,
+    bills,
+}: {
+    form: { action: string; method: 'post' };
+    bills: OpenBill[];
+}) {
+    const step = useAmountStep(null);
+
+    return (
+        <Form
+            {...form}
+            className="mt-1 flex flex-wrap items-start justify-end gap-1 print:hidden"
+        >
+            {({ errors, processing }) => (
+                <>
+                    <Select
+                        name="bill_id"
+                        aria-label="Bill"
+                        required
+                        defaultValue=""
+                        className="h-8 w-36"
+                    >
+                        <option value="">Bill…</option>
+                        {bills.map((bill) => (
+                            <option key={bill.id} value={bill.id}>
+                                {bill.number}
+                            </option>
+                        ))}
+                    </Select>
+                    <Input
+                        name="amount"
+                        type="number"
+                        min="0"
+                        step={step}
+                        required
+                        aria-label="Amount"
+                        className="h-8 w-24"
+                    />
+                    <Button size="sm" variant="outline" disabled={processing}>
+                        Set against
+                    </Button>
+                    {(errors.amount ?? errors.bill_id) && (
+                        <p className="w-full text-right text-xs text-destructive">
+                            {errors.amount ?? errors.bill_id}
+                        </p>
+                    )}
+                </>
+            )}
+        </Form>
     );
 }

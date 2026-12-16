@@ -25,6 +25,7 @@ use Miles\PlatformClient\Tenancy\BelongsToTenant;
  * @property int $paid_minor
  * @property list<array{description: string, quantity: int|float|null, amount_minor: int, account: string|null, cost_minor: int|null}> $lines
  * @property string|null $memo
+ * @property string|null $purchase_order_commitment_id the Procurement order it bills
  * @property string|null $journal_id
  * @property string|null $currency set when billed in another currency than the books'
  * @property string|null $exchange_rate books-currency units per unit of the currency, at the bill date

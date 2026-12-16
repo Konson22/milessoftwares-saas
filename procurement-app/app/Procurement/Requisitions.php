@@ -200,6 +200,14 @@ final class Requisitions
         if ($statuses->contains('closed') && $statuses->every(fn ($s) => in_array($s, ['closed', 'cancelled'], true))) {
             $requisition->forceFill(['status' => 'closed'])->save();
             AuditTrail::record('requisition.closed', $requisition, $by);
+            // ADR-0044 Phase 6: requisitions bought together with this one were ordered on its orders.
+            $joined = DB::table('sourcing_event_requisitions')
+                ->whereIn('sourcing_event_id', SourcingEvent::query()->where('requisition_id', $requisition->id)->where('status', '!=', 'cancelled')->select('id'))
+                ->pluck('requisition_id');
+            foreach (Requisition::query()->whereIn('id', $joined)->where('status', 'approved')->lockForUpdate()->get() as $other) {
+                $other->forceFill(['status' => 'closed'])->save();
+                AuditTrail::record('requisition.closed', $other, $by, ['with' => $requisition->number]);
+            }
         }
     }
 
@@ -216,7 +224,11 @@ final class Requisitions
 
     private static function requireUnused(Requisition $requisition, string $field = 'requisition'): void
     {
-        $sourcing = SourcingEvent::query()->where('requisition_id', $requisition->id)->where('status', '!=', 'cancelled')->value('number');
+        // ADR-0044 Phase 6: also a requisition joined to another event's demand.
+        $sourcing = SourcingEvent::query()->where('status', '!=', 'cancelled')
+            ->where(fn ($q) => $q->where('requisition_id', $requisition->id)
+                ->orWhereIn('id', DB::table('sourcing_event_requisitions')->where('requisition_id', $requisition->id)->select('sourcing_event_id')))
+            ->value('number');
         $order = PurchaseOrder::query()->where('requisition_id', $requisition->id)->where('status', '!=', 'cancelled')->value('number');
         if ($sourcing !== null || $order !== null) {
             throw ValidationException::withMessages([$field => 'Already being bought under '.($sourcing ?? $order).'. Cancel that first.']);

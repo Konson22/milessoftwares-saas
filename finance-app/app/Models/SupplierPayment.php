@@ -28,6 +28,9 @@ use Miles\PlatformClient\Tenancy\BelongsToTenant;
  * @property string|null $exchange_rate books-currency units per unit of the currency, on the day
  * @property int|null $currency_amount_minor the amount in the currency
  * @property int $fx_minor realised exchange gain (negative: loss), in the books' currency
+ * @property string|null $withholding_rate_id
+ * @property int $withheld_minor tax withheld (App\Finance\Withholding); the supplier got amount_minor less this
+ * @property-read WithholdingRate|null $withholdingRate
  * @property-read Supplier $supplier
  * @property-read Account $account
  * @property-read Collection<int, BillPayment> $allocations
@@ -56,6 +59,14 @@ class SupplierPayment extends Model
     public function supplier(): BelongsTo
     {
         return $this->belongsTo(Supplier::class);
+    }
+
+    /**
+     * @return BelongsTo<WithholdingRate, $this>
+     */
+    public function withholdingRate(): BelongsTo
+    {
+        return $this->belongsTo(WithholdingRate::class);
     }
 
     /**

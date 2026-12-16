@@ -13,6 +13,7 @@ use App\Models\Invoice;
 use App\Models\Journal;
 use App\Models\JournalLine;
 use App\Models\PettyCashFund;
+use App\Models\PurchaseOrderCommitment;
 use App\Models\Supplier;
 use App\Models\SupplierCredit;
 use Carbon\CarbonImmutable;
@@ -39,7 +40,12 @@ use Miles\SharedModuleKit\Envelope;
  *   finance.cash.moved        banked: Dr bank  Cr cash; from the bank the reverse;
  *                             paid out: Dr the expense (Other expenses)  Cr cash
  *   finance.bill.received     Dr inventory (or the line's account) (+ tax)
- *                                                  Cr payable
+ *                                                  Cr payable; naming a purchase order,
+ *                                                  it is billed against its commitment
+ *   finance.purchase_order.committed / released
+ *                             no posting: an issued order held as a commitment
+ *                             against budgets, released when cancelled, closed
+ *                             or reopened for amendment
  *   finance.credit_note.received
  *                             Dr payable           Cr inventory (or the line's account) (+ tax),
  *                                                  set against its bill
@@ -115,6 +121,9 @@ class PostEvent
             'finance.staff_advance.issued.v1' => $this->staffAdvanceIssued($event),
             'finance.staff_advance.settled.v1' => $this->staffAdvanceSettled($event),
             'finance.petty_cash.transferred.v1' => $this->pettyCashTransferred($event),
+            // Commitments, not postings: nothing reaches the ledger until the bill.
+            'finance.purchase_order.committed.v1' => $this->purchaseOrderCommitted($event),
+            'finance.purchase_order.released.v1' => $this->purchaseOrderReleased($event),
             // Requests to pay, not postings: Finance's people decide (ProjectSpending).
             'finance.spending.submitted.v1' => app(ProjectSpending::class)->received($event),
             'finance.spending.cancelled.v1' => app(ProjectSpending::class)->cancelled($event),
@@ -548,7 +557,13 @@ class PostEvent
             ? $this->ledger->post($date, "Bill {$p['bill_number']} from {$supplier->name}", $journalLines, $this->source($event, $p['bill_number']))
             : null;
 
+        // Billed against its order's commitment, when the order is known here.
+        $commitment = isset($p['purchase_order_id']) ? PurchaseOrderCommitment::query()
+            ->where('source_app', $event->sourceApp)->where('source_order_id', (string) $p['purchase_order_id'])->lockForUpdate()->first() : null;
+        $commitment?->forceFill(['billed_minor' => $commitment->billed_minor + $total])->save();
+
         Bill::query()->create([
+            'purchase_order_commitment_id' => $commitment?->id,
             'supplier_id' => $supplier->id,
             'number' => $p['bill_number'],
             'supplier_reference' => $p['supplier_reference'] ?? null,
@@ -561,6 +576,78 @@ class PostEvent
             'lines' => $lines,
             'journal_id' => $journal?->id,
         ]);
+    }
+
+    /**
+     * An order issued (or re-issued after amendment, a higher revision):
+     * held open for its total in the books' currency on the expense account
+     * named, if any. An older revision arriving late changes nothing.
+     */
+    private function purchaseOrderCommitted(Envelope $event): void
+    {
+        $p = Validator::validate($event->payload, [
+            'order_id' => ['required', 'string', 'max:64'],
+            'order_number' => ['required', 'string', 'max:64'],
+            'revision' => ['required', 'integer', 'min:1'],
+            'supplier_name' => ['nullable', 'string', 'max:255'],
+            'issued_on' => ['required', 'date_format:Y-m-d'],
+            'total_minor' => ['required', 'integer', 'min:0'],
+            'expense_account' => ['nullable', 'string', 'max:32'],
+        ]);
+
+        $commitment = $this->commitment($event, (string) $p['order_id']);
+        $revision = (int) $p['revision'];
+        if ($commitment !== null && ($commitment->revision > $revision || ($commitment->revision === $revision && $commitment->status === PurchaseOrderCommitment::RELEASED))) {
+            return;
+        }
+        $code = $p['expense_account'] ?? null;
+        $account = $code === null ? null : Account::query()->where('code', $code)->where('type', AccountType::Expense)->where('active', true)->first();
+
+        ($commitment ?? new PurchaseOrderCommitment(['source_app' => $event->sourceApp, 'source_order_id' => (string) $p['order_id']]))->fill([
+            'number' => $p['order_number'],
+            'revision' => $revision,
+            'supplier_name' => $p['supplier_name'] ?? null,
+            'account_id' => $account?->id,
+            'issued_on' => $p['issued_on'],
+            'total_minor' => (int) $p['total_minor'],
+            'status' => PurchaseOrderCommitment::OPEN,
+            'released_reason' => null,
+            'released_on' => null,
+        ])->save();
+    }
+
+    /**
+     * An order cancelled, closed, or reopened for amendment: no longer
+     * committed (an amended order is committed again when re-issued).
+     */
+    private function purchaseOrderReleased(Envelope $event): void
+    {
+        $p = Validator::validate($event->payload, [
+            'order_id' => ['required', 'string', 'max:64'],
+            'order_number' => ['required', 'string', 'max:64'],
+            'revision' => ['required', 'integer', 'min:1'],
+            'released_on' => ['required', 'date_format:Y-m-d'],
+            'reason' => ['required', Rule::in(['amended', 'cancelled', 'closed'])],
+        ]);
+
+        $commitment = $this->commitment($event, (string) $p['order_id']);
+        $revision = (int) $p['revision'];
+        if ($commitment !== null && $commitment->revision > $revision) {
+            return;
+        }
+        // Released before its commitment arrived (or issued before Finance was connected): kept released, so the late commitment is ignored.
+        ($commitment ?? new PurchaseOrderCommitment(['source_app' => $event->sourceApp, 'source_order_id' => (string) $p['order_id'], 'issued_on' => $p['released_on']]))->fill([
+            'number' => $p['order_number'],
+            'revision' => $revision,
+            'status' => PurchaseOrderCommitment::RELEASED,
+            'released_reason' => $p['reason'],
+            'released_on' => $p['released_on'],
+        ])->save();
+    }
+
+    private function commitment(Envelope $event, string $orderId): ?PurchaseOrderCommitment
+    {
+        return PurchaseOrderCommitment::query()->where('source_app', $event->sourceApp)->where('source_order_id', $orderId)->lockForUpdate()->first();
     }
 
     /**

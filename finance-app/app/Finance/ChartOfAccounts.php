@@ -61,11 +61,16 @@ class ChartOfAccounts
      */
     private const ON_DEMAND = [
         ['code' => '4100', 'name' => 'Grant income', 'type' => AccountType::Revenue, 'key' => Account::GRANT_INCOME],
+        ['code' => '2400', 'name' => 'Deferred grant income', 'type' => AccountType::Liability, 'key' => Account::DEFERRED_GRANT_INCOME],
+        ['code' => '1270', 'name' => 'Grant income receivable', 'type' => AccountType::Asset, 'key' => Account::ACCRUED_GRANT_INCOME],
         ['code' => '6510', 'name' => 'Project materials and supplies', 'type' => AccountType::Expense, 'key' => Account::PROJECT_MATERIALS],
         ['code' => '6520', 'name' => 'Project equipment', 'type' => AccountType::Expense, 'key' => Account::PROJECT_EQUIPMENT],
         ['code' => '6530', 'name' => 'Project travel', 'type' => AccountType::Expense, 'key' => Account::PROJECT_TRAVEL],
         ['code' => '6540', 'name' => 'Subcontracted services', 'type' => AccountType::Expense, 'key' => Account::PROJECT_SUBCONTRACT],
         ['code' => '6850', 'name' => 'Staff advances written off', 'type' => AccountType::Expense, 'key' => Account::ADVANCES_WRITTEN_OFF],
+        ['code' => '2220', 'name' => 'Withholding tax payable', 'type' => AccountType::Liability, 'key' => Account::WITHHOLDING],
+        ['code' => '3200', 'name' => 'Revaluation surplus', 'type' => AccountType::Equity, 'key' => Account::REVALUATION_SURPLUS],
+        ['code' => '6970', 'name' => 'Impairment of assets', 'type' => AccountType::Expense, 'key' => Account::IMPAIRMENT],
     ];
 
     /**

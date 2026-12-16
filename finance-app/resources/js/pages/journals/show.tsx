@@ -2,6 +2,8 @@ import { Form, Head, Link, usePage } from '@inertiajs/react';
 import { Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { Amount } from '@/components/amount';
+import { AttachmentsPanel } from '@/components/attachments';
+import type { Attachment } from '@/components/attachments';
 import { Field } from '@/components/field';
 import { PageHeader } from '@miles/ui/components/page-header';
 import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
@@ -23,6 +25,8 @@ import { show as showAccount } from '@/routes/accounts';
 import { reverse, show } from '@/routes/journals';
 
 type Props = {
+    attachments: Attachment[];
+    canAttach: boolean;
     journal: {
         id: string;
         number: string;
@@ -45,8 +49,7 @@ type Props = {
             description: string | null;
             debitMinor: number;
             creditMinor: number;
-            costCentre: string | null;
-            project: string | null;
+            dimensions: string[];
         }[];
         totalMinor: number;
     };
@@ -55,7 +58,11 @@ type Props = {
 /**
  * One journal: its lines, where it came from, and its reversal.
  */
-export default function ShowJournal({ journal }: Props) {
+export default function ShowJournal({
+    journal,
+    attachments,
+    canAttach,
+}: Props) {
     const can = useCan();
     const { errors } = usePage().props;
     const [reversing, setReversing] = useState(false);
@@ -189,11 +196,9 @@ export default function ShowJournal({ journal }: Props) {
                                     </TableCell>
                                     <TableCell className="text-muted-foreground">
                                         {line.description}
-                                        {(line.costCentre || line.project) && (
+                                        {line.dimensions.length > 0 && (
                                             <span className="mt-0.5 block text-xs">
-                                                {[line.costCentre, line.project]
-                                                    .filter(Boolean)
-                                                    .join(' · ')}
+                                                {line.dimensions.join(' · ')}
                                             </span>
                                         )}
                                     </TableCell>
@@ -226,75 +231,83 @@ export default function ShowJournal({ journal }: Props) {
                     </Table>
                 </Panel>
 
-                <Panel>
-                    <PanelHeader title="Details" />
-                    <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 p-4 text-sm">
-                        <dt className="text-muted-foreground">Date</dt>
-                        <dd className="tabular-nums">{journal.date}</dd>
-                        <dt className="text-muted-foreground">Kind</dt>
-                        <dd>{sourceTypeLabel(journal.sourceType)}</dd>
-                        {journal.sourceReference && (
-                            <>
-                                <dt className="text-muted-foreground">
-                                    Reference
-                                </dt>
-                                <dd className="font-mono text-xs">
-                                    {journal.sourceReference}
-                                </dd>
-                            </>
-                        )}
-                        <dt className="text-muted-foreground">Posted</dt>
-                        <dd>
-                            {new Date(journal.createdAt).toLocaleString()}
-                            {journal.createdBy
-                                ? ` by ${journal.createdBy}`
-                                : ' automatically'}
-                        </dd>
-                        {journal.approvedBy && journal.approvedAt && (
-                            <>
-                                <dt className="text-muted-foreground">
-                                    Approved
-                                </dt>
-                                <dd>
-                                    {new Date(
-                                        journal.approvedAt,
-                                    ).toLocaleString()}{' '}
-                                    by {journal.approvedBy}
-                                </dd>
-                            </>
-                        )}
-                        {journal.reversalOf && (
-                            <>
-                                <dt className="text-muted-foreground">
-                                    Reverses
-                                </dt>
-                                <dd>
-                                    <Link
-                                        href={show(journal.reversalOf.id)}
-                                        className="text-primary hover:underline"
-                                    >
-                                        {journal.reversalOf.number}
-                                    </Link>
-                                </dd>
-                            </>
-                        )}
-                        {journal.reversedBy && (
-                            <>
-                                <dt className="text-muted-foreground">
-                                    Reversed by
-                                </dt>
-                                <dd>
-                                    <Link
-                                        href={show(journal.reversedBy.id)}
-                                        className="text-primary hover:underline"
-                                    >
-                                        {journal.reversedBy.number}
-                                    </Link>
-                                </dd>
-                            </>
-                        )}
-                    </dl>
-                </Panel>
+                <div className="grid content-start gap-3">
+                    <Panel>
+                        <PanelHeader title="Details" />
+                        <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 p-4 text-sm">
+                            <dt className="text-muted-foreground">Date</dt>
+                            <dd className="tabular-nums">{journal.date}</dd>
+                            <dt className="text-muted-foreground">Kind</dt>
+                            <dd>{sourceTypeLabel(journal.sourceType)}</dd>
+                            {journal.sourceReference && (
+                                <>
+                                    <dt className="text-muted-foreground">
+                                        Reference
+                                    </dt>
+                                    <dd className="font-mono text-xs">
+                                        {journal.sourceReference}
+                                    </dd>
+                                </>
+                            )}
+                            <dt className="text-muted-foreground">Posted</dt>
+                            <dd>
+                                {new Date(journal.createdAt).toLocaleString()}
+                                {journal.createdBy
+                                    ? ` by ${journal.createdBy}`
+                                    : ' automatically'}
+                            </dd>
+                            {journal.approvedBy && journal.approvedAt && (
+                                <>
+                                    <dt className="text-muted-foreground">
+                                        Approved
+                                    </dt>
+                                    <dd>
+                                        {new Date(
+                                            journal.approvedAt,
+                                        ).toLocaleString()}{' '}
+                                        by {journal.approvedBy}
+                                    </dd>
+                                </>
+                            )}
+                            {journal.reversalOf && (
+                                <>
+                                    <dt className="text-muted-foreground">
+                                        Reverses
+                                    </dt>
+                                    <dd>
+                                        <Link
+                                            href={show(journal.reversalOf.id)}
+                                            className="text-primary hover:underline"
+                                        >
+                                            {journal.reversalOf.number}
+                                        </Link>
+                                    </dd>
+                                </>
+                            )}
+                            {journal.reversedBy && (
+                                <>
+                                    <dt className="text-muted-foreground">
+                                        Reversed by
+                                    </dt>
+                                    <dd>
+                                        <Link
+                                            href={show(journal.reversedBy.id)}
+                                            className="text-primary hover:underline"
+                                        >
+                                            {journal.reversedBy.number}
+                                        </Link>
+                                    </dd>
+                                </>
+                            )}
+                        </dl>
+                    </Panel>
+                    <AttachmentsPanel
+                        subjects="journals"
+                        id={journal.id}
+                        attachments={attachments}
+                        canAttach={canAttach}
+                    />
+                </div>
             </div>
         </>
     );

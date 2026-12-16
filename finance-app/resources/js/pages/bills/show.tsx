@@ -1,6 +1,8 @@
 import { Head, Link } from '@inertiajs/react';
 import { Banknote } from 'lucide-react';
 import { Amount } from '@/components/amount';
+import { AttachmentsPanel } from '@/components/attachments';
+import type { Attachment } from '@/components/attachments';
 import { PageHeader } from '@miles/ui/components/page-header';
 import { Panel, PanelHeader } from '@miles/ui/components/panel';
 import { StatusBadge } from '@miles/ui/components/status-badge';
@@ -22,6 +24,8 @@ import { create as pay } from '@/routes/payment-requests';
 import { show as showSupplier } from '@/routes/suppliers';
 
 type Props = {
+    attachments: Attachment[];
+    canAttach: boolean;
     bill: {
         id: string;
         number: string;
@@ -69,7 +73,13 @@ type Props = {
  * One supplier bill: its lines, payments and credits against it, and what
  * is left.
  */
-export default function ShowBill({ bill, payments, credits }: Props) {
+export default function ShowBill({
+    bill,
+    payments,
+    credits,
+    attachments,
+    canAttach,
+}: Props) {
     const can = useCan();
     const taxShown =
         bill.currencyTotalMinor === null
@@ -343,6 +353,12 @@ export default function ShowBill({ bill, payments, credits }: Props) {
                             </ul>
                         </Panel>
                     )}
+                    <AttachmentsPanel
+                        subjects="bills"
+                        id={bill.id}
+                        attachments={attachments}
+                        canAttach={canAttach}
+                    />
                 </div>
             </div>
         </>

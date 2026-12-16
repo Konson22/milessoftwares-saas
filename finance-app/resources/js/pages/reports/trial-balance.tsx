@@ -45,11 +45,10 @@ export default function TrialBalance({
     rows,
     debitMinor,
     creditMinor,
-    costCentre,
-    project,
+    dimensionFilter,
     dimensionOptions,
 }: Props) {
-    const filter = { costCentre, project, dimensionOptions };
+    const filter = { dimensionFilter, dimensionOptions };
     const filtered = dimensionFilterLabel(filter);
 
     return (
@@ -79,8 +78,7 @@ export default function TrialBalance({
                         route={trialBalance}
                         query={{
                             as_of: asOf,
-                            cost_centre: costCentre,
-                            project,
+                            ...dimensionFilter,
                         }}
                         exports={[{ key: 'accounts', title: 'Accounts' }]}
                     />

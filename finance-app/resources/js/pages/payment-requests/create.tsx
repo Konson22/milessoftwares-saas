@@ -1,4 +1,4 @@
-import { Form, Head, router, usePage } from '@inertiajs/react';
+import { Form, Head, Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { Amount } from '@/components/amount';
 import { Field, Select } from '@/components/field';
@@ -15,6 +15,7 @@ import {
     TableHeader,
     TableRow,
 } from '@miles/ui/components/ui/table';
+import { index as advancesIndex } from '@/routes/advances';
 import { create, store } from '@/routes/payment-requests';
 
 type Bill = {
@@ -35,8 +36,28 @@ type Props = {
     bills: Bill[];
     banks: Option[];
     accounts: Option[];
-    dimensions: { costCentres: Option[]; projects: Option[] };
+    dimensions: { kind: string; label: string; options: Option[] }[];
     today: string;
+    /** A request returned to correct: the form starts from it. */
+    corrects: {
+        id: string;
+        number: string;
+        note: string | null;
+        accountId: string;
+        otherAccountId: string | null;
+        toAccountId: string | null;
+        amount: string;
+        description: string;
+        payee: string | null;
+        costCentreId: string | null;
+        reference: string | null;
+        staffMemberId: string | null;
+        liquidateBy: string | null;
+        withholdingRateId: string | null;
+    } | null;
+    withholdingRates: { id: string; label: string; rateBp: number }[];
+    supplierWithholdingId: string | null;
+    staff: { id: string; name: string; staff_number: string | null }[];
 };
 
 const KINDS = [
@@ -59,11 +80,15 @@ export default function NewPaymentRequest({
     accounts,
     dimensions,
     today,
+    corrects,
+    staff,
+    withholdingRates,
+    supplierWithholdingId,
 }: Props) {
     const { currency: books } = usePage().props;
     const [kind, setKind] = useState(initialKind);
-    const [fromId, setFromId] = useState('');
-    const [toId, setToId] = useState('');
+    const [fromId, setFromId] = useState(corrects?.accountId ?? '');
+    const [toId, setToId] = useState(corrects?.toAccountId ?? '');
     const from = banks.find((bank) => bank.id === fromId);
     const to = banks.find((bank) => bank.id === toId);
     const billCurrency = bills.find((bill) => bill.currency)?.currency ?? null;
@@ -78,6 +103,12 @@ export default function NewPaymentRequest({
                 description="Nothing is paid or posted until it is approved and disbursed."
             />
 
+            {corrects && (
+                <p className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                    Correcting {corrects.number}, returned to you
+                    {corrects.note && `: ${corrects.note}`}
+                </p>
+            )}
             <Panel>
                 <PanelBody>
                     <Field
@@ -112,6 +143,7 @@ export default function NewPaymentRequest({
                                         create.url({
                                             query: {
                                                 kind: 'supplier',
+                                                corrects: corrects?.id,
                                                 supplier:
                                                     event.target.value ||
                                                     undefined,
@@ -144,6 +176,21 @@ export default function NewPaymentRequest({
                                         name="kind"
                                         value={kind}
                                     />
+                                    {corrects && (
+                                        <input
+                                            type="hidden"
+                                            name="corrects"
+                                            value={corrects.id}
+                                        />
+                                    )}
+                                    {errors.corrects && (
+                                        <p
+                                            role="alert"
+                                            className="text-xs text-destructive"
+                                        >
+                                            {errors.corrects}
+                                        </p>
+                                    )}
                                     {kind === 'supplier' && supplierId && (
                                         <input
                                             type="hidden"
@@ -190,6 +237,7 @@ export default function NewPaymentRequest({
                                                 id="amount"
                                                 name="amount"
                                                 inputMode="decimal"
+                                                defaultValue={corrects?.amount}
                                                 className="text-right tabular-nums"
                                                 required
                                             />
@@ -218,7 +266,10 @@ export default function NewPaymentRequest({
                                                     id="other_account_id"
                                                     name="other_account_id"
                                                     required
-                                                    defaultValue=""
+                                                    defaultValue={
+                                                        corrects?.otherAccountId ??
+                                                        ''
+                                                    }
                                                 >
                                                     <option value="">
                                                         Choose an account…
@@ -237,24 +288,101 @@ export default function NewPaymentRequest({
                                         {(kind === 'expense' ||
                                             kind === 'advance') && (
                                             <>
-                                                <Field
-                                                    id="payee"
-                                                    label={
-                                                        kind === 'advance'
-                                                            ? 'Employee'
-                                                            : 'Paid to'
-                                                    }
-                                                    error={errors.payee}
-                                                >
-                                                    <Input
+                                                {kind === 'advance' ? (
+                                                    <>
+                                                        <Field
+                                                            id="staff_member_id"
+                                                            label="Member of staff"
+                                                            error={
+                                                                errors.staff_member_id
+                                                            }
+                                                        >
+                                                            <Select
+                                                                id="staff_member_id"
+                                                                name="staff_member_id"
+                                                                required
+                                                                defaultValue={
+                                                                    corrects?.staffMemberId ??
+                                                                    ''
+                                                                }
+                                                            >
+                                                                <option value="">
+                                                                    Choose…
+                                                                </option>
+                                                                {staff.map(
+                                                                    (
+                                                                        person,
+                                                                    ) => (
+                                                                        <option
+                                                                            key={
+                                                                                person.id
+                                                                            }
+                                                                            value={
+                                                                                person.id
+                                                                            }
+                                                                        >
+                                                                            {
+                                                                                person.name
+                                                                            }
+                                                                            {person.staff_number
+                                                                                ? ` (${person.staff_number})`
+                                                                                : ''}
+                                                                        </option>
+                                                                    ),
+                                                                )}
+                                                            </Select>
+                                                            {staff.length ===
+                                                                0 && (
+                                                                <p className="mt-1 text-xs text-muted-foreground">
+                                                                    Add staff on
+                                                                    the{' '}
+                                                                    <Link
+                                                                        href={advancesIndex()}
+                                                                        className="underline"
+                                                                    >
+                                                                        Staff
+                                                                        advances
+                                                                    </Link>{' '}
+                                                                    page first.
+                                                                </p>
+                                                            )}
+                                                        </Field>
+                                                        <Field
+                                                            id="liquidate_by"
+                                                            label="Account for by"
+                                                            error={
+                                                                errors.liquidate_by
+                                                            }
+                                                        >
+                                                            <Input
+                                                                id="liquidate_by"
+                                                                name="liquidate_by"
+                                                                type="date"
+                                                                required
+                                                                defaultValue={
+                                                                    corrects?.liquidateBy ??
+                                                                    undefined
+                                                                }
+                                                            />
+                                                        </Field>
+                                                    </>
+                                                ) : (
+                                                    <Field
                                                         id="payee"
-                                                        name="payee"
-                                                        maxLength={255}
-                                                        required={
-                                                            kind === 'advance'
-                                                        }
-                                                    />
-                                                </Field>
+                                                        label="Paid to"
+                                                        error={errors.payee}
+                                                    >
+                                                        <Input
+                                                            id="payee"
+                                                            name="payee"
+                                                            maxLength={255}
+                                                            defaultValue={
+                                                                corrects?.payee ??
+                                                                undefined
+                                                            }
+                                                        />
+                                                    </Field>
+                                                )}
                                                 <Field
                                                     id="cost_centre_id"
                                                     label="Cost centre"
@@ -265,27 +393,28 @@ export default function NewPaymentRequest({
                                                     <Select
                                                         id="cost_centre_id"
                                                         name="cost_centre_id"
-                                                        defaultValue=""
+                                                        defaultValue={
+                                                            corrects?.costCentreId ??
+                                                            ''
+                                                        }
                                                     >
                                                         <option value="">
                                                             None
                                                         </option>
-                                                        {dimensions.costCentres.map(
-                                                            (value) => (
-                                                                <option
-                                                                    key={
-                                                                        value.id
-                                                                    }
-                                                                    value={
-                                                                        value.id
-                                                                    }
-                                                                >
-                                                                    {
-                                                                        value.label
-                                                                    }
-                                                                </option>
-                                                            ),
-                                                        )}
+                                                        {(
+                                                            dimensions.find(
+                                                                (dimension) =>
+                                                                    dimension.kind ===
+                                                                    'cost_centre',
+                                                            )?.options ?? []
+                                                        ).map((value) => (
+                                                            <option
+                                                                key={value.id}
+                                                                value={value.id}
+                                                            >
+                                                                {value.label}
+                                                            </option>
+                                                        ))}
                                                     </Select>
                                                 </Field>
                                             </>
@@ -363,9 +492,57 @@ export default function NewPaymentRequest({
                                                     id="reference"
                                                     name="reference"
                                                     maxLength={64}
+                                                    defaultValue={
+                                                        corrects?.reference ??
+                                                        undefined
+                                                    }
                                                 />
                                             </Field>
                                         )}
+                                        {kind === 'supplier' &&
+                                            withholdingRates.length > 0 && (
+                                                <Field
+                                                    id="withholding_rate_id"
+                                                    label="Withhold tax"
+                                                    error={
+                                                        errors.withholding_rate_id
+                                                    }
+                                                >
+                                                    <Select
+                                                        id="withholding_rate_id"
+                                                        name="withholding_rate_id"
+                                                        defaultValue={
+                                                            corrects?.withholdingRateId ??
+                                                            supplierWithholdingId ??
+                                                            ''
+                                                        }
+                                                    >
+                                                        <option value="">
+                                                            None
+                                                        </option>
+                                                        {withholdingRates.map(
+                                                            (rate) => (
+                                                                <option
+                                                                    key={
+                                                                        rate.id
+                                                                    }
+                                                                    value={
+                                                                        rate.id
+                                                                    }
+                                                                >
+                                                                    {rate.label}
+                                                                </option>
+                                                            ),
+                                                        )}
+                                                    </Select>
+                                                    <p className="mt-1 text-xs text-muted-foreground">
+                                                        The amount is before
+                                                        tax; the supplier gets
+                                                        it less what is
+                                                        withheld.
+                                                    </p>
+                                                </Field>
+                                            )}
                                         <Field
                                             id="description"
                                             label="What it is for"
@@ -376,6 +553,9 @@ export default function NewPaymentRequest({
                                                 id="description"
                                                 name="description"
                                                 maxLength={200}
+                                                defaultValue={
+                                                    corrects?.description
+                                                }
                                                 required={kind !== 'supplier'}
                                             />
                                         </Field>

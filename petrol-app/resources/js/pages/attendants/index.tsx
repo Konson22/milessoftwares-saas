@@ -2,9 +2,9 @@ import { Form, Head, usePage } from "@inertiajs/react";
 import { Check, KeyRound, Pencil, Plus, UserRound, X } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@miles/ui/components/empty-state";
-import { PageHeader } from "@miles/ui/components/page-header";
+import { PageHeader } from "@/components/page-header";
 import { Panel, PanelBody, PanelHeader } from "@miles/ui/components/panel";
-import { StatusBadge } from "@miles/ui/components/status-badge";
+import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@miles/ui/components/ui/button";
 import { Input } from "@miles/ui/components/ui/input";
 import { cn } from "@miles/ui/lib/utils";
@@ -161,7 +161,7 @@ function AttendantRow({
         >
             <div className="flex min-w-0 items-center gap-3">
                 <span
-                    className="grid size-10 shrink-0 place-items-center bg-primary/10 text-sm font-semibold text-primary"
+                    className="grid size-10 shrink-0 place-items-center bg-secondary text-sm font-semibold text-primary"
                     aria-hidden
                 >
                     {initials(attendant.name)}
@@ -333,7 +333,7 @@ function EditAttendant({
     const [active, setActive] = useState(attendant.active);
 
     return (
-        <li className="bg-muted/40 px-3 py-3">
+        <li className="bg-muted px-3 py-3">
             <Form
                 {...update.form(attendant.id)}
                 options={{ preserveScroll: true }}

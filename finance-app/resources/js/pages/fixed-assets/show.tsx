@@ -1,4 +1,5 @@
 import { Form, Head, Link } from '@inertiajs/react';
+import { Fragment } from 'react';
 import { Amount } from '@/components/amount';
 import { Field, Select } from '@/components/field';
 import { PageHeader } from '@miles/ui/components/page-header';
@@ -15,8 +16,9 @@ import {
     TableRow,
 } from '@miles/ui/components/ui/table';
 import { useCan } from '@/lib/access';
+import { useMoney } from '@/lib/format';
 import { show as showBill } from '@/routes/bills';
-import { dispose } from '@/routes/fixed-assets';
+import { dispose, revalue, transfer } from '@/routes/fixed-assets';
 import { show as showJournal } from '@/routes/journals';
 
 type Props = {
@@ -30,6 +32,12 @@ type Props = {
         costMinor: number;
         residualMinor: number;
         openingDepreciationMinor: number;
+        revaluedMinor: number;
+        impairedMinor: number;
+        surplusMinor: number;
+        assignment: Assignment & {
+            labels: { cost_centre?: string; project?: string; grant?: string };
+        };
         accumulatedMinor: number;
         valueMinor: number;
         method: string;
@@ -47,9 +55,64 @@ type Props = {
         valueMinor: number;
         posted: boolean;
     }[];
+    adjustments: {
+        id: string;
+        kind: 'impairment' | 'revaluation' | 'transfer';
+        adjustedOn: string;
+        changeMinor: number;
+        surplusMinor: number;
+        lossMinor: number;
+        valueAfterMinor: number | null;
+        before: Assignment | null;
+        after: Assignment | null;
+        reason: string;
+        journal: { id: string; number: string } | null;
+    }[];
+    dimensions: {
+        kind: string;
+        label: string;
+        options: { id: string; label: string }[];
+    }[];
     banks: { id: string; label: string }[];
     today: string;
 };
+
+type Assignment = {
+    tag: string | null;
+    location: string | null;
+    custodian: string | null;
+    cost_centre_id: string | null;
+    project_id: string | null;
+    grant_id: string | null;
+};
+
+const ASSIGNMENT_LABELS: Record<keyof Assignment, string> = {
+    tag: 'Tag',
+    location: 'Location',
+    custodian: 'Custodian',
+    cost_centre_id: 'Cost centre',
+    project_id: 'Project',
+    grant_id: 'Grant',
+};
+
+const KIND_LABELS = {
+    impairment: 'Impairment',
+    revaluation: 'Revaluation',
+    transfer: 'Moved',
+};
+
+/** "location: Juba → Wau" for each field that changed. */
+function moves(before: Assignment | null, after: Assignment | null): string {
+    return (Object.keys(ASSIGNMENT_LABELS) as (keyof Assignment)[])
+        .filter(
+            (field) => (before?.[field] ?? null) !== (after?.[field] ?? null),
+        )
+        .map(
+            (field) =>
+                `${ASSIGNMENT_LABELS[field]}: ${before?.[field] ?? '—'} → ${after?.[field] ?? '—'}`,
+        )
+        .join('; ');
+}
 
 /** "2026-03" → "Mar 2026". */
 function monthLabel(month: string): string {
@@ -63,16 +126,19 @@ function monthLabel(month: string): string {
 
 /**
  * One asset: its details, its depreciation month by month (run or still to
- * come), and disposal.
+ * come), impairment, revaluation, moves and disposal.
  */
 export default function ShowFixedAsset({
     asset,
     schedule,
+    adjustments,
+    dimensions,
     banks,
     today,
 }: Props) {
     const can = useCan();
     const manage = can('finance.assets.manage');
+    const money = useMoney();
 
     return (
         <>
@@ -185,6 +251,36 @@ export default function ShowFixedAsset({
                             <dd>
                                 <Amount minor={asset.accumulatedMinor} />
                             </dd>
+                            {asset.revaluedMinor !== 0 && (
+                                <>
+                                    <dt className="text-muted-foreground">
+                                        Revalued by
+                                    </dt>
+                                    <dd>
+                                        <Amount minor={asset.revaluedMinor} />
+                                    </dd>
+                                </>
+                            )}
+                            {asset.impairedMinor !== 0 && (
+                                <>
+                                    <dt className="text-muted-foreground">
+                                        Impaired by
+                                    </dt>
+                                    <dd>
+                                        <Amount minor={asset.impairedMinor} />
+                                    </dd>
+                                </>
+                            )}
+                            {asset.surplusMinor !== 0 && (
+                                <>
+                                    <dt className="text-muted-foreground">
+                                        Revaluation surplus
+                                    </dt>
+                                    <dd>
+                                        <Amount minor={asset.surplusMinor} />
+                                    </dd>
+                                </>
+                            )}
                             <dt className="text-muted-foreground">Value</dt>
                             <dd className="font-semibold">
                                 <Amount minor={asset.valueMinor} />
@@ -209,6 +305,29 @@ export default function ShowFixedAsset({
                                     'Already in the books'
                                 )}
                             </dd>
+                            {(['tag', 'location', 'custodian'] as const)
+                                .filter((field) => asset.assignment[field])
+                                .map((field) => (
+                                    <Fragment key={field}>
+                                        <dt className="text-muted-foreground">
+                                            {ASSIGNMENT_LABELS[field]}
+                                        </dt>
+                                        <dd>{asset.assignment[field]}</dd>
+                                    </Fragment>
+                                ))}
+                            {Object.values(asset.assignment.labels).length >
+                                0 && (
+                                <>
+                                    <dt className="text-muted-foreground">
+                                        Charged to
+                                    </dt>
+                                    <dd className="text-xs">
+                                        {Object.values(
+                                            asset.assignment.labels,
+                                        ).join(' · ')}
+                                    </dd>
+                                </>
+                            )}
                             <dt className="text-muted-foreground">Accounts</dt>
                             <dd className="text-xs">
                                 {asset.accounts.asset}
@@ -246,6 +365,220 @@ export default function ShowFixedAsset({
                             )}
                         </dl>
                     </Panel>
+
+                    {manage && !asset.disposedOn && (
+                        <Panel>
+                            <PanelHeader
+                                title="Impair or revalue"
+                                description="At a date in the latest depreciated month. Later months depreciate the new value over the life left."
+                            />
+                            <PanelBody>
+                                <Form
+                                    {...revalue.form(asset.id)}
+                                    resetOnSuccess
+                                    className="grid gap-3"
+                                >
+                                    {({ errors, processing }) => (
+                                        <>
+                                            <Field
+                                                id="kind"
+                                                label="What"
+                                                error={errors.kind}
+                                                hint="Impairment: what it can still recover. Revaluation: its fair value; gains go to the revaluation surplus."
+                                            >
+                                                <Select
+                                                    id="kind"
+                                                    name="kind"
+                                                    defaultValue="impairment"
+                                                >
+                                                    <option value="impairment">
+                                                        Impairment
+                                                    </option>
+                                                    <option value="revaluation">
+                                                        Revaluation
+                                                    </option>
+                                                </Select>
+                                            </Field>
+                                            <div className="grid grid-cols-2 gap-3">
+                                                <Field
+                                                    id="adjusted_on"
+                                                    label="Date"
+                                                    error={errors.adjusted_on}
+                                                >
+                                                    <Input
+                                                        id="adjusted_on"
+                                                        name="adjusted_on"
+                                                        type="date"
+                                                        defaultValue={today}
+                                                        required
+                                                    />
+                                                </Field>
+                                                <Field
+                                                    id="value"
+                                                    label="New value"
+                                                    error={errors.value}
+                                                >
+                                                    <Input
+                                                        id="value"
+                                                        name="value"
+                                                        inputMode="decimal"
+                                                        className="text-right tabular-nums"
+                                                        required
+                                                    />
+                                                </Field>
+                                            </div>
+                                            <Field
+                                                id="valuation_reason"
+                                                label="Reason"
+                                                error={errors.reason}
+                                            >
+                                                <Input
+                                                    id="valuation_reason"
+                                                    name="reason"
+                                                    placeholder="Valuer's report, damage, ..."
+                                                    required
+                                                />
+                                            </Field>
+                                            <Button
+                                                type="submit"
+                                                disabled={processing}
+                                            >
+                                                Post the new value
+                                            </Button>
+                                        </>
+                                    )}
+                                </Form>
+                            </PanelBody>
+                        </Panel>
+                    )}
+
+                    {manage && !asset.disposedOn && (
+                        <Panel>
+                            <PanelHeader
+                                title="Move or assign"
+                                description="Where it is, who holds it, and what its depreciation is charged to from the next run."
+                            />
+                            <PanelBody>
+                                <Form
+                                    {...transfer.form(asset.id)}
+                                    className="grid gap-3"
+                                >
+                                    {({ errors, processing }) => (
+                                        <>
+                                            <div className="grid grid-cols-2 gap-3">
+                                                {(
+                                                    [
+                                                        'tag',
+                                                        'location',
+                                                        'custodian',
+                                                    ] as const
+                                                ).map((field) => (
+                                                    <Field
+                                                        key={field}
+                                                        id={field}
+                                                        label={
+                                                            ASSIGNMENT_LABELS[
+                                                                field
+                                                            ]
+                                                        }
+                                                        error={errors[field]}
+                                                    >
+                                                        <Input
+                                                            id={field}
+                                                            name={field}
+                                                            defaultValue={
+                                                                asset
+                                                                    .assignment[
+                                                                    field
+                                                                ] ?? ''
+                                                            }
+                                                        />
+                                                    </Field>
+                                                ))}
+                                                <Field
+                                                    id="transferred_on"
+                                                    label="Date"
+                                                    error={
+                                                        errors.transferred_on
+                                                    }
+                                                >
+                                                    <Input
+                                                        id="transferred_on"
+                                                        name="transferred_on"
+                                                        type="date"
+                                                        defaultValue={today}
+                                                        required
+                                                    />
+                                                </Field>
+                                            </div>
+                                            {dimensions.map((dimension) => {
+                                                const name =
+                                                    `${dimension.kind}_id` as keyof Assignment;
+
+                                                return (
+                                                    <Field
+                                                        key={dimension.kind}
+                                                        id={name}
+                                                        label={dimension.label}
+                                                        error={errors[name]}
+                                                    >
+                                                        <Select
+                                                            id={name}
+                                                            name={name}
+                                                            defaultValue={
+                                                                asset
+                                                                    .assignment[
+                                                                    name
+                                                                ] ?? ''
+                                                            }
+                                                        >
+                                                            <option value="">
+                                                                None
+                                                            </option>
+                                                            {dimension.options.map(
+                                                                (option) => (
+                                                                    <option
+                                                                        key={
+                                                                            option.id
+                                                                        }
+                                                                        value={
+                                                                            option.id
+                                                                        }
+                                                                    >
+                                                                        {
+                                                                            option.label
+                                                                        }
+                                                                    </option>
+                                                                ),
+                                                            )}
+                                                        </Select>
+                                                    </Field>
+                                                );
+                                            })}
+                                            <Field
+                                                id="transfer_reason"
+                                                label="Reason"
+                                                error={errors.reason}
+                                            >
+                                                <Input
+                                                    id="transfer_reason"
+                                                    name="reason"
+                                                    required
+                                                />
+                                            </Field>
+                                            <Button
+                                                type="submit"
+                                                variant="outline"
+                                                disabled={processing}
+                                            >
+                                                Save
+                                            </Button>
+                                        </>
+                                    )}
+                                </Form>
+                            </PanelBody>
+                        </Panel>
+                    )}
 
                     {manage && !asset.disposedOn && (
                         <Panel>
@@ -327,6 +660,93 @@ export default function ShowFixedAsset({
                     )}
                 </div>
             </div>
+
+            {adjustments.length > 0 && (
+                <Panel className="mt-3">
+                    <PanelHeader title="History" />
+                    <div className="overflow-x-auto">
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>Date</TableHead>
+                                    <TableHead>What</TableHead>
+                                    <TableHead className="text-right">
+                                        Change
+                                    </TableHead>
+                                    <TableHead className="text-right">
+                                        New value
+                                    </TableHead>
+                                    <TableHead>Details</TableHead>
+                                    <TableHead>Journal</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {adjustments.map((adjustment) => (
+                                    <TableRow key={adjustment.id}>
+                                        <TableCell className="tabular-nums">
+                                            {adjustment.adjustedOn}
+                                        </TableCell>
+                                        <TableCell>
+                                            {KIND_LABELS[adjustment.kind]}
+                                        </TableCell>
+                                        <TableCell className="text-right">
+                                            <Amount
+                                                minor={adjustment.changeMinor}
+                                                blankZero
+                                            />
+                                        </TableCell>
+                                        <TableCell className="text-right">
+                                            {adjustment.valueAfterMinor !==
+                                                null && (
+                                                <Amount
+                                                    minor={
+                                                        adjustment.valueAfterMinor
+                                                    }
+                                                />
+                                            )}
+                                        </TableCell>
+                                        <TableCell className="text-xs">
+                                            {adjustment.kind === 'transfer'
+                                                ? moves(
+                                                      adjustment.before,
+                                                      adjustment.after,
+                                                  )
+                                                : [
+                                                      adjustment.surplusMinor !==
+                                                          0 &&
+                                                          `Surplus ${adjustment.surplusMinor > 0 ? '+' : '−'}${money(Math.abs(adjustment.surplusMinor))}`,
+                                                      adjustment.lossMinor !==
+                                                          0 &&
+                                                          (adjustment.lossMinor >
+                                                          0
+                                                              ? `Loss ${money(adjustment.lossMinor)}`
+                                                              : `Loss reversed ${money(-adjustment.lossMinor)}`),
+                                                  ]
+                                                      .filter(Boolean)
+                                                      .join(' · ')}
+                                            <div className="text-muted-foreground">
+                                                {adjustment.reason}
+                                            </div>
+                                        </TableCell>
+                                        <TableCell className="font-mono text-xs">
+                                            {adjustment.journal && (
+                                                <Link
+                                                    href={showJournal(
+                                                        adjustment.journal.id,
+                                                    )}
+                                                    className="text-primary hover:underline"
+                                                >
+                                                    {adjustment.journal.number}
+                                                </Link>
+                                            )}
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                    </div>
+                </Panel>
+            )}
         </>
     );
 }

@@ -11,6 +11,8 @@ import {
     Settings,
     Tags,
     FileCheck,
+    FileSignature,
+    Layers,
     ShoppingCart,
     Truck,
     Users,
@@ -28,6 +30,8 @@ import { index as requisitions } from '@/routes/requisitions';
 import { index as categoriesIndex } from '@/routes/categories';
 import { index as committees } from '@/routes/committees';
 import { index as supplierDocuments } from '@/routes/supplier-documents';
+import { index as frameworks } from '@/routes/frameworks';
+import { index as pools } from '@/routes/pools';
 import { show as settings } from '@/routes/settings';
 import { index as sourcing } from '@/routes/sourcing';
 import { index as suppliers } from '@/routes/suppliers';
@@ -89,6 +93,13 @@ export const navigation: NavGroup[] = [
                 permission: 'procurement.view',
             },
             {
+                // ADR-0044: agreed prices, called off as orders.
+                title: 'Framework agreements',
+                href: frameworks(),
+                icon: FileSignature,
+                permission: 'procurement.view',
+            },
+            {
                 title: 'Purchase orders',
                 href: orders(),
                 icon: ShoppingCart,
@@ -104,6 +115,13 @@ export const navigation: NavGroup[] = [
                 title: 'Suppliers',
                 href: suppliers(),
                 icon: Truck,
+                permission: 'procurement.view',
+            },
+            {
+                // ADR-0044: dynamic supplier pools.
+                title: 'Supplier pools',
+                href: pools(),
+                icon: Layers,
                 permission: 'procurement.view',
             },
             {

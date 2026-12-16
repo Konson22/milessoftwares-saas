@@ -10,24 +10,25 @@ excluded by the brief.
 | Access | Roles and permissions, enforced server-side | Met | `platform/catalog.json`, `config/booking.php`, policies, `PagesTest`, `PlatformTest` |
 | Access | Lockout / throttling, password policy, session timeout | Met | Central's sign-in |
 | Access | Remove access, keep history | Met | Central access page; `AdministrationTest` |
-| Halls | Hall register: capacity, location, equipment, photos, hours, status | Met | `HallController`, `AdministrationTest` |
-| Halls | Live availability (available / occupied / later / unavailable) | Met | `HallAvailability`, dashboard, halls list |
-| Halls | Maintenance / closure blocks, never silently cancelling | Met | `BlockService`, `ConflictTest` |
-| Booking | Request with title, purpose, participants, department, equipment, requirements | Met | booking form, `BookingRequest` |
+| Resources | Register of types and resources: seats or units, location, details, photos, hours, status | Met | `ResourceController`, `ResourceTypeController`, `AdministrationTest` |
+| Resources | Live availability (available / occupied / later / unavailable) | Met | `ResourceAvailability`, dashboard, resources list |
+| Resources | Maintenance / closure blocks, whole or some units, never silently cancelling | Met | `BlockService`, `ConflictTest` |
+| Booking | Request with title, purpose, participants, department, several resources, remarks | Met | booking form, `BookingRequest` |
 | Booking | Real-time availability check with reasons and alternatives | Met | `/bookings/check`, `ConflictTest` |
 | Booking | No double booking, adjacent allowed, buffer | Met | exclusion constraint, `ConflictTest` |
+| Booking | Pooled units, several resources, multi-day loans | Met | `ResourceBookingTest` |
 | Booking | Concurrency safety | Met | row lock + DB constraint, `ConcurrencyTest` (two sessions) |
 | Booking | Capacity, opening hours, notice, advance limit, duration | Met | `Availability`, `ConflictTest` |
 | Booking | Modify (re-approval on material change), cancel with reason | Met | `BookingLifecycleTest` |
 | Booking | Recurring bookings, conflicts never skipped silently | Met | `RecurrenceTest` |
 | Booking | Booking on behalf of others | Met | `bookings.manage_all` |
 | Booking | Confidential meetings, visibility settings | Met | `BookingVisibility`, `AdministrationTest` |
-| Approval | Manual, automatic, authorized-people policies | Met | `BookingLifecycleTest` |
+| Approval | Manual, automatic, authorized-people policies, decided per resource | Met | `BookingLifecycleTest`, `ResourceBookingTest` |
 | Approval | Re-check at approval; competing requests shown | Met | `ConflictTest` |
 | Approval | Rejection reason required | Met | `BookingLifecycleTest` |
 | Lifecycle | Valid transitions only; history kept | Met | `BookingStatus`, `BookingLifecycleTest` |
 | Lifecycle | Auto-complete past meetings | Met | `booking:complete-past`, test |
-| Calendar | Day / week / month / list / all-halls views, filters | Met (manual) | `calendar/index.tsx`; feed tested in `PagesTest` |
+| Calendar | Day / week / month / list / schedule views, filters | Met (manual) | `calendar/index.tsx`; feed tested in `PagesTest` |
 | Notifications | In-app + e-mail for request, approval, rejection, change, cancellation, closure | Met | `NotificationTest` |
 | Notifications | After commit, no duplicates, reminders once | Met | `NotificationTest` |
 | Reports | Summary, utilization, departments, users, operations, history | Met | `BookingReports`, `ReportsAndAuditTest` |
@@ -37,7 +38,7 @@ excluded by the brief.
 | Settings | Organization, booking rules, notifications, security | Met | `SettingsController`, `AdministrationTest` |
 | UI | Responsive, accessible labels, keyboard use | Met (manual) | no formal WCAG audit — see known limitations |
 | Docs | Install, user manual, admin guide, backup, deployment, limitations | Met | `README.md`, `docs/` |
-| Testing | Automated tests incl. PostgreSQL concurrency | Met | 77 Pest tests |
+| Testing | Automated tests incl. PostgreSQL concurrency | Met | `php artisan test` |
 | Testing | Browser end-to-end tests | Not met | manual checklist instead |
-| Integration | External calendar sync (Outlook/Google) | Not met | known limitations |
+| Integration | External calendars (Outlook/Google/Apple) | Partial | one way: invites and subscription links, `CalendarFeedTest`; no sync back |
 | Scope | SSO, payments, multi-tenancy, mobile app | Out of scope | brief exclusions |

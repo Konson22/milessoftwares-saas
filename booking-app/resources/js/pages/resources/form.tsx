@@ -9,6 +9,7 @@ import {
     Select,
     TextArea,
     TextInput,
+    ButtonLink,
 } from '@/components/ui';
 import { minutesLabel, WEEKDAYS } from '@/lib/format';
 import { appUrl } from '@/lib/url';
@@ -684,12 +685,9 @@ export default function ResourceForm({
                         <Button type="submit" disabled={form.processing}>
                             {resource ? 'Save resource' : 'Create resource'}
                         </Button>
-                        <Link
-                            href={back}
-                            className="inline-flex h-8 items-center border bg-white px-3 text-sm hover:bg-accent"
-                        >
+                        <ButtonLink href={back} variant="outline">
                             Cancel
-                        </Link>
+                        </ButtonLink>
                     </div>
                 </div>
             </form>

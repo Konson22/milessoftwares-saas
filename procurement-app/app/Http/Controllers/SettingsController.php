@@ -48,6 +48,12 @@ class SettingsController extends Controller
                 'order_terms' => $settings->order_terms ?? '',
                 'finance_bills_enabled' => $settings->finance_bills_enabled,
                 'finance_expense_account' => $settings->finance_expense_account ?? '',
+                // ADR-0044: the supplier portal, qualification and supplier pools.
+                'supplier_portal' => $settings->supplier_portal,
+                'supplier_self_registration' => $settings->supplier_self_registration,
+                'require_qualification' => $settings->require_qualification,
+                'qualification_months' => $settings->qualification_months,
+                'dps_enabled' => $settings->dps_enabled,
                 'method_limits' => collect(Sourcing::LABELS)->mapWithKeys(fn ($label, $method) => [
                     $method => ($limit = $settings->methodLimit($method)) === null ? '' : Money::major($limit, $base),
                 ]),
@@ -86,6 +92,11 @@ class SettingsController extends Controller
             'finance_bills_enabled' => ['required', 'boolean'],
             'finance_expense_account' => ['nullable', 'required_if_accepted:finance_bills_enabled', 'string', 'max:32'],
             'method_limits' => ['nullable', 'array'],
+            'supplier_portal' => ['sometimes', 'boolean'],
+            'supplier_self_registration' => ['sometimes', 'boolean'],
+            'require_qualification' => ['sometimes', 'boolean'],
+            'qualification_months' => ['sometimes', 'integer', 'min:1', 'max:60'],
+            'dps_enabled' => ['sometimes', 'boolean'],
             'method_limits.*' => ['nullable'],
         ], ['finance_expense_account.required_if_accepted' => 'Name the Finance expense account bills are charged to; without one Finance would post them to inventory.']);
 

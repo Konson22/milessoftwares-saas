@@ -155,6 +155,7 @@ final class Invoices
             'supplier_reference' => $invoice->number,
             'supplier_name' => $order->supplier->name,
             'supplier_id' => $order->supplier_id,
+            'purchase_order_id' => $order->id,
             'branch_id' => null,
             'currency' => $base,
             'total_minor' => $invoice->amount_base_minor,

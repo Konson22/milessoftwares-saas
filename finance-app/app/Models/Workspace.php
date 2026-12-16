@@ -16,8 +16,14 @@ use Miles\PlatformClient\Tenancy\BelongsToTenant;
  * @property string $timezone
  * @property bool $journal_approval manual journals need a second person's approval
  * @property int|null $journal_approval_threshold_minor only from this total up (null: all)
+ * @property bool $bill_approval bills entered by hand wait for approval before they are recorded
+ * @property int|null $bill_approval_threshold_minor only from this total up, books' currency (null: all)
  * @property int|null $payment_approval_threshold_minor below this, payments need no approval (null: all do)
  * @property bool $payment_review requests are reviewed before approval
+ * @property list<string>|null $dimensions optional dimensions switched on (DimensionValue::OPTIONAL)
+ * @property bool $budget_control spending over budget needs an override (App\Finance\BudgetControl)
+ * @property bool $budget_approval budgets need someone else's approval before they count (App\Finance\BudgetApprovals)
+ * @property bool $bank_adjustment_approval statement lines entered in the books need someone else's approval (App\Finance\Reconciliation)
  * @property int|null $petty_cash_max_minor the most one petty cash voucher may be (null: none may be recorded)
  */
 class Workspace extends Model
@@ -32,9 +38,15 @@ class Workspace extends Model
         return [
             'journal_approval' => 'boolean',
             'journal_approval_threshold_minor' => 'integer',
+            'bill_approval' => 'boolean',
+            'bill_approval_threshold_minor' => 'integer',
             'payment_approval_threshold_minor' => 'integer',
             'payment_review' => 'boolean',
             'petty_cash_max_minor' => 'integer',
+            'budget_control' => 'boolean',
+            'budget_approval' => 'boolean',
+            'bank_adjustment_approval' => 'boolean',
+            'dimensions' => 'array',
         ];
     }
 

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState, type ReactNode } from 'react';
 import {
     Area,
     AreaChart,
@@ -10,8 +10,8 @@ import {
     Tooltip,
     XAxis,
     YAxis,
-} from "recharts";
-import { cn } from "@miles/ui/lib/utils";
+} from 'recharts';
+import { cn } from '@miles/ui/lib/utils';
 
 /**
  * The overview's charts. Colours come from the --viz-* tokens in app.css:
@@ -19,8 +19,8 @@ import { cn } from "@miles/ui/lib/utils";
  * every chart, and text never wears a series colour.
  */
 
-const SLOTS = ["var(--viz-1)", "var(--viz-2)", "var(--viz-3)", "var(--viz-4)"];
-const OTHER = "var(--viz-axis)";
+const SLOTS = ['var(--viz-1)', 'var(--viz-2)', 'var(--viz-3)', 'var(--viz-4)'];
+const OTHER = 'var(--viz-axis)';
 
 export type Day = {
     date: string;
@@ -42,25 +42,25 @@ export function gradeColors(names: string[]): Record<string, string> {
 
 /** "3 Nov" from "2026-11-03", read as a calendar date (no time zone shift). */
 export function shortDate(date: string): string {
-    const [y, m, d] = date.split("-").map(Number);
+    const [y, m, d] = date.split('-').map(Number);
 
     return new Date(y, m - 1, d).toLocaleDateString([], {
-        day: "numeric",
-        month: "short",
+        day: 'numeric',
+        month: 'short',
     });
 }
 
 /** Axis ticks: 0 / 500K / 1.2M in major units. */
 function compact(minor: number): string {
     return new Intl.NumberFormat(undefined, {
-        notation: "compact",
+        notation: 'compact',
         maximumFractionDigits: 1,
     }).format(minor / 100);
 }
 
 const axis = {
-    stroke: "var(--viz-grid)",
-    tick: { fill: "var(--viz-axis)", fontSize: 11 },
+    stroke: 'var(--viz-grid)',
+    tick: { fill: 'var(--viz-axis)', fontSize: 11 },
     tickLine: false,
 } as const;
 
@@ -93,8 +93,8 @@ function TooltipRow({
     return (
         <p
             className={cn(
-                "flex items-center justify-between gap-4 tabular-nums",
-                strong && "mt-1 border-t pt-1 font-semibold",
+                'flex items-center justify-between gap-4 tabular-nums',
+                strong && 'mt-1 border-t pt-1 font-semibold',
             )}
         >
             <span className="flex items-center gap-1.5 text-muted-foreground">
@@ -143,20 +143,20 @@ export function ViewToggle({
 }) {
     return (
         <div className="flex border text-xs" role="group" aria-label="View">
-            {(["Chart", "Table"] as const).map((label) => {
-                const on = (label === "Table") === table;
+            {(['Chart', 'Table'] as const).map((label) => {
+                const on = (label === 'Table') === table;
 
                 return (
                     <button
                         key={label}
                         type="button"
                         aria-pressed={on}
-                        onClick={() => onChange(label === "Table")}
+                        onClick={() => onChange(label === 'Table')}
                         className={cn(
-                            "px-2 py-1 font-medium",
+                            'px-2 py-1 font-medium',
                             on
-                                ? "bg-foreground text-background"
-                                : "text-muted-foreground hover:bg-muted",
+                                ? 'bg-foreground text-background'
+                                : 'text-muted-foreground hover:bg-muted',
                         )}
                     >
                         {label}
@@ -215,32 +215,25 @@ export function SalesTrend({
                 <Empty>No posted sales in these days.</Empty>
             ) : table ? (
                 <div className="max-h-72 overflow-auto">
-                    <table className="w-full text-right text-sm tabular-nums">
-                        <thead className="sticky top-0 bg-card text-xs text-muted-foreground">
+                    <table className="data-table text-right tabular-nums">
+                        <thead className="sticky top-0">
                             <tr>
-                                <th className="py-1.5 text-left font-medium">
-                                    Day
-                                </th>
+                                <th className="text-left">Day</th>
                                 {names.map((name) => (
-                                    <th
-                                        key={name}
-                                        className="py-1.5 font-medium"
-                                    >
-                                        {name}
-                                    </th>
+                                    <th key={name}>{name}</th>
                                 ))}
-                                <th className="py-1.5 font-medium">Litres</th>
-                                <th className="py-1.5 font-medium">Total</th>
+                                <th>Litres</th>
+                                <th>Total</th>
                             </tr>
                         </thead>
                         <tbody>
                             {[...series].reverse().map((day) => (
-                                <tr key={day.date} className="border-t">
-                                    <td className="py-1.5 text-left">
+                                <tr key={day.date}>
+                                    <td className="text-left">
                                         {shortDate(day.date)}
                                     </td>
                                     {names.map((name) => (
-                                        <td key={name} className="py-1.5">
+                                        <td key={name}>
                                             {money(
                                                 day.grades?.find(
                                                     (g) => g.name === name,
@@ -248,8 +241,8 @@ export function SalesTrend({
                                             )}
                                         </td>
                                     ))}
-                                    <td className="py-1.5">{day.litres} L</td>
-                                    <td className="py-1.5 font-medium">
+                                    <td>{day.litres} L</td>
+                                    <td className="font-medium">
                                         {money(day.totalMinor)}
                                     </td>
                                 </tr>
@@ -286,7 +279,7 @@ export function SalesTrend({
                                 {...axis}
                             />
                             <Tooltip
-                                cursor={{ fill: "var(--muted)", opacity: 0.6 }}
+                                cursor={{ fill: 'var(--muted)', opacity: 0.6 }}
                                 content={({ active, payload }) => {
                                     const day = payload?.[0]?.payload as
                                         | (Day & { inRange: boolean })
@@ -347,10 +340,10 @@ export function SalesTrend({
 /** Sales by hour of day across the range: one series, so no legend. */
 /** Parts of the forecourt day; hours outside them count as night. */
 const DAYPARTS = [
-    { name: "Early morning", from: 5, to: 9 },
-    { name: "Late morning", from: 9, to: 12 },
-    { name: "Afternoon", from: 12, to: 16 },
-    { name: "Evening", from: 16, to: 20 },
+    { name: 'Early morning', from: 5, to: 9 },
+    { name: 'Late morning', from: 9, to: 12 },
+    { name: 'Afternoon', from: 12, to: 16 },
+    { name: 'Evening', from: 16, to: 20 },
 ] as const;
 
 /**
@@ -382,7 +375,7 @@ export function BusyHours({
     );
     const total = open.reduce((sum, hour) => sum + hour.totalMinor, 0);
     const count = open.reduce((sum, hour) => sum + hour.count, 0);
-    const label = (hour: number) => `${String(hour).padStart(2, "0")}:00`;
+    const label = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
     const span = (hour: number) => `${label(hour)} to ${label(hour + 1)}`;
 
     const parts = [
@@ -394,7 +387,7 @@ export function BusyHours({
             ),
         })),
         {
-            name: "Night",
+            name: 'Night',
             range: `${label(20)} to ${label(5)}`,
             hours: open.filter((hour) => hour.hour >= 20 || hour.hour < 5),
         },
@@ -461,13 +454,13 @@ export function BusyHours({
                                             width: `${part.share}%`,
                                             background:
                                                 part === top
-                                                    ? "var(--viz-2)"
-                                                    : "var(--viz-1)",
+                                                    ? 'var(--viz-2)'
+                                                    : 'var(--viz-1)',
                                         }}
                                     />
                                 </div>
                                 <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-                                    {part.range} · {money(part.amount)} ·{" "}
+                                    {part.range} · {money(part.amount)} ·{' '}
                                     {part.sales} sales
                                 </p>
                             </li>
@@ -480,31 +473,23 @@ export function BusyHours({
                         <Legend
                             items={[
                                 {
-                                    name: "Sales in the hour",
-                                    color: "var(--viz-1)",
+                                    name: 'Sales in the hour',
+                                    color: 'var(--viz-1)',
                                 },
-                                { name: "Busiest hour", color: "var(--viz-2)" },
+                                { name: 'Busiest hour', color: 'var(--viz-2)' },
                             ]}
                         />
                         <ViewToggle table={table} onChange={setTable} />
                     </div>
                     {table ? (
                         <div className="max-h-64 overflow-auto">
-                            <table className="w-full text-right text-sm tabular-nums">
-                                <thead className="sticky top-0 bg-card text-xs text-muted-foreground">
+                            <table className="data-table text-right tabular-nums">
+                                <thead className="sticky top-0">
                                     <tr>
-                                        <th className="py-1.5 text-left font-medium">
-                                            Hour
-                                        </th>
-                                        <th className="py-1.5 font-medium">
-                                            Sales
-                                        </th>
-                                        <th className="py-1.5 font-medium">
-                                            Amount
-                                        </th>
-                                        <th className="py-1.5 font-medium">
-                                            Share
-                                        </th>
+                                        <th className="text-left">Hour</th>
+                                        <th>Sales</th>
+                                        <th>Amount</th>
+                                        <th>Share</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -512,21 +497,17 @@ export function BusyHours({
                                         <tr
                                             key={hour.hour}
                                             className={cn(
-                                                "border-t",
+                                                'border-t',
                                                 hour.hour === peak.hour &&
-                                                    "font-semibold",
+                                                    'font-semibold',
                                             )}
                                         >
-                                            <td className="py-1.5 text-left">
+                                            <td className="text-left">
                                                 {span(hour.hour)}
                                             </td>
-                                            <td className="py-1.5">
-                                                {hour.count}
-                                            </td>
-                                            <td className="py-1.5">
-                                                {money(hour.totalMinor)}
-                                            </td>
-                                            <td className="py-1.5">
+                                            <td>{hour.count}</td>
+                                            <td>{money(hour.totalMinor)}</td>
+                                            <td>
                                                 {total > 0
                                                     ? Math.round(
                                                           (hour.totalMinor *
@@ -565,7 +546,7 @@ export function BusyHours({
                                     <XAxis
                                         dataKey="hour"
                                         tickFormatter={(hour: number) =>
-                                            String(hour).padStart(2, "0")
+                                            String(hour).padStart(2, '0')
                                         }
                                         interval={0}
                                         {...axis}
@@ -577,7 +558,7 @@ export function BusyHours({
                                         {...axis}
                                     />
                                     <Tooltip
-                                        cursor={{ fill: "var(--muted)" }}
+                                        cursor={{ fill: 'var(--muted)' }}
                                         content={({ active, payload }) => {
                                             const hour = payload?.[0]
                                                 ?.payload as Hour | undefined;
@@ -617,8 +598,8 @@ export function BusyHours({
                                                 key={hour.hour}
                                                 fill={
                                                     hour.hour === peak.hour
-                                                        ? "var(--viz-2)"
-                                                        : "var(--viz-1)"
+                                                        ? 'var(--viz-2)'
+                                                        : 'var(--viz-1)'
                                                 }
                                             />
                                         ))}
@@ -628,7 +609,7 @@ export function BusyHours({
                         </div>
                     )}
                     <p className="mt-2 text-xs text-muted-foreground tabular-nums">
-                        {count.toLocaleString()} sales worth {money(total)}{" "}
+                        {count.toLocaleString()} sales worth {money(total)}{' '}
                         between {label(first)} and {label(last + 1)}.
                     </p>
                 </div>
@@ -736,8 +717,8 @@ export function SegmentedBar({
                         <div
                             key={part.name}
                             className={cn(
-                                i === 0 && "rounded-l",
-                                i === shown.length - 1 && "rounded-r",
+                                i === 0 && 'rounded-l',
+                                i === shown.length - 1 && 'rounded-r',
                             )}
                             style={{
                                 background: part.color,

@@ -36,30 +36,23 @@ export function AttendantCashTable({ rows }: { rows: Row[] }) {
 
     return (
         <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-                <thead className="text-left text-muted-foreground">
+            <table className="data-table">
+                <thead>
                     <tr>
-                        <th className="py-1 pr-3">Attendant</th>
-                        <th className="py-1 pr-3">Currency</th>
-                        <th className="py-1 pr-3 text-right">Cash sold</th>
-                        <th className="py-1 pr-3 text-right">Handed in</th>
-                        <th className="py-1 pr-3 text-right">
-                            Counted at closing
-                        </th>
-                        <th className="py-1 pr-3 text-right">Short at count</th>
-                        <th className="py-1 pr-3 text-right">
-                            Not accounted for
-                        </th>
+                        <th>Attendant</th>
+                        <th>Currency</th>
+                        <th className="text-right">Cash sold</th>
+                        <th className="text-right">Handed in</th>
+                        <th className="text-right">Counted at closing</th>
+                        <th className="text-right">Short at count</th>
+                        <th className="text-right">Not accounted for</th>
                     </tr>
                 </thead>
                 <tbody>
                     {rows.flatMap((row) =>
                         row.currencies.map((line, index) => (
-                            <tr
-                                key={`${row.attendantId}-${line.currency}`}
-                                className="border-t"
-                            >
-                                <td className="py-1 pr-3">
+                            <tr key={`${row.attendantId}-${line.currency}`}>
+                                <td>
                                     {index === 0 && (
                                         <>
                                             <span className="font-medium">
@@ -74,20 +67,20 @@ export function AttendantCashTable({ rows }: { rows: Row[] }) {
                                         </>
                                     )}
                                 </td>
-                                <td className="py-1 pr-3">{line.currency}</td>
-                                <td className="py-1 pr-3 text-right">
+                                <td>{line.currency}</td>
+                                <td className="text-right">
                                     {money(line.cashSoldMinor, line.currency)}
                                 </td>
-                                <td className="py-1 pr-3 text-right">
+                                <td className="text-right">
                                     {money(line.handedInMinor, line.currency)}
                                 </td>
-                                <td className="py-1 pr-3 text-right">
+                                <td className="text-right">
                                     {money(
                                         line.countedAtCloseMinor,
                                         line.currency,
                                     )}
                                 </td>
-                                <td className="py-1 pr-3 text-right">
+                                <td className="text-right">
                                     {line.shortMinor > 0
                                         ? money(line.shortMinor, line.currency)
                                         : '—'}

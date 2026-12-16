@@ -9,6 +9,7 @@ export function Field({
     label,
     error,
     hint,
+    required,
     className,
     children,
 }: {
@@ -16,16 +17,29 @@ export function Field({
     label: string;
     error?: string;
     hint?: string;
+    /** Marks the label; the control still carries its own `required`. */
+    required?: boolean;
     className?: string;
     children: ReactNode;
 }) {
     return (
         <div className={cn('grid content-start gap-1.5', className)}>
-            <Label htmlFor={id}>{label}</Label>
+            <Label htmlFor={id} className="text-xs font-medium">
+                {label}
+                {required && (
+                    <span className="text-[var(--status-danger)]" aria-hidden>
+                        *
+                    </span>
+                )}
+            </Label>
             {children}
             {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
             {error && (
-                <p id={`${id}-error`} className="text-sm text-destructive">
+                <p
+                    id={`${id}-error`}
+                    role="alert"
+                    className="text-xs text-[var(--status-danger)]"
+                >
                     {error}
                 </p>
             )}
@@ -43,7 +57,7 @@ export function Select({
     return (
         <select
             className={cn(
-                'flex h-8 w-full min-w-0 border border-input bg-card px-2 py-1 text-base outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 md:text-sm',
+                'flex h-8 w-full min-w-0 border border-input bg-card px-2 py-1 text-base outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring md:text-sm',
                 className,
             )}
             {...props}

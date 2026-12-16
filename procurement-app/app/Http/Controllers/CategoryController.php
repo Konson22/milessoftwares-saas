@@ -27,6 +27,7 @@ class CategoryController extends Controller
                 'id' => $c->id, 'name' => $c->name, 'path' => $c->path(), 'parentId' => $c->parent_id, 'code' => $c->code,
                 'kind' => $c->kind, 'kindLabel' => ProcurementCategory::KINDS[$c->kind] ?? $c->kind, 'description' => $c->description,
                 'active' => $c->active, 'needsReview' => $c->needs_review, 'suppliers' => (int) ($suppliers[$c->id] ?? 0),
+                'sensitive' => (bool) $c->getAttribute('sensitive'),
             ])->all(),
             'kinds' => collect(ProcurementCategory::KINDS)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values()->all(),
             'canManage' => Gate::allows('procurement.suppliers.manage'),
@@ -57,6 +58,7 @@ class CategoryController extends Controller
             'kind' => ['nullable', Rule::in(array_keys(ProcurementCategory::KINDS))],
             'description' => ['nullable', 'string', 'max:2000'],
             'active' => ['boolean'],
+            'sensitive' => ['boolean'],
         ]);
     }
 }

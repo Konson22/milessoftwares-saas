@@ -55,6 +55,7 @@ export default function ProductLayout({ children }: PropsWithChildren) {
     return (
         <>
             <AppShell
+                expanded
                 flash={flash.success}
                 crumbs={crumbsFor(
                     { label: product.name, href: home().url },

@@ -5,6 +5,7 @@ namespace App\Procurement;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Procurement\Models\Award;
+use App\Procurement\Models\FrameworkAgreement;
 use App\Procurement\Models\PurchaseOrder;
 use App\Procurement\Models\PurchaseOrderLine;
 use App\Procurement\Models\PurchaseOrderRevision;
@@ -13,6 +14,7 @@ use App\Procurement\Models\Requisition;
 use App\Procurement\Models\SourcingItem;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Miles\PlatformClient\Events\Outbox;
 
 /**
  * Purchase orders (ADR-0023 §3). Raised from an approved award (prices are
@@ -100,6 +102,33 @@ final class Orders
     }
 
     /**
+     * A call-off (ADR-0044 Phase 6): an approved requisition ordered under an
+     * active framework agreement, at its prices and within its ceiling.
+     *
+     * @param  array<string, mixed>  $data  lines[{framework_item_id, quantity, requisition_line_id?}]
+     */
+    public static function callOff(FrameworkAgreement $agreement, Requisition $requisition, array $data, User $by): PurchaseOrder
+    {
+        return DB::transaction(function () use ($agreement, $requisition, $data, $by) {
+            $agreement = FrameworkAgreement::query()->lockForUpdate()->with('supplier')->findOrFail($agreement->id);
+            Frameworks::requireCallable($agreement);
+            $requisition = Requisition::query()->lockForUpdate()->with('lines')->findOrFail($requisition->id);
+            Requisitions::requireBuyable($requisition);
+
+            $order = self::newOrder($requisition, $agreement->supplier_id, 'framework', $agreement->currency, Money::rate($agreement->currency), $data, $by, [
+                'framework_agreement_id' => $agreement->id,
+                'payment_terms' => $data['payment_terms'] ?? $agreement->terms,
+            ]);
+            self::writeLines($order, Frameworks::priceLines($agreement, (array) ($data['lines'] ?? [])), $requisition);
+            self::total($order, 0, ...array_slice(self::extras($data, $agreement->currency), 1));
+            Frameworks::requireWithinCeiling($agreement, $order);
+            AuditTrail::record('order.created', $order->load('supplier'), $by, ['method' => 'Call-off', 'agreement' => $agreement->number, 'total' => Money::format($order->total_minor, $order->currency)]);
+
+            return $order;
+        });
+    }
+
+    /**
      * Changes a draft: header always; lines on a direct order or an
      * amendment (an awarded first revision keeps the awarded prices).
      *
@@ -118,7 +147,13 @@ final class Orders
                 'notes' => $data['notes'] ?? null,
             ])->save();
 
-            if (isset($data['lines']) && ($order->award_id === null || $order->revision > 1)) {
+            if (isset($data['lines']) && $order->framework_agreement_id !== null) {
+                // ADR-0044: a call-off stays at the agreement's prices and within its ceiling.
+                $agreement = FrameworkAgreement::query()->findOrFail($order->framework_agreement_id);
+                self::writeLines($order, Frameworks::priceLines($agreement, (array) $data['lines']), $order->requisition, self::accepted($order));
+                self::total($order, 0, ...array_slice(self::extras($data, $order->currency), 1));
+                Frameworks::requireWithinCeiling($agreement, $order);
+            } elseif (isset($data['lines']) && ($order->award_id === null || $order->revision > 1)) {
                 $received = self::accepted($order);
                 self::writeLines($order, (array) $data['lines'], $order->requisition, $received);
                 self::total($order, ...self::extras($data, $order->currency));
@@ -177,6 +212,13 @@ final class Orders
             $received = self::accepted($order);
             $order->forceFill(['status' => $received === [] ? 'issued' : self::receivedStatus($order), 'issued_at' => now()])->save();
             AuditTrail::record('order.issued', $order, $by, ['revision' => $order->revision]);
+            self::toFinance($order, 'committed', [
+                'supplier_name' => $order->supplier->name,
+                'issued_on' => now()->toDateString(),
+                'currency' => Money::base(),
+                'total_minor' => $order->total_base_minor,
+                'expense_account' => Workspace::settings()->finance_expense_account,
+            ]);
         });
     }
 
@@ -207,6 +249,9 @@ final class Orders
                 'reason' => $reason,
                 'created_by' => $by->id,
             ]);
+            if (in_array($order->status, ['issued', 'partially_received'], true)) {
+                self::toFinance($order, 'released', ['released_on' => now()->toDateString(), 'reason' => 'amended']);
+            }
             $order->forceFill(['status' => 'draft', 'revision' => $order->revision + 1, 'approved_at' => null, 'status_reason' => $reason])->save();
             AuditTrail::record('order.amended', $order, $by, ['reason' => $reason, 'revision' => $order->revision]);
         });
@@ -225,6 +270,9 @@ final class Orders
             }
 
             Approvals::withdraw('order', $order);
+            if ($order->status === 'issued') {
+                self::toFinance($order, 'released', ['released_on' => now()->toDateString(), 'reason' => 'cancelled']);
+            }
             $order->forceFill(['status' => 'cancelled', 'status_reason' => $reason])->save();
             AuditTrail::record('order.cancelled', $order, $by, ['reason' => $reason]);
         });
@@ -244,10 +292,31 @@ final class Orders
             }
 
             $short = $order->status === 'partially_received';
+            self::toFinance($order, 'released', ['released_on' => now()->toDateString(), 'reason' => 'closed']);
             $order->forceFill(['status' => 'closed', 'closed_at' => now(), 'status_reason' => $reason])->save();
             AuditTrail::record('order.closed', $order, $by, ['reason' => $reason, 'short' => $short ? 'yes' : null]);
             Requisitions::closeIfDone($order->requisition_id, $by);
         });
+    }
+
+    /**
+     * With Finance connected (the same setting as bills), an issued order is
+     * committed against Finance's budgets until billed, and released when it
+     * is amended, cancelled or closed. Keyed by order, revision and step, so
+     * Finance takes each once; Finance ignores an older revision arriving late.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private static function toFinance(PurchaseOrder $order, string $step, array $payload): void
+    {
+        if (! Workspace::settings()->finance_bills_enabled) {
+            return;
+        }
+        app(Outbox::class)->record('finance', "finance.purchase_order.{$step}", 1, "purchase_order:{$order->id}:r{$order->revision}:{$step}".($step === 'released' ? ":{$payload['reason']}" : ''), [
+            'order_id' => $order->id,
+            'order_number' => $order->number,
+            'revision' => $order->revision,
+        ] + $payload);
     }
 
     /**

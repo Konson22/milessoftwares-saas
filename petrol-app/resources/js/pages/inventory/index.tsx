@@ -2,11 +2,11 @@ import { Head, usePage } from '@inertiajs/react';
 import { AlertTriangle, Droplets, Package, Truck } from 'lucide-react';
 import { useState } from 'react';
 import { EmptyState } from '@miles/ui/components/empty-state';
-import { PageHeader } from '@miles/ui/components/page-header';
+import { PageHeader } from '@/components/page-header';
 import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
 import { SearchField } from '@miles/ui/components/search-field';
-import { StatCard } from '@miles/ui/components/stat-card';
-import { StatusBadge } from '@miles/ui/components/status-badge';
+import { StatCard } from '@/components/stat-card';
+import { StatusBadge } from '@/components/status-badge';
 import { cn } from '@miles/ui/lib/utils';
 import { Select } from '@/components/field';
 import { formatMoney } from '@/lib/money';
@@ -274,39 +274,26 @@ export default function Inventory({
                             </PanelBody>
                         ) : (
                             <div className="overflow-x-auto">
-                                <table className="w-full text-left text-sm">
-                                    <thead className="border-b text-xs text-muted-foreground">
+                                <table className="data-table">
+                                    <thead>
                                         <tr>
-                                            <th className="px-3 py-2 font-medium">
-                                                Station
-                                            </th>
-                                            <th className="px-3 py-2 font-medium">
-                                                Tank
-                                            </th>
-                                            <th className="px-3 py-2 font-medium">
-                                                Fuel
-                                            </th>
-                                            <th className="px-3 py-2 font-medium">
-                                                Level
-                                            </th>
-                                            <th className="px-3 py-2 text-right font-medium">
+                                            <th>Station</th>
+                                            <th>Tank</th>
+                                            <th>Fuel</th>
+                                            <th>Level</th>
+                                            <th className="text-right">
                                                 Litres
                                             </th>
-                                            <th className="px-3 py-2 text-right font-medium">
+                                            <th className="text-right">
                                                 Value
                                             </th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {tanks.map((tank) => (
-                                            <tr
-                                                key={tank.id}
-                                                className="border-b last:border-0"
-                                            >
-                                                <td className="px-3 py-2">
-                                                    {tank.station}
-                                                </td>
-                                                <td className="px-3 py-2">
+                                            <tr key={tank.id}>
+                                                <td>{tank.station}</td>
+                                                <td>
                                                     <span className="font-medium">
                                                         {tank.code}
                                                     </span>{' '}
@@ -314,10 +301,8 @@ export default function Inventory({
                                                         {tank.name}
                                                     </span>
                                                 </td>
-                                                <td className="px-3 py-2">
-                                                    {tank.product}
-                                                </td>
-                                                <td className="px-3 py-2">
+                                                <td>{tank.product}</td>
+                                                <td>
                                                     <div className="flex items-center gap-2">
                                                         <div className="w-24">
                                                             <Bar
@@ -342,7 +327,7 @@ export default function Inventory({
                                                         )}
                                                     </div>
                                                 </td>
-                                                <td className="px-3 py-2 text-right tabular-nums">
+                                                <td className="text-right tabular-nums">
                                                     {amount(tank.quantity)}
                                                     <span className="text-xs text-muted-foreground">
                                                         {' '}
@@ -350,7 +335,7 @@ export default function Inventory({
                                                         {amount(tank.capacity)}
                                                     </span>
                                                 </td>
-                                                <td className="px-3 py-2 text-right tabular-nums">
+                                                <td className="text-right tabular-nums">
                                                     {money(tank.valueMinor)}
                                                 </td>
                                             </tr>
@@ -382,33 +367,22 @@ export default function Inventory({
                         </PanelBody>
                     ) : (
                         <div className="overflow-x-auto">
-                            <table className="w-full text-left text-sm">
-                                <thead className="border-b text-xs text-muted-foreground">
+                            <table className="data-table">
+                                <thead>
                                     <tr>
-                                        <th className="px-3 py-2 font-medium">
-                                            Item
-                                        </th>
-                                        <th className="px-3 py-2 font-medium">
-                                            By station
-                                        </th>
-                                        <th className="px-3 py-2 text-right font-medium">
-                                            Total
-                                        </th>
-                                        <th className="px-3 py-2 text-right font-medium">
+                                        <th>Item</th>
+                                        <th>By station</th>
+                                        <th className="text-right">Total</th>
+                                        <th className="text-right">
                                             Reorder at
                                         </th>
-                                        <th className="px-3 py-2 text-right font-medium">
-                                            Value
-                                        </th>
+                                        <th className="text-right">Value</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {items.map((item) => (
-                                        <tr
-                                            key={item.id}
-                                            className="border-b align-top last:border-0"
-                                        >
-                                            <td className="px-3 py-2">
+                                        <tr key={item.id} className="align-top">
+                                            <td>
                                                 <p className="font-medium">
                                                     {item.name}
                                                 </p>
@@ -416,7 +390,7 @@ export default function Inventory({
                                                     {item.code}
                                                 </p>
                                             </td>
-                                            <td className="px-3 py-2">
+                                            <td>
                                                 <div className="flex flex-wrap gap-1">
                                                     {item.byStation.map(
                                                         (row) => (
@@ -439,18 +413,18 @@ export default function Inventory({
                                                     )}
                                                 </div>
                                             </td>
-                                            <td className="px-3 py-2 text-right tabular-nums">
+                                            <td className="text-right tabular-nums">
                                                 {amount(item.quantity)}{' '}
                                                 <span className="text-xs text-muted-foreground">
                                                     {item.unit}
                                                 </span>
                                             </td>
-                                            <td className="px-3 py-2 text-right text-muted-foreground tabular-nums">
+                                            <td className="text-right text-muted-foreground tabular-nums">
                                                 {item.reorder === null
                                                     ? '—'
                                                     : amount(item.reorder)}
                                             </td>
-                                            <td className="px-3 py-2 text-right tabular-nums">
+                                            <td className="text-right tabular-nums">
                                                 {money(item.valueMinor)}
                                             </td>
                                         </tr>

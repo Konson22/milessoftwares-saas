@@ -24,7 +24,7 @@ php artisan queue:restart
 - Cron: `* * * * * php /path/artisan schedule:run >> /dev/null 2>&1`.
 - The database user needs ownership of the schema for migrations; the migration runs
   `CREATE EXTENSION IF NOT EXISTS btree_gist` (superuser once, or pre-create it).
-- Storage: `storage/app/private` holds hall photos and each workspace's logo; back it up.
+- Storage: `storage/app/private` holds resource photos and each workspace's logo; back it up.
 
 ## Backup
 

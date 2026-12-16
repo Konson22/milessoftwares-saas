@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { PageHeader } from '@miles/ui/components/page-header';
+import { PageHeader } from '@/components/page-header';
 import { Panel, PanelBody } from '@miles/ui/components/panel';
 import { useMoney } from '@/lib/use-money';
 import { show } from '@/routes/shifts';

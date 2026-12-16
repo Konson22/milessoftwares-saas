@@ -16,6 +16,9 @@ class AppServiceProvider extends ServiceProvider
     {
         // What the platform's provisioning call sets up for a new workspace.
         $this->app->bind(ProvisionsTenants::class, SetUpWorkspace::class);
+
+        // ADR-0044: people acting for suppliers sign in on their own guard, never as members.
+        config(['auth.guards.supplier' => ['driver' => 'session', 'provider' => 'users']]);
     }
 
     public function boot(): void

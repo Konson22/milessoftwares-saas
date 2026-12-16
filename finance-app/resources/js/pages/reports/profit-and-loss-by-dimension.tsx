@@ -28,7 +28,8 @@ type Row = {
 type Props = {
     from: string;
     to: string;
-    by: 'cost_centre' | 'project';
+    by: string;
+    kinds: { kind: string; label: string }[];
     columns: { id: string; label: string }[];
     revenue: Row[];
     expenses: Row[];
@@ -40,16 +41,15 @@ type Props = {
     profitMinor: number;
 };
 
-const KINDS = { cost_centre: 'Cost centre', project: 'Project' } as const;
-
 /**
- * Profit and loss with a column per cost centre or project; the total
+ * Profit and loss with a column per value of a dimension; the total
  * column is the plain profit and loss.
  */
 export default function ProfitAndLossByDimension({
     from,
     to,
     by,
+    kinds,
     columns,
     revenue,
     expenses,
@@ -61,7 +61,8 @@ export default function ProfitAndLossByDimension({
     profitMinor,
 }: Props) {
     const span = columns.length + 2;
-    const filterKey = by === 'project' ? 'project' : 'cost_centre';
+    const filterKey = by;
+    const kindLabel = kinds.find((kind) => kind.kind === by)?.label ?? by;
 
     const totalRow = (
         label: string,
@@ -122,9 +123,9 @@ export default function ProfitAndLossByDimension({
 
     return (
         <>
-            <Head title={`P&L by ${KINDS[by].toLowerCase()}`} />
+            <Head title={`P&L by ${kindLabel.toLowerCase()}`} />
             <PageHeader
-                title={`Profit & loss by ${KINDS[by].toLowerCase()}`}
+                title={`Profit & loss by ${kindLabel.toLowerCase()}`}
                 description={`${from} to ${to}`}
             />
             <Panel>
@@ -141,8 +142,11 @@ export default function ProfitAndLossByDimension({
                                 defaultValue={by}
                                 className="w-40"
                             >
-                                <option value="cost_centre">Cost centre</option>
-                                <option value="project">Project</option>
+                                {kinds.map((kind) => (
+                                    <option key={kind.kind} value={kind.kind}>
+                                        {kind.label}
+                                    </option>
+                                ))}
                             </Select>
                         </label>
                     </PeriodFilter>

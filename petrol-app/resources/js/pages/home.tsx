@@ -8,8 +8,8 @@ import {
     Truck,
     Users,
 } from 'lucide-react';
-import { PageHeader } from '@miles/ui/components/page-header';
-import { StatCard } from '@miles/ui/components/stat-card';
+import { PageHeader } from '@/components/page-header';
+import { StatCard } from '@/components/stat-card';
 import { cn } from '@miles/ui/lib/utils';
 import { formatMoney } from '@/lib/money';
 import { useMoney } from '@/lib/use-money';

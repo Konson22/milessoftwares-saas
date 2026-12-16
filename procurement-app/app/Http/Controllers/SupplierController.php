@@ -7,7 +7,10 @@ use App\Procurement\Categories;
 use App\Procurement\Models\PurchaseOrder;
 use App\Procurement\Models\Quotation;
 use App\Procurement\Models\Supplier;
+use App\Procurement\Models\SupplierContact;
+use App\Procurement\Models\SupplierPoolMember;
 use App\Procurement\SupplierDocuments;
+use App\Procurement\SupplierPortal;
 use App\Procurement\Suppliers;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -89,7 +92,43 @@ class SupplierController extends Controller
             'documentTypes' => SupplierDocuments::types(true)->map(fn ($t) => ['value' => $t->id, 'label' => $t->name, 'expires' => $t->expires])->all(),
             'types' => Supplier::TYPES,
             'canManage' => Gate::allows('procurement.suppliers.manage'),
+            // ADR-0044: portal access, qualification and declarations.
+            'portal' => [
+                'enabled' => SupplierPortal::enabled(),
+                'registeredVia' => $supplier->registered_via,
+                'qualification' => $supplier->qualification, 'qualifiedUntil' => self::date($supplier->qualified_until),
+                'qualificationNote' => $supplier->qualification_note,
+                'qualificationDecidedBy' => $supplier->qualification_decided_by !== null ? User::query()->whereKey($supplier->qualification_decided_by)->value('name') : null,
+                'declarations' => $supplier->declarations,
+                'contacts' => SupplierContact::query()->where('supplier_id', $supplier->id)->orderBy('email')->get()
+                    ->map(fn (SupplierContact $c) => ['id' => $c->id, 'email' => $c->email, 'name' => $c->name, 'role' => $c->role, 'status' => $c->status])->all(),
+                'pools' => SupplierPoolMember::query()->with('pool')->where('supplier_id', $supplier->id)->get()
+                    ->map(fn (SupplierPoolMember $m) => ['poolId' => $m->pool_id, 'pool' => $m->pool->name, 'status' => $m->status])->all(),
+            ],
         ]);
+    }
+
+    public function inviteContact(Request $request, Supplier $supplier): RedirectResponse
+    {
+        $data = $request->validate(['email' => ['required', 'email', 'max:255'], 'name' => ['nullable', 'string', 'max:255'], 'role' => ['required', Rule::in(array_keys(SupplierContact::ROLES))]]);
+        SupplierPortal::invite($supplier, $data['email'], $data['name'] ?? null, $data['role'], $this->user());
+
+        return back()->with('success', "Invitation sent to {$data['email']}.");
+    }
+
+    public function revokeContact(Supplier $supplier, string $contact): RedirectResponse
+    {
+        SupplierPortal::revoke(SupplierContact::query()->where('supplier_id', $supplier->id)->findOrFail($contact), $this->user());
+
+        return back()->with('success', 'Portal access removed.');
+    }
+
+    public function qualification(Request $request, Supplier $supplier): RedirectResponse
+    {
+        $data = $request->validate(['decision' => ['required', 'in:qualified,rejected'], 'note' => ['nullable', 'string', 'max:2000']]);
+        SupplierPortal::decide($supplier, $data['decision'], $data['note'] ?? null, $this->user());
+
+        return back()->with('success', $data['decision'] === 'qualified' ? 'Qualified.' : 'Not qualified; the supplier is told.');
     }
 
     public function update(Request $request, Supplier $supplier): RedirectResponse

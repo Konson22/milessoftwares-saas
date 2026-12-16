@@ -1,4 +1,4 @@
-import { Form, Head, Link, router, usePage } from "@inertiajs/react";
+import { Form, Head, Link, router, usePage } from '@inertiajs/react';
 import {
     ArrowRight,
     CircleCheck,
@@ -11,8 +11,8 @@ import {
     Users,
     Wallet,
     XCircle,
-} from "lucide-react";
-import { useState, type ReactNode } from "react";
+} from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import {
     Bar,
     BarChart,
@@ -23,30 +23,30 @@ import {
     Tooltip,
     XAxis,
     YAxis,
-} from "recharts";
-import { PageHeader } from "@miles/ui/components/page-header";
-import { Panel, PanelBody, PanelHeader } from "@miles/ui/components/panel";
-import { StatusBadge } from "@miles/ui/components/status-badge";
-import { Button } from "@miles/ui/components/ui/button";
-import { Input } from "@miles/ui/components/ui/input";
-import { cn } from "@miles/ui/lib/utils";
-import { Field, Select } from "@/components/field";
-import { useMoney } from "@/lib/use-money";
-import { index, show, store } from "@/routes/shifts";
-import { Empty, shortDate, ViewToggle } from "../overview/charts";
+} from 'recharts';
+import { PageHeader } from '@/components/page-header';
+import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
+import { StatusBadge } from '@/components/status-badge';
+import { Button } from '@miles/ui/components/ui/button';
+import { Input } from '@miles/ui/components/ui/input';
+import { cn } from '@miles/ui/lib/utils';
+import { Field, Select } from '@/components/field';
+import { useMoney } from '@/lib/use-money';
+import { index, show, store } from '@/routes/shifts';
+import { Empty, shortDate, ViewToggle } from '../overview/charts';
 
 type Status =
-    "open" | "closing_submitted" | "under_review" | "approved" | "rejected";
+    'open' | 'closing_submitted' | 'under_review' | 'approved' | 'rejected';
 
 const STATUS: Record<
     Status,
-    { label: string; tone: "info" | "warning" | "success" | "danger" }
+    { label: string; tone: 'info' | 'warning' | 'success' | 'danger' }
 > = {
-    open: { label: "Open", tone: "info" },
-    closing_submitted: { label: "Submitted", tone: "warning" },
-    under_review: { label: "Under review", tone: "warning" },
-    approved: { label: "Approved", tone: "success" },
-    rejected: { label: "Rejected", tone: "danger" },
+    open: { label: 'Open', tone: 'info' },
+    closing_submitted: { label: 'Submitted', tone: 'warning' },
+    under_review: { label: 'Under review', tone: 'warning' },
+    approved: { label: 'Approved', tone: 'success' },
+    rejected: { label: 'Rejected', tone: 'danger' },
 };
 
 type Row = {
@@ -106,11 +106,11 @@ type Page<T> = {
 };
 
 const FILTERS = [
-    { value: "", label: "All" },
-    { value: "open", label: "Open" },
-    { value: "waiting", label: "To review" },
-    { value: "approved", label: "Approved" },
-    { value: "rejected", label: "Rejected" },
+    { value: '', label: 'All' },
+    { value: 'open', label: 'Open' },
+    { value: 'waiting', label: 'To review' },
+    { value: 'approved', label: 'Approved' },
+    { value: 'rejected', label: 'Rejected' },
 ];
 
 export default function Shifts({
@@ -183,13 +183,13 @@ export default function Shifts({
                     value={String(counts.waiting)}
                     note={
                         counts.waiting > 0
-                            ? "Closings to approve"
-                            : "Nothing waiting"
+                            ? 'Closings to approve'
+                            : 'Nothing waiting'
                     }
                     warn={counts.waiting > 0}
                     href={
                         counts.waiting > 0
-                            ? index({ query: { status: "waiting" } }).url
+                            ? index({ query: { status: 'waiting' } }).url
                             : undefined
                     }
                 />
@@ -206,18 +206,18 @@ export default function Shifts({
                     note={
                         short.length > 0
                             ? `${money(-short.reduce((sum, row) => sum + row.differenceMinor, 0))} short in all`
-                            : "None lately"
+                            : 'None lately'
                     }
                     bad={short.length > 0}
                 />
                 <Pulse
                     icon={net < 0 ? TrendingDown : TrendingUp}
                     label="Net difference"
-                    value={`${net > 0 ? "+" : ""}${money(net)}`}
+                    value={`${net > 0 ? '+' : ''}${money(net)}`}
                     note={
                         counts.rejected > 0
-                            ? `${counts.rejected} closing${counts.rejected === 1 ? "" : "s"} rejected`
-                            : "Counted minus expected"
+                            ? `${counts.rejected} closing${counts.rejected === 1 ? '' : 's'} rejected`
+                            : 'Counted minus expected'
                     }
                     bad={net < 0}
                 />
@@ -245,7 +245,7 @@ export default function Shifts({
                             key={filter.value}
                             size="sm"
                             variant={
-                                status === filter.value ? "default" : "ghost"
+                                status === filter.value ? 'default' : 'ghost'
                             }
                             aria-pressed={status === filter.value}
                             onClick={() =>
@@ -259,7 +259,7 @@ export default function Shifts({
                             }
                         >
                             {filter.label}
-                            {filter.value === "waiting" &&
+                            {filter.value === 'waiting' &&
                                 counts.waiting > 0 && (
                                     <span className="ml-1 rounded-full bg-amber-500 px-1.5 text-[10px] text-white">
                                         {counts.waiting}
@@ -269,7 +269,7 @@ export default function Shifts({
                     ))}
                     <span className="ml-auto text-xs text-muted-foreground tabular-nums">
                         {shifts.total.toLocaleString()} shift
-                        {shifts.total === 1 ? "" : "s"}
+                        {shifts.total === 1 ? '' : 's'}
                     </span>
                 </div>
 
@@ -279,8 +279,8 @@ export default function Shifts({
                     </div>
                 ) : (
                     <div className="overflow-x-auto">
-                        <table className="w-full text-sm">
-                            <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
+                        <table className="data-table">
+                            <thead>
                                 <tr>
                                     <Th>Shift</Th>
                                     <Th>Hours</Th>
@@ -297,7 +297,7 @@ export default function Shifts({
                                 {shifts.data.map((shift) => (
                                     <tr
                                         key={shift.id}
-                                        className="cursor-pointer border-b last:border-0 hover:bg-muted/40"
+                                        className="cursor-pointer"
                                         onClick={() =>
                                             router.visit(show(shift.id))
                                         }
@@ -316,15 +316,15 @@ export default function Shifts({
                                                 {longDate(shift.businessDate)}
                                                 {shift.schedule
                                                     ? ` · ${shift.schedule}`
-                                                    : ""}
+                                                    : ''}
                                             </span>
                                         </Td>
                                         <Td>
                                             <span className="tabular-nums">
-                                                {time(shift.openedAt)} –{" "}
+                                                {time(shift.openedAt)} –{' '}
                                                 {shift.closedAt
                                                     ? time(shift.closedAt)
-                                                    : "now"}
+                                                    : 'now'}
                                             </span>
                                             <span className="block text-xs text-muted-foreground">
                                                 {duration(
@@ -336,14 +336,14 @@ export default function Shifts({
                                         <Td>
                                             <span className="block text-xs">
                                                 <span className="text-muted-foreground">
-                                                    Opened{" "}
+                                                    Opened{' '}
                                                 </span>
-                                                {shift.openedBy ?? "—"}
+                                                {shift.openedBy ?? '—'}
                                             </span>
                                             {shift.approvedBy && (
                                                 <span className="block text-xs">
                                                     <span className="text-muted-foreground">
-                                                        Approved{" "}
+                                                        Approved{' '}
                                                     </span>
                                                     {shift.approvedBy}
                                                 </span>
@@ -366,12 +366,12 @@ export default function Shifts({
                                         </Td>
                                         <Td right>
                                             {shift.expectedMinor === null
-                                                ? "—"
+                                                ? '—'
                                                 : money(shift.expectedMinor)}
                                         </Td>
                                         <Td right>
                                             {shift.countedMinor === null
-                                                ? "—"
+                                                ? '—'
                                                 : money(shift.countedMinor)}
                                         </Td>
                                         <Td right>
@@ -387,7 +387,7 @@ export default function Shifts({
                                                 {STATUS[shift.status].label}
                                             </StatusBadge>
                                             {shift.reconciliation ===
-                                                "unreconciled" && (
+                                                'unreconciled' && (
                                                 <StatusBadge
                                                     tone="danger"
                                                     className="ml-1"
@@ -406,7 +406,7 @@ export default function Shifts({
                 {shifts.last_page > 1 && (
                     <div className="flex items-center justify-between gap-2 border-t px-3 py-2 text-xs text-muted-foreground">
                         <span className="tabular-nums">
-                            {shifts.from}–{shifts.to} of{" "}
+                            {shifts.from}–{shifts.to} of{' '}
                             {shifts.total.toLocaleString()}
                         </span>
                         <div className="flex items-center gap-1">
@@ -436,8 +436,8 @@ function CurrentShift({
     money: (minor: number) => string;
 }) {
     return (
-        <section className="border border-primary/30 bg-card">
-            <header className="flex flex-wrap items-center justify-between gap-3 border-b bg-primary/5 px-4 py-3">
+        <section className="border border-primary bg-card">
+            <header className="flex flex-wrap items-center justify-between gap-3 border-b bg-secondary px-4 py-3">
                 <div>
                     <p className="flex items-center gap-2 text-base font-semibold">
                         <span className="relative flex size-2.5">
@@ -453,7 +453,7 @@ function CurrentShift({
                     </p>
                     <p className="text-xs text-muted-foreground">
                         Opened {time(shift.openedAt)}
-                        {shift.openedBy ? ` by ${shift.openedBy}` : ""} ·
+                        {shift.openedBy ? ` by ${shift.openedBy}` : ''} ·
                         running {duration(shift.openedAt, null)}
                     </p>
                 </div>
@@ -486,7 +486,7 @@ function CurrentShift({
                     icon={Users}
                     label="Pumps staffed"
                     value={`${shift.pumpsStaffed} of ${shift.nozzles}`}
-                    note={`${shift.crew.length} attendant${shift.crew.length === 1 ? "" : "s"}`}
+                    note={`${shift.crew.length} attendant${shift.crew.length === 1 ? '' : 's'}`}
                     warn={shift.pumpsStaffed < shift.nozzles}
                 />
             </div>
@@ -502,7 +502,7 @@ function CurrentShift({
                             </span>
                             {person.name}
                             <span className="font-mono text-xs text-muted-foreground">
-                                {person.nozzles.join(", ")}
+                                {person.nozzles.join(', ')}
                             </span>
                         </li>
                     ))}
@@ -538,9 +538,8 @@ function OpenShift({
             />
             {carried.length > 0 && (
                 <p className="px-4 pt-3 text-sm">
-                    The last closing left {carried.join(" and ")} in the
-                    drawer. Count it and enter what you find; a difference is
-                    flagged.
+                    The last closing left {carried.join(' and ')} in the drawer.
+                    Count it and enter what you find; a difference is flagged.
                 </p>
             )}
             <PanelBody>
@@ -628,8 +627,8 @@ function Differences({
         return <Empty>No approved closings yet.</Empty>;
     }
     const label = (row: Closing) =>
-        `${shortDate(row.businessDate)}${row.schedule ? ` ${row.schedule}` : ""}`;
-    const signed = (minor: number) => `${minor > 0 ? "+" : ""}${money(minor)}`;
+        `${shortDate(row.businessDate)}${row.schedule ? ` ${row.schedule}` : ''}`;
+    const signed = (minor: number) => `${minor > 0 ? '+' : ''}${money(minor)}`;
 
     return (
         <div>
@@ -638,7 +637,7 @@ function Differences({
                     <li className="flex items-center gap-1.5">
                         <span
                             className="size-2.5 rounded-sm"
-                            style={{ background: "var(--viz-bad)" }}
+                            style={{ background: 'var(--viz-bad)' }}
                             aria-hidden
                         />
                         Short
@@ -646,7 +645,7 @@ function Differences({
                     <li className="flex items-center gap-1.5">
                         <span
                             className="size-2.5 rounded-sm"
-                            style={{ background: "var(--viz-1)" }}
+                            style={{ background: 'var(--viz-1)' }}
                             aria-hidden
                         />
                         Over
@@ -663,28 +662,22 @@ function Differences({
             </div>
             {table ? (
                 <div className="max-h-64 overflow-auto">
-                    <table className="w-full text-right text-sm tabular-nums">
-                        <thead className="sticky top-0 bg-card text-xs text-muted-foreground">
+                    <table className="data-table text-right tabular-nums">
+                        <thead className="sticky top-0">
                             <tr>
-                                <th className="py-1.5 text-left font-medium">
-                                    Shift
-                                </th>
-                                <th className="py-1.5 font-medium">Expected</th>
-                                <th className="py-1.5 font-medium">
-                                    Difference
-                                </th>
+                                <th className="text-left">Shift</th>
+                                <th>Expected</th>
+                                <th>Difference</th>
                             </tr>
                         </thead>
                         <tbody>
                             {[...closings].reverse().map((row) => (
-                                <tr key={row.id} className="border-t">
-                                    <td className="py-1.5 text-left">
+                                <tr key={row.id}>
+                                    <td className="text-left">
                                         {row.number} · {label(row)}
                                     </td>
-                                    <td className="py-1.5">
-                                        {money(row.expectedMinor)}
-                                    </td>
-                                    <td className="py-1.5">
+                                    <td>{money(row.expectedMinor)}</td>
+                                    <td>
                                         <Difference
                                             minor={row.differenceMinor}
                                             money={money}
@@ -723,25 +716,25 @@ function Differences({
                                 tickFormatter={shortDate}
                                 minTickGap={24}
                                 stroke="var(--viz-grid)"
-                                tick={{ fill: "var(--viz-axis)", fontSize: 11 }}
+                                tick={{ fill: 'var(--viz-axis)', fontSize: 11 }}
                                 tickLine={false}
                             />
                             <YAxis
                                 tickFormatter={(minor: number) =>
                                     new Intl.NumberFormat(undefined, {
-                                        notation: "compact",
+                                        notation: 'compact',
                                         maximumFractionDigits: 1,
-                                        signDisplay: "exceptZero",
+                                        signDisplay: 'exceptZero',
                                     }).format(minor / 100)
                                 }
                                 width={48}
                                 axisLine={false}
                                 tickLine={false}
-                                tick={{ fill: "var(--viz-axis)", fontSize: 11 }}
+                                tick={{ fill: 'var(--viz-axis)', fontSize: 11 }}
                             />
                             <ReferenceLine y={0} stroke="var(--viz-axis)" />
                             <Tooltip
-                                cursor={{ fill: "var(--muted)", opacity: 0.6 }}
+                                cursor={{ fill: 'var(--muted)', opacity: 0.6 }}
                                 content={({ active, payload }) => {
                                     const row = payload?.[0]?.payload as
                                         Closing | undefined;
@@ -763,11 +756,11 @@ function Differences({
                                             <p className="flex justify-between gap-4 font-semibold tabular-nums">
                                                 <span className="font-normal text-muted-foreground">
                                                     {row.differenceMinor < 0
-                                                        ? "Short"
+                                                        ? 'Short'
                                                         : row.differenceMinor >
                                                             0
-                                                          ? "Over"
-                                                          : "Exact"}
+                                                          ? 'Over'
+                                                          : 'Exact'}
                                                 </span>
                                                 {signed(row.differenceMinor)}
                                             </p>
@@ -787,8 +780,8 @@ function Differences({
                                         key={row.id}
                                         fill={
                                             row.differenceMinor < 0
-                                                ? "var(--viz-bad)"
-                                                : "var(--viz-1)"
+                                                ? 'var(--viz-bad)'
+                                                : 'var(--viz-1)'
                                         }
                                     />
                                 ))}
@@ -824,8 +817,8 @@ function Difference({
     return (
         <span
             className={cn(
-                "inline-flex items-center gap-1 font-medium tabular-nums",
-                minor < 0 ? "text-red-700" : "text-blue-700",
+                'inline-flex items-center gap-1 font-medium tabular-nums',
+                minor < 0 ? 'text-red-700' : 'text-blue-700',
             )}
         >
             {minor < 0 ? (
@@ -833,7 +826,7 @@ function Difference({
             ) : (
                 <TrendingUp className="size-3.5" aria-hidden />
             )}
-            {minor > 0 ? "+" : ""}
+            {minor > 0 ? '+' : ''}
             {money(minor)}
         </span>
     );
@@ -856,7 +849,7 @@ function Big({
         <div className="px-4 py-3">
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <Icon
-                    className={cn("size-3.5", warn && "text-amber-600")}
+                    className={cn('size-3.5', warn && 'text-amber-600')}
                     aria-hidden
                 />
                 {label}
@@ -867,8 +860,8 @@ function Big({
             {note && (
                 <p
                     className={cn(
-                        "text-xs",
-                        warn ? "text-amber-700" : "text-muted-foreground",
+                        'text-xs',
+                        warn ? 'text-amber-700' : 'text-muted-foreground',
                     )}
                 >
                     {note}
@@ -900,11 +893,11 @@ function Pulse({
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <Icon
                     className={cn(
-                        "size-3.5",
+                        'size-3.5',
                         bad
-                            ? "text-red-600"
+                            ? 'text-red-600'
                             : warn
-                              ? "text-amber-600"
+                              ? 'text-amber-600'
                               : undefined,
                     )}
                     aria-hidden
@@ -917,12 +910,12 @@ function Pulse({
             {note && (
                 <p
                     className={cn(
-                        "truncate text-xs",
+                        'truncate text-xs',
                         bad
-                            ? "text-red-700"
+                            ? 'text-red-700'
                             : warn
-                              ? "text-amber-700"
-                              : "text-muted-foreground",
+                              ? 'text-amber-700'
+                              : 'text-muted-foreground',
                     )}
                 >
                     {note}
@@ -932,7 +925,7 @@ function Pulse({
     );
 
     return href ? (
-        <Link href={href} className="block px-4 py-3 hover:bg-muted/40">
+        <Link href={href} className="block px-4 py-3 hover:bg-muted">
             {body}
         </Link>
     ) : (
@@ -964,8 +957,8 @@ function Th({ children, right }: { children: ReactNode; right?: boolean }) {
     return (
         <th
             className={cn(
-                "px-3 py-2 font-medium whitespace-nowrap",
-                right ? "text-right" : "text-left",
+                'whitespace-nowrap',
+                right ? 'text-right' : 'text-left',
             )}
         >
             {children}
@@ -977,8 +970,8 @@ function Td({ children, right }: { children: ReactNode; right?: boolean }) {
     return (
         <td
             className={cn(
-                "px-3 py-2 whitespace-nowrap",
-                right && "text-right tabular-nums",
+                'whitespace-nowrap',
+                right && 'text-right tabular-nums',
             )}
         >
             {children}
@@ -992,24 +985,24 @@ function initials(name: string): string {
         .filter(Boolean)
         .slice(0, 2)
         .map((part) => part[0]?.toUpperCase())
-        .join("");
+        .join('');
 }
 
 /** "Sat 14 Nov" from "2026-11-14". */
 function longDate(date: string): string {
-    const [y, m, d] = date.split("-").map(Number);
+    const [y, m, d] = date.split('-').map(Number);
 
     return new Date(y, m - 1, d).toLocaleDateString([], {
-        weekday: "short",
-        day: "numeric",
-        month: "short",
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
     });
 }
 
 function time(iso: string): string {
     return new Date(iso).toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
+        hour: '2-digit',
+        minute: '2-digit',
     });
 }
 

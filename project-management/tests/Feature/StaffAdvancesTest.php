@@ -272,10 +272,13 @@ it('never lets receipts account for more than is still owed', function () {
         ->and($this->asTenant('acme', fn () => $advance->fresh()->status))->toBe(StaffAdvance::SETTLED);
 });
 
-it('stays off when petty cash and advances are off', function () {
+it('stays off when advances are off, and on when only petty cash is off', function () {
     $this->actingAsMember('acme', owner: true);
+    // Advances are their own module now, apart from petty cash.
     $this->put($this->organizationUrl('acme', 'admin/settings/modules/accounting'), ['enabled' => false])->assertSessionHasNoErrors();
+    $this->get(adUrl())->assertOk();
 
+    $this->put($this->organizationUrl('acme', 'admin/settings/modules/advances'), ['enabled' => false])->assertSessionHasNoErrors();
     $this->get(adUrl())->assertForbidden();
 });
 

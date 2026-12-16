@@ -1,5 +1,5 @@
 import { Form, Head, Link } from '@inertiajs/react';
-import { Check, ShieldCheck, Undo2, X } from 'lucide-react';
+import { Check, CornerUpLeft, ShieldCheck, Undo2, X } from 'lucide-react';
 import { useState } from 'react';
 import { Amount } from '@/components/amount';
 import { Field } from '@/components/field';
@@ -18,9 +18,22 @@ import {
     TableHeader,
     TableRow,
 } from '@miles/ui/components/ui/table';
+import {
+    ApprovalProgress,
+    type ApprovalProgressData,
+} from '@/components/approval-progress';
+import { type Delegation, Delegations } from '@/components/delegations';
 import { useCan } from '@/lib/access';
-import { approve, reject, withdraw } from '@/routes/journal-approvals';
-import { show as journalRoute } from '@/routes/journals';
+import {
+    approve,
+    reject,
+    returnMethod as returnDraft,
+    withdraw,
+} from '@/routes/journal-approvals';
+import {
+    create as createJournal,
+    show as journalRoute,
+} from '@/routes/journals';
 import { index as recurringJournals } from '@/routes/recurring-journals';
 
 type Draft = {
@@ -37,6 +50,11 @@ type Draft = {
     reviewedAt: string | null;
     reviewNote: string | null;
     journal: { id: string; number: string } | null;
+    approvals: ApprovalProgressData;
+    approvedByMe: boolean;
+    approvingFor: string | null;
+    canCorrect: boolean;
+    corrects: string | null;
     lines: {
         account: string;
         description: string | null;
@@ -50,6 +68,9 @@ type Props = {
     pending: Draft[];
     decided: Draft[];
     recurringAwaiting: number;
+    delegations: Delegation[];
+    canDelegate: boolean;
+    today: string;
 };
 
 const STATUS: Record<string, { label: string; tone: Tone }> = {
@@ -57,6 +78,7 @@ const STATUS: Record<string, { label: string; tone: Tone }> = {
     approved: { label: 'Approved', tone: 'success' },
     rejected: { label: 'Rejected', tone: 'danger' },
     withdrawn: { label: 'Withdrawn', tone: 'neutral' },
+    returned: { label: 'Returned to correct', tone: 'warning' },
 };
 
 /**
@@ -66,6 +88,9 @@ export default function JournalApprovals({
     pending,
     decided,
     recurringAwaiting,
+    delegations,
+    canDelegate,
+    today,
 }: Props) {
     const can = useCan();
     const approver = can('finance.journals.approve');
@@ -175,6 +200,21 @@ export default function JournalApprovals({
                                             {draft.reviewNote &&
                                                 `: ${draft.reviewNote}`}
                                         </div>
+                                        <ApprovalProgress
+                                            approvals={draft.approvals}
+                                        />
+                                        {draft.canCorrect && (
+                                            <Link
+                                                href={createJournal({
+                                                    query: {
+                                                        corrects: draft.id,
+                                                    },
+                                                })}
+                                                className="text-xs font-medium underline"
+                                            >
+                                                Correct and resubmit
+                                            </Link>
+                                        )}
                                     </TableCell>
                                     <TableCell className="text-right">
                                         <Amount minor={draft.totalMinor} />
@@ -185,6 +225,13 @@ export default function JournalApprovals({
                     </Table>
                 )}
             </Panel>
+
+            <Delegations
+                scope="journal"
+                delegations={delegations}
+                canDelegate={canDelegate}
+                today={today}
+            />
         </>
     );
 }
@@ -198,7 +245,7 @@ function PendingDraft({
     approver: boolean;
     poster: boolean;
 }) {
-    const [rejecting, setRejecting] = useState(false);
+    const [closing, setClosing] = useState<'return' | 'reject' | null>(null);
 
     return (
         <div className="grid gap-2 p-3">
@@ -209,48 +256,103 @@ function PendingDraft({
                     <div className="text-xs text-muted-foreground">
                         Dated {draft.date} · entered by {draft.submittedBy},{' '}
                         {new Date(draft.submittedAt).toLocaleString()}
+                        {draft.corrects && ` · corrects ${draft.corrects}`}
                     </div>
+                    <ApprovalProgress approvals={draft.approvals} />
                 </div>
                 <div className="flex flex-wrap gap-1">
-                    {approver && !draft.own && (
-                        <>
-                            <Form {...approve.form(draft.id)}>
-                                {({ processing, errors }) => (
+                    {draft.approvedByMe && (
+                        <span className="self-center text-xs text-muted-foreground">
+                            You approved it: someone else gives the next
+                            approval.
+                        </span>
+                    )}
+                    {(approver || draft.approvingFor) &&
+                        !draft.own &&
+                        !draft.approvedByMe && (
+                            <>
+                                {draft.approvingFor && (
+                                    <span className="self-center text-xs text-muted-foreground">
+                                        In {draft.approvingFor}'s place
+                                    </span>
+                                )}
+                                <Form
+                                    {...approve.form(draft.id)}
+                                    className="flex flex-wrap items-start gap-1"
+                                >
+                                    {({ processing, errors }) => (
+                                        <>
+                                            <Input
+                                                name="comment"
+                                                maxLength={500}
+                                                placeholder="Comment (optional)"
+                                                aria-label={`Comment on approving ${draft.number}`}
+                                                className="h-8 w-48"
+                                            />
+                                            <Button
+                                                size="sm"
+                                                type="submit"
+                                                disabled={processing}
+                                            >
+                                                <Check
+                                                    className="size-4"
+                                                    aria-hidden
+                                                />
+                                                {draft.approvals.given + 1 <
+                                                draft.approvals.required
+                                                    ? 'Approve'
+                                                    : 'Approve and post'}
+                                            </Button>
+                                            {errors.draft && (
+                                                <p className="mt-1 text-xs text-destructive">
+                                                    {errors.draft}
+                                                </p>
+                                            )}
+                                            {errors.entry_date && (
+                                                <p className="mt-1 text-xs text-destructive">
+                                                    {errors.entry_date}
+                                                </p>
+                                            )}
+                                        </>
+                                    )}
+                                </Form>
+                                {approver && (
                                     <>
                                         <Button
                                             size="sm"
-                                            type="submit"
-                                            disabled={processing}
+                                            variant="outline"
+                                            onClick={() =>
+                                                setClosing((value) =>
+                                                    value === 'return'
+                                                        ? null
+                                                        : 'return',
+                                                )
+                                            }
                                         >
-                                            <Check
+                                            <CornerUpLeft
                                                 className="size-4"
                                                 aria-hidden
                                             />
-                                            Approve and post
+                                            Return to correct
                                         </Button>
-                                        {errors.draft && (
-                                            <p className="mt-1 text-xs text-destructive">
-                                                {errors.draft}
-                                            </p>
-                                        )}
-                                        {errors.entry_date && (
-                                            <p className="mt-1 text-xs text-destructive">
-                                                {errors.entry_date}
-                                            </p>
-                                        )}
+                                        <Button
+                                            size="sm"
+                                            variant="outline"
+                                            onClick={() =>
+                                                setClosing((value) =>
+                                                    value === 'reject'
+                                                        ? null
+                                                        : 'reject',
+                                                )
+                                            }
+                                        >
+                                            <X className="size-4" aria-hidden />
+                                            Reject
+                                        </Button>
                                     </>
                                 )}
-                            </Form>
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => setRejecting((value) => !value)}
-                            >
-                                <X className="size-4" aria-hidden />
-                                Reject
-                            </Button>
-                        </>
-                    )}
+                            </>
+                        )}
                     {draft.own && poster && (
                         <Form {...withdraw.form(draft.id)}>
                             {({ processing }) => (
@@ -274,17 +376,23 @@ function PendingDraft({
                 </div>
             </div>
 
-            {rejecting && (
+            {closing && (
                 <Form
-                    {...reject.form(draft.id)}
+                    {...(closing === 'return'
+                        ? returnDraft.form(draft.id)
+                        : reject.form(draft.id))}
                     className="flex flex-wrap items-end gap-2"
                 >
                     {({ processing, errors }) => (
                         <>
                             <Field
                                 id={`reason-${draft.id}`}
-                                label="Why"
-                                error={errors.reason}
+                                label={
+                                    closing === 'return'
+                                        ? 'What to correct'
+                                        : 'Why'
+                                }
+                                error={errors.reason ?? errors.draft}
                                 className="min-w-64 flex-1"
                             >
                                 <Input
@@ -296,10 +404,16 @@ function PendingDraft({
                             </Field>
                             <Button
                                 type="submit"
-                                variant="destructive"
+                                variant={
+                                    closing === 'return'
+                                        ? 'default'
+                                        : 'destructive'
+                                }
                                 disabled={processing}
                             >
-                                Reject {draft.number}
+                                {closing === 'return'
+                                    ? `Return ${draft.number}`
+                                    : `Reject ${draft.number}`}
                             </Button>
                         </>
                     )}

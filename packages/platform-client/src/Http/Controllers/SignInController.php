@@ -37,9 +37,16 @@ final class SignInController
     public function callback(Request $request): RedirectResponse
     {
         $tenant = $this->tenant->require();
+        $handoff = $this->signIn->pendingHandoff($request);
 
         try {
             $identity = $this->signIn->complete($request);
+            // Not a member sign-in: the product's handoff route decides what this person may do.
+            if ($handoff !== null) {
+                $this->signIn->handOff($request, $identity, $tenant->id);
+
+                return redirect()->route($handoff);
+            }
             $access = $this->api->effectiveAccess($tenant->id, $identity->subject);
         } catch (SignInFailed $e) {
             Log::warning('Platform sign-in failed', ['organization' => $tenant->id, 'reason' => $e->getMessage()]);

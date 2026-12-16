@@ -123,22 +123,24 @@ export default function Reports({
                 }
                 actions={
                     <div className="no-print flex gap-2">
-                        <a
-                            href={appUrl(
-                                `/reports/export${query({ ...params, format: 'pdf' })}`,
-                            )}
-                            className="inline-flex h-8 items-center gap-1.5 border bg-white px-3 text-sm hover:bg-accent"
-                        >
-                            <FileText className="size-4" /> PDF
-                        </a>
-                        <a
-                            href={appUrl(
-                                `/reports/export${query({ ...params, format: 'xlsx' })}`,
-                            )}
-                            className="inline-flex h-8 items-center gap-1.5 border bg-white px-3 text-sm hover:bg-accent"
-                        >
-                            <FileSpreadsheet className="size-4" /> Excel
-                        </a>
+                        <Button asChild variant="outline">
+                            <a
+                                href={appUrl(
+                                    `/reports/export${query({ ...params, format: 'pdf' })}`,
+                                )}
+                            >
+                                <FileText className="size-4" /> PDF
+                            </a>
+                        </Button>
+                        <Button asChild variant="outline">
+                            <a
+                                href={appUrl(
+                                    `/reports/export${query({ ...params, format: 'xlsx' })}`,
+                                )}
+                            >
+                                <FileSpreadsheet className="size-4" /> Excel
+                            </a>
+                        </Button>
                         <Button
                             variant="outline"
                             onClick={() => window.print()}

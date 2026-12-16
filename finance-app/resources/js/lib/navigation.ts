@@ -3,6 +3,8 @@ import {
     ArrowUpFromLine,
     Banknote,
     FolderKanban,
+    ClipboardList,
+    WalletCards,
     BookOpenText,
     Boxes,
     Building2,
@@ -13,6 +15,7 @@ import {
     FileCheck2,
     FileInput,
     FileOutput,
+    HandCoins,
     History,
     Hourglass,
     Landmark,
@@ -42,13 +45,16 @@ import { home } from '@/routes';
 import { index as accounts } from '@/routes/accounts';
 import { index as assetCategories } from '@/routes/asset-categories';
 import { index as banking } from '@/routes/banking';
+import { index as billApprovals } from '@/routes/bill-approvals';
 import { index as bills } from '@/routes/bills';
+import { index as purchaseOrders } from '@/routes/purchase-orders';
 import { index as budgets } from '@/routes/budgets';
 import { index as currencies } from '@/routes/currencies';
 import { index as customerPayments } from '@/routes/customer-payments';
 import { index as depreciation } from '@/routes/depreciation';
 import { index as dimensions } from '@/routes/dimensions';
 import { index as fixedAssets } from '@/routes/fixed-assets';
+import { index as grants } from '@/routes/grants';
 import { index as invoices } from '@/routes/invoices';
 import { index as approvalRules } from '@/routes/approval-rules';
 import { index as audit } from '@/routes/audit';
@@ -58,6 +64,7 @@ import { index as paymentRequests } from '@/routes/payment-requests';
 import { index as periods } from '@/routes/periods';
 import { index as pettyCash } from '@/routes/petty-cash';
 import { index as projectRequests } from '@/routes/project-requests';
+import { index as advances } from '@/routes/advances';
 import { index as reconciliation } from '@/routes/reconciliation';
 import { index as recurringJournals } from '@/routes/recurring-journals';
 import {
@@ -66,6 +73,7 @@ import {
     balanceSheet,
     budgetVsActual,
     cashFlow,
+    exchange,
     generalLedger,
     profitAndLoss,
     profitAndLossByDimension,
@@ -75,6 +83,7 @@ import {
 import { index as supplierPayments } from '@/routes/supplier-payments';
 import { index as suppliers } from '@/routes/suppliers';
 import { index as taxCodes } from '@/routes/tax-codes';
+import { index as withholding } from '@/routes/withholding';
 import { index as taxReturns } from '@/routes/tax-returns';
 
 export type NavItem = ShellNavItem & {
@@ -130,6 +139,15 @@ export const navigation: NavGroup[] = [
                     'finance.payments.prepare',
                 ],
             },
+            {
+                title: 'Staff advances',
+                href: advances(),
+                icon: WalletCards,
+                permission: [
+                    'finance.payments.view',
+                    'finance.payments.prepare',
+                ],
+            },
         ],
     },
     {
@@ -139,6 +157,12 @@ export const navigation: NavGroup[] = [
                 title: 'Budgets',
                 href: budgets(),
                 icon: Target,
+                permission: 'finance.reports.view',
+            },
+            {
+                title: 'Grants',
+                href: grants(),
+                icon: HandCoins,
                 permission: 'finance.reports.view',
             },
         ],
@@ -214,6 +238,18 @@ export const navigation: NavGroup[] = [
                 href: bills(),
                 icon: FileInput,
                 permission: 'finance.payables.view',
+            },
+            {
+                title: 'Purchase orders',
+                href: purchaseOrders(),
+                icon: ClipboardList,
+                permission: 'finance.payables.view',
+            },
+            {
+                title: 'Bill approvals',
+                href: billApprovals(),
+                icon: ShieldCheck,
+                permission: ['finance.payables.view', 'finance.bills.approve'],
             },
             {
                 title: 'Supplier payments',
@@ -310,6 +346,12 @@ export const navigation: NavGroup[] = [
                 icon: Percent,
                 permission: 'finance.reports.view',
             },
+            {
+                title: 'Withholding tax',
+                href: withholding(),
+                icon: Percent,
+                permission: 'finance.reports.view',
+            },
         ],
     },
     {
@@ -350,6 +392,13 @@ export const navigation: NavGroup[] = [
                 href: ratios(),
                 icon: Activity,
                 permission: 'finance.reports.view',
+            },
+            {
+                title: 'Exchange gains & losses',
+                href: exchange(),
+                icon: Coins,
+                permission: 'finance.reports.view',
+                feature: 'multicurrency',
             },
             {
                 title: 'Trial balance',

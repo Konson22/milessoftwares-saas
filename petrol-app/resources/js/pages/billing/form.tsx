@@ -1,12 +1,13 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
-import { PageHeader } from '@miles/ui/components/page-header';
-import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
+import { PageHeader } from '@/components/page-header';
+import { Panel } from '@miles/ui/components/panel';
 import { Button } from '@miles/ui/components/ui/button';
 import { Input } from '@miles/ui/components/ui/input';
 import { Combobox, type ComboOption } from '@/components/combobox';
 import { Field, Select } from '@/components/field';
+import { FormActions, FormSection } from '@/components/form-section';
 import { formatMoney } from '@/lib/money';
 import { show, update } from '@/routes/billing';
 import { index as invoices, store as storeInvoice } from '@/routes/invoices';
@@ -208,15 +209,19 @@ export default function BillingForm({
                         : 'A price offer. It changes no balance.'
                 }
             />
-            <form onSubmit={submit} className="grid gap-4">
-                <Panel>
-                    <PanelHeader title="Customer and dates" />
-                    <PanelBody className="grid gap-3 md:grid-cols-3">
+            <form onSubmit={submit}>
+                <Panel className="overflow-visible">
+                    <FormSection
+                        title="Customer and dates"
+                        description="Pick a customer or type a new name; it is added when you save."
+                        className="sm:grid-cols-2 xl:grid-cols-3"
+                    >
                         <Field
                             id="customer_id"
                             label="Customer"
                             error={error('customer_id')}
-                            className="md:col-span-2"
+                            required
+                            className="sm:col-span-2"
                         >
                             <Combobox
                                 id="customer_id"
@@ -269,6 +274,7 @@ export default function BillingForm({
                             id="issue_date"
                             label="Date"
                             error={error('issue_date')}
+                            required
                         >
                             <Input
                                 id="issue_date"
@@ -328,32 +334,35 @@ export default function BillingForm({
                                 }
                             />
                         </Field>
-                    </PanelBody>
-                </Panel>
+                    </FormSection>
 
-                <Panel>
-                    <PanelHeader
+                    <FormSection
                         title="Lines"
                         description="Search fuel, services and saved items for their price. A new name is remembered for next time."
-                    />
-                    <PanelBody className="grid gap-2">
+                        className="gap-0"
+                    >
                         {error('lines') && (
-                            <p className="text-sm text-destructive">
+                            <p
+                                role="alert"
+                                className="mb-2 text-xs text-[var(--status-danger)]"
+                            >
                                 {error('lines')}
                             </p>
                         )}
-                        <div className="hidden grid-cols-[1fr_7rem_6rem_8rem_8rem_2.5rem] gap-2 text-xs text-muted-foreground md:grid">
+                        <div className="hidden h-9 grid-cols-[1fr_7rem_6rem_8rem_8rem_2.5rem] items-center gap-2 border bg-muted px-2 text-xs font-semibold text-muted-foreground md:grid">
                             <span>Description</span>
                             <span>Quantity</span>
                             <span>Unit</span>
                             <span>Unit price</span>
                             <span className="text-right">Amount</span>
-                            <span />
+                            <span>
+                                <span className="sr-only">Remove</span>
+                            </span>
                         </div>
                         {data.lines.map((line, index) => (
                             <div
                                 key={index}
-                                className="grid grid-cols-2 gap-2 border-b pb-2 md:grid-cols-[1fr_7rem_6rem_8rem_8rem_2.5rem] md:border-0 md:pb-0"
+                                className="grid grid-cols-2 gap-2 border border-t-0 p-2 first-of-type:border-t md:grid-cols-[1fr_7rem_6rem_8rem_8rem_2.5rem] md:items-start"
                             >
                                 <div className="col-span-2 md:col-span-1">
                                     <Combobox
@@ -438,7 +447,7 @@ export default function BillingForm({
                                         )}
                                     />
                                 </div>
-                                <p className="self-center text-right text-sm tabular-nums">
+                                <p className="self-center text-right text-sm font-medium tabular-nums md:h-8 md:leading-8">
                                     {formatMoney(
                                         lineMinor(line),
                                         data.currency,
@@ -463,7 +472,7 @@ export default function BillingForm({
                                 </Button>
                             </div>
                         ))}
-                        <div>
+                        <div className="mt-2">
                             <Button
                                 type="button"
                                 variant="outline"
@@ -478,7 +487,7 @@ export default function BillingForm({
                             </Button>
                         </div>
 
-                        <div className="mt-2 ml-auto grid w-full max-w-sm gap-1 text-sm">
+                        <div className="mt-3 ml-auto grid w-full max-w-sm gap-1.5 border bg-muted px-3 py-2 text-sm">
                             <Row label="Subtotal">
                                 {formatMoney(subtotal, data.currency)}
                             </Row>
@@ -511,54 +520,66 @@ export default function BillingForm({
                                 {formatMoney(subtotal + tax, data.currency)}
                             </Row>
                         </div>
-                    </PanelBody>
-                </Panel>
+                    </FormSection>
 
-                <Panel>
-                    <PanelHeader title="Notes" />
-                    <PanelBody>
+                    <FormSection
+                        title="Notes"
+                        description="Printed on the document."
+                    >
                         <Field
                             id="notes"
-                            label="Printed on the document"
+                            label="Notes"
                             hint="Payment terms, bank details, delivery notes."
                             error={error('notes')}
                         >
                             <textarea
                                 id="notes"
                                 rows={3}
-                                className="w-full border border-input bg-card px-2 py-1 text-sm outline-none focus-visible:border-ring"
+                                className="w-full border border-input bg-card px-2.5 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring"
                                 value={data.notes}
                                 onChange={(event) =>
                                     setData('notes', event.target.value)
                                 }
                             />
                         </Field>
-                    </PanelBody>
-                </Panel>
+                    </FormSection>
 
-                {error('document') && (
-                    <p className="text-sm text-destructive">
-                        {error('document')}
-                    </p>
-                )}
-                <div className="flex gap-2">
-                    <Button type="submit" disabled={processing}>
-                        Save draft
-                    </Button>
-                    <Button variant="outline" asChild>
-                        <Link
-                            href={
-                                document
-                                    ? show(document.id)
-                                    : isInvoice
-                                      ? invoices()
-                                      : quotations()
-                            }
-                        >
-                            Cancel
-                        </Link>
-                    </Button>
-                </div>
+                    <FormActions
+                        note={
+                            error('document') ? (
+                                <span
+                                    role="alert"
+                                    className="text-[var(--status-danger)]"
+                                >
+                                    {error('document')}
+                                </span>
+                            ) : (
+                                <span className="tabular-nums">
+                                    {data.lines.length} line
+                                    {data.lines.length === 1 ? '' : 's'} · total{' '}
+                                    {formatMoney(subtotal + tax, data.currency)}
+                                </span>
+                            )
+                        }
+                    >
+                        <Button variant="ghost" asChild>
+                            <Link
+                                href={
+                                    document
+                                        ? show(document.id)
+                                        : isInvoice
+                                          ? invoices()
+                                          : quotations()
+                                }
+                            >
+                                Cancel
+                            </Link>
+                        </Button>
+                        <Button type="submit" disabled={processing}>
+                            {processing ? 'Saving…' : 'Save draft'}
+                        </Button>
+                    </FormActions>
+                </Panel>
             </form>
         </>
     );
@@ -591,6 +612,8 @@ function Row({
 
 function LineError({ message }: { message?: string }) {
     return message ? (
-        <p className="mt-0.5 text-xs text-destructive">{message}</p>
+        <p role="alert" className="mt-0.5 text-xs text-[var(--status-danger)]">
+            {message}
+        </p>
     ) : null;
 }

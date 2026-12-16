@@ -53,7 +53,8 @@ class BookingController extends Controller
 
         return Inertia::render('bookings/index', [
             'bookings' => $bookings->through(fn (Booking $b) => Present::booking($b, $user)),
-            'filters' => $request->only(['q', 'status', 'resource', 'type', 'department', 'from', 'to', 'sort']),
+            // An object even when empty: as a JSON array, filters.sort would be Array.prototype.sort.
+            'filters' => (object) $request->only(['q', 'status', 'resource', 'type', 'department', 'from', 'to', 'sort']),
             'resources' => Resource::query()->orderBy('name')->get(['id', 'name']),
             'types' => ResourceType::query()->orderBy('sort_order')->orderBy('name')->get(['id', 'name']),
             'departments' => Department::query()->orderBy('name')->get(['id', 'name']),

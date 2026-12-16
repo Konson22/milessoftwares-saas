@@ -4,15 +4,20 @@ namespace App\Finance;
 
 use App\Enums\BankKind;
 use App\Models\Account;
+use App\Models\ApprovalDelegation;
+use App\Models\ApprovalStep;
 use App\Models\Bill;
 use App\Models\DimensionValue;
 use App\Models\Journal;
 use App\Models\PaymentRequest;
 use App\Models\PettyCashFund;
 use App\Models\PettyCashVoucher;
+use App\Models\ProjectSpendingRequest;
+use App\Models\StaffMember;
 use App\Models\Supplier;
 use App\Models\TaxReturn;
 use App\Models\User;
+use App\Models\WithholdingRate;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -50,14 +55,84 @@ class PaymentRequests
         private readonly Tax $tax,
         private readonly Audit $audit,
         private readonly ProjectSpending $projects,
+        private readonly BudgetControl $budgets,
+        private readonly ApprovalLevels $levels,
+        private readonly Advances $advances,
     ) {}
 
     /**
-     * @param  array{payee?: string|null, other_account?: Account|null, supplier?: Supplier|null, cost_centre?: DimensionValue|null, project?: DimensionValue|null, currency?: string|null, reference?: string|null, rate?: string|null, allocations?: array<string, int>, received_minor?: int|null}  $extra
+     * @param  array{payee?: string|null, other_account?: Account|null, supplier?: Supplier|null, cost_centre?: DimensionValue|null, project?: DimensionValue|null, currency?: string|null, reference?: string|null, rate?: string|null, allocations?: array<string, int>, received_minor?: int|null, corrects?: PaymentRequest|null, staff?: StaffMember|null, liquidate_by?: string|null, withholding?: WithholdingRate|null}  $extra
      *
      * @throws ValidationException
      */
     public function submit(string $kind, Account $from, int $amountMinor, CarbonImmutable $payOn, string $description, User $by, array $extra = []): PaymentRequest
+    {
+        $corrects = $extra['corrects'] ?? null;
+        if ($corrects === null) {
+            return $this->prepare($kind, $from, $amountMinor, $payOn, $description, $by, $extra);
+        }
+
+        // A correction of a returned request: checked under its lock, so it is corrected once.
+        return DB::transaction(function () use ($kind, $from, $amountMinor, $payOn, $description, $by, $extra, $corrects) {
+            $this->correctable($corrects, $by);
+
+            return $this->prepare($kind, $from, $amountMinor, $payOn, $description, $by, $extra);
+        });
+    }
+
+    /**
+     * Sends the request back to whoever prepared it, with what to correct.
+     * It is closed as it is (never edited); they raise the corrected request,
+     * which names it (corrects_id) and goes through review and approval
+     * afresh. Only requests raised on the form come back: a held journal, tax
+     * settlement or reversal is rejected instead.
+     *
+     * @throws ValidationException
+     */
+    public function returnForCorrection(PaymentRequest $request, string $note, User $by): PaymentRequest
+    {
+        return DB::transaction(function () use ($request, $note, $by) {
+            $locked = $this->open($request);
+            if ($locked->prepared_by === $by->id) {
+                throw $this->refused("{$locked->number} is your own request: withdraw it instead.");
+            }
+            if (! in_array($locked->kind, PaymentRequest::KINDS, true)) {
+                throw $this->refused("{$locked->number} was not raised on the form: reject it instead.");
+            }
+            // Projects follows its request by this one: a correction raised here would not reach it.
+            if (ProjectSpendingRequest::query()->where('payment_request_id', $locked->id)->exists()) {
+                throw $this->refused("{$locked->number} came from Projects: reject it, and Projects raises it again.");
+            }
+
+            $this->levels->record($locked, ApprovalStep::RETURNED, $by, $note);
+
+            return $this->close($locked, PaymentRequest::RETURNED, $by, $note);
+        });
+    }
+
+    /**
+     * Whether $by may raise a correction of $returned: theirs, returned, and
+     * not corrected already.
+     *
+     * @throws ValidationException
+     */
+    public function correctable(PaymentRequest $returned, User $by): void
+    {
+        $returned = PaymentRequest::query()->whereKey($returned->id)->lockForUpdate()->firstOrFail();
+        if ($returned->status !== PaymentRequest::RETURNED || $returned->prepared_by !== $by->id) {
+            throw ValidationException::withMessages(['corrects' => "Only the person who prepared {$returned->number} corrects it, once it is returned."]);
+        }
+        if (PaymentRequest::query()->where('corrects_id', $returned->id)->exists()) {
+            throw ValidationException::withMessages(['corrects' => "{$returned->number} has already been corrected."]);
+        }
+    }
+
+    /**
+     * @param  array{payee?: string|null, other_account?: Account|null, supplier?: Supplier|null, cost_centre?: DimensionValue|null, project?: DimensionValue|null, currency?: string|null, reference?: string|null, rate?: string|null, allocations?: array<string, int>, received_minor?: int|null, corrects?: PaymentRequest|null, staff?: StaffMember|null, liquidate_by?: string|null, withholding?: WithholdingRate|null}  $extra
+     *
+     * @throws ValidationException
+     */
+    private function prepare(string $kind, Account $from, int $amountMinor, CarbonImmutable $payOn, string $description, User $by, array $extra): PaymentRequest
     {
         if (! $from->isBank()) {
             throw ValidationException::withMessages(['account_id' => 'Pay from a bank or cash account.']);
@@ -71,6 +146,15 @@ class PaymentRequests
         if ($kind === PaymentRequest::SUPPLIER) {
             $this->checkBills($supplier, $amountMinor, $allocations);
         }
+        $withholding = $kind === PaymentRequest::SUPPLIER ? ($extra['withholding'] ?? null) : null;
+        if ($withholding !== null) {
+            Withholding::check($withholding, $extra['currency'] ?? $from->currency, $payOn);
+        }
+
+        if ($kind === PaymentRequest::ADVANCE) {
+            $staff = $extra['staff'] ?? throw ValidationException::withMessages(['staff_member_id' => 'Choose who the advance is for.']);
+            $this->advances->checkNewAdvance($staff, CarbonImmutable::today());
+        }
 
         if ($kind === PaymentRequest::TRANSFER) {
             $this->checkTransfer($from, $extra['other_account'] ?? null, $extra['received_minor'] ?? null);
@@ -80,18 +164,25 @@ class PaymentRequests
         // A transfer posts at the day's rates, so a typed one would decide nothing but its approval.
         $rate = $kind === PaymentRequest::TRANSFER ? null : ($extra['rate'] ?? null);
         $needed = $this->policy->approvalNeeded($amountMinor, $currency, $payOn, $rate);
+        $booksMinor = $this->policy->booksAmount($amountMinor, $currency, $payOn, $rate);
+        // Over budget: always approved by someone who may allow it (BudgetControl).
+        $overBudget = $kind === PaymentRequest::EXPENSE && ($extra['other_account'] ?? null) !== null
+            ? $this->budgets->overruns([['account' => $extra['other_account'], 'cost_centre_id' => ($extra['cost_centre'] ?? null)?->id, 'dimensions' => array_filter([DimensionValue::PROJECT => ($extra['project'] ?? null)?->id]), 'amount_minor' => $booksMinor]], $payOn)
+            : [];
 
-        return $this->record($kind, $from, $amountMinor, $currency, $this->policy->booksAmount($amountMinor, $currency, $payOn, $rate), $payOn, $description, $by, [
+        return $this->record($kind, $from, $amountMinor, $currency, $booksMinor, $payOn, $description, $by, [
             'allocations' => $allocations,
             'reference' => $extra['reference'] ?? null,
             'rate' => $rate,
             'received_minor' => $extra['received_minor'] ?? null,
-        ], $needed, [
+        ] + ($kind === PaymentRequest::ADVANCE ? ['liquidate_by' => $extra['liquidate_by'] ?? null] : []) + ($withholding === null ? [] : ['withholding_rate_id' => $withholding->id]) + ($overBudget === [] ? [] : ['over_budget' => $overBudget]), $needed || $overBudget !== [], [
             'payee' => $extra['payee'] ?? $supplier?->name,
             'other_account_id' => ($extra['other_account'] ?? null)?->id,
             'supplier_id' => $supplier?->id,
             'cost_centre_id' => ($extra['cost_centre'] ?? null)?->id,
             'project_id' => ($extra['project'] ?? null)?->id,
+            'corrects_id' => ($extra['corrects'] ?? null)?->id,
+            'staff_member_id' => ($extra['staff'] ?? null)?->id,
         ]);
     }
 
@@ -222,6 +313,7 @@ class PaymentRequests
                 'details' => $details,
                 'prepared_by' => $by->id,
                 'policy' => $this->policy->snapshot(),
+                'approvals_required' => $this->levels->required(ApprovalLevels::PAYMENT, $booksMinor),
             ]);
             $this->audit->record('payment_request.prepared', $request, null, $this->terms($request) + ['status' => $status], $by);
 
@@ -259,9 +351,9 @@ class PaymentRequests
     /**
      * @throws ValidationException when it is not waiting for approval, or the approver prepared or reviewed it
      */
-    public function approve(PaymentRequest $request, User $by): PaymentRequest
+    public function approve(PaymentRequest $request, User $by, ?string $budgetOverride = null, ?ApprovalDelegation $delegation = null, ?string $comment = null): PaymentRequest
     {
-        return DB::transaction(function () use ($request, $by) {
+        return DB::transaction(function () use ($request, $by, $budgetOverride, $delegation, $comment) {
             $locked = $this->locked($request);
             if ($locked->status === PaymentRequest::PENDING_REVIEW) {
                 throw $this->refused("{$locked->number} has to be reviewed first.");
@@ -272,9 +364,44 @@ class PaymentRequests
             if (($why = self::refusal($locked, 'approve', $by->id)) !== null) {
                 throw $this->refused($why);
             }
+            // In someone's place: they are held to the same rule, checked again under the lock.
+            if ($delegation !== null && self::refusal($locked, 'approve', $delegation->delegator_id) !== null) {
+                throw $this->refused("{$delegation->delegator->name} prepared, reviewed or already approved {$locked->number}: nobody approves it in their place.");
+            }
 
-            $locked->forceFill(['status' => PaymentRequest::APPROVED, 'approved_by' => $by->id, 'approved_at' => now()])->save();
-            $this->audit->record('payment_request.approved', $locked, ['status' => PaymentRequest::PENDING_APPROVAL], $this->terms($locked) + ['status' => $locked->status], $by);
+            // Not the last approval it needs (ApprovalLevels): recorded, and it keeps waiting.
+            $given = ApprovalLevels::given($locked) + 1;
+            if ($given < $locked->approvals_required) {
+                $this->levels->record($locked, ApprovalStep::APPROVED, $by, $comment, $delegation?->delegator_id);
+                $this->audit->record('payment_request.approval_given', $locked, null, ['approvals' => $given, 'of' => $locked->approvals_required]
+                    + ($delegation === null ? [] : ['on_behalf_of' => $delegation->delegator->name, 'delegation_id' => $delegation->id]), $by);
+
+                return $locked;
+            }
+            $this->levels->record($locked, ApprovalStep::APPROVED, $by, $comment, $delegation?->delegator_id);
+
+            // Checked again now: other spending may have used the budget since it was raised.
+            $overruns = [];
+            if ($locked->kind === PaymentRequest::EXPENSE && $locked->other_account_id !== null) {
+                $overruns = $this->budgets->enforce([[
+                    'account' => Account::query()->findOrFail($locked->other_account_id),
+                    'cost_centre_id' => $locked->cost_centre_id,
+                    'dimensions' => array_filter([DimensionValue::PROJECT => $locked->project_id]),
+                    'amount_minor' => $locked->books_minor,
+                ]], $locked->pay_on, $budgetOverride, $by, 'budget_override', $locked->id);
+            }
+
+            $details = $locked->details ?? [];
+            if ($delegation !== null) {
+                // Approved in someone's place (App\Finance\Delegations): said on the request and in the trail.
+                $details['approved_for'] = $delegation->delegator->name;
+            }
+            $locked->forceFill(['status' => PaymentRequest::APPROVED, 'approved_by' => $by->id, 'approved_at' => now(), 'details' => $details])->save();
+            if ($overruns !== []) {
+                $this->budgets->recordOverride($locked, $overruns, (string) $budgetOverride, $by);
+            }
+            $this->audit->record('payment_request.approved', $locked, ['status' => PaymentRequest::PENDING_APPROVAL], $this->terms($locked) + ['status' => $locked->status]
+                + ($delegation === null ? [] : ['on_behalf_of' => $delegation->delegator->name, 'delegation_id' => $delegation->id]), $by);
             $this->projects->followed($locked, 'approved');
 
             return $locked;
@@ -291,6 +418,8 @@ class PaymentRequests
             if ($locked->prepared_by === $by->id) {
                 throw $this->refused("{$locked->number} is your own request: withdraw it instead.");
             }
+
+            $this->levels->record($locked, ApprovalStep::REJECTED, $by, $reason);
 
             return $this->close($locked, PaymentRequest::REJECTED, $by, $reason);
         });
@@ -348,6 +477,7 @@ class PaymentRequests
                 'journal_id' => $paid['journal']->id,
                 'supplier_payment_id' => $paid['supplierPaymentId'],
             ])->save();
+            $this->advances->open($locked, $paid['journal'], $on);
             $this->projects->followed($locked, 'disbursed');
             $this->audit->record('payment_request.disbursed', $locked, ['status' => PaymentRequest::APPROVED], $this->terms($locked) + ['status' => $locked->status, 'journal_id' => $locked->journal_id, 'paid_on' => $on->toDateString()], $by);
 
@@ -409,7 +539,8 @@ class PaymentRequests
 
         if ($request->kind === PaymentRequest::SUPPLIER) {
             $supplier = Supplier::query()->findOrFail($request->supplier_id);
-            $payment = $this->payables->pay($supplier, $from, $request->amount_minor, $on, $request->details['allocations'] ?? [], $reference, $description, $by, $rate);
+            $withholding = isset($request->details['withholding_rate_id']) ? WithholdingRate::query()->findOrFail($request->details['withholding_rate_id']) : null;
+            $payment = $this->payables->pay($supplier, $from, $request->amount_minor, $on, $request->details['allocations'] ?? [], $reference, $description, $by, $rate, $withholding);
 
             return ['journal' => Journal::query()->findOrFail($payment->journal_id), 'supplierPaymentId' => $payment->id];
         }
@@ -508,11 +639,13 @@ class PaymentRequests
             'approve' => match (true) {
                 $request->prepared_by === $userId => "{$number} is your own request: someone else approves it.",
                 $request->reviewed_by === $userId => "You reviewed {$number}: someone else approves it.",
+                in_array($userId, ApprovalLevels::approverIds($request), true) => "You already approved {$number}: another person gives the next approval.",
                 default => null,
             },
             'disburse' => match (true) {
                 $request->approved_by === null => null,
-                $request->approved_by === $userId => "You approved {$number}: someone else disburses it.",
+                $request->approved_by === $userId,
+                in_array($userId, ApprovalLevels::approverIds($request), true) => "You approved {$number}: someone else disburses it.",
                 $request->prepared_by === $userId => "{$number} is your own request: someone else disburses it.",
                 $request->reviewed_by === $userId => "You reviewed {$number}: someone else disburses it.",
                 default => null,
@@ -538,6 +671,7 @@ class PaymentRequests
             'supplier_id' => $request->supplier_id,
             'payee' => $request->payee,
             'prepared_by' => $request->prepared_by,
+            'corrects_id' => $request->corrects_id,
             'reviewed_by' => $request->reviewed_by,
             'approved_by' => $request->approved_by,
         ];

@@ -102,8 +102,6 @@ class DashboardController extends Controller
             ? (new BookingReports($user, ['from' => $today->startOfMonth()->toDateString(), 'to' => $today->endOfMonth()->toDateString()]))->build('utilization')
             : ['rows' => [], 'totals' => ['utilization' => 0]];
 
-        $counts = collect($availability)->countBy('state');
-
         // Weekly trend: last 8 weeks. Monthly: last 6 months. By booking date.
         $weeks = [];
         for ($i = 7; $i >= 0; $i--) {
@@ -134,7 +132,7 @@ class DashboardController extends Controller
                 }
 
                 return BookingLine::query()->where('booking_id', $a->entity_id)->whereIn('resource_id', $ids)->exists();
-            })->take(8)->map(fn (AuditLog $a) => [
+            })->take(5)->map(fn (AuditLog $a) => [
                 'id' => $a->id, 'action' => $a->action, 'label' => $a->entity_label, 'bookingId' => $a->entity_id,
                 'by' => $a->user_name ?? 'System', 'at' => Clock::dateTime($a->created_at), 'ago' => $a->created_at->diffForHumans(),
             ])->values();
@@ -143,14 +141,11 @@ class DashboardController extends Controller
 
         return [
             'stats' => [
-                ['key' => 'resources', 'label' => 'Active resources', 'value' => $resources->where('status', ResourceStatus::Active)->count()],
-                ['key' => 'available', 'label' => 'Available now', 'value' => (int) ($counts['available'] ?? 0) + (int) ($counts['reserved_later'] ?? 0)],
-                ['key' => 'occupied', 'label' => 'Occupied now', 'value' => (int) ($counts['occupied'] ?? 0)],
-                ['key' => 'today', 'label' => "Today's approved bookings", 'value' => $todays->count()],
-                ['key' => 'pending', 'label' => 'Pending approval', 'value' => (clone $pendingQuery)->count()],
-                ['key' => 'upcoming', 'label' => 'Upcoming bookings (7 days)', 'value' => $inScope()->where('status', 'approved')->where('starts_at', '>', now())->where('starts_at', '<', now()->addDays(7))->count()],
-                ['key' => 'completed', 'label' => 'Completed this month', 'value' => $inScope()->where('status', 'completed')->where('starts_at', '>=', $today->startOfMonth()->utc())->count()],
-                ['key' => 'utilization', 'label' => 'Utilization (month)', 'value' => ($utilization['totals']['utilization'] ?? 0).'%'],
+                // Only figures people act on; availability per resource is listed beside them.
+                ['key' => 'pending', 'label' => 'Waiting for approval', 'value' => (clone $pendingQuery)->count()],
+                ['key' => 'today', 'label' => 'Booked today', 'value' => $todays->count()],
+                ['key' => 'upcoming', 'label' => 'Next 7 days', 'value' => $inScope()->where('status', 'approved')->where('starts_at', '>', now())->where('starts_at', '<', now()->addDays(7))->count()],
+                ['key' => 'utilization', 'label' => 'Use this month', 'value' => ($utilization['totals']['utilization'] ?? 0).'%'],
             ],
             'schedule' => $todays->map(fn (Booking $b) => Present::booking($b, $user)),
             'upcoming' => $inScope()->with($with)->where('status', 'approved')->where('starts_at', '>=', $dayEnd)->orderBy('starts_at')->limit(6)->get()->map(fn (Booking $b) => Present::booking($b, $user)),

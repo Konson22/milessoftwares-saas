@@ -6,6 +6,7 @@ use App\Finance\JournalApprovals;
 use App\Finance\Money;
 use App\Finance\PaymentPolicy;
 use App\Finance\RecurringJournals;
+use App\Finance\StoredLines;
 use App\Models\Journal;
 use App\Models\RecurringJournal;
 use Carbon\CarbonImmutable;
@@ -115,8 +116,6 @@ class RecurringJournalController extends Controller
 
     private function form(?RecurringJournal $template): Response
     {
-        $money = fn (int $minor) => $minor === 0 ? '' : Money::toMajor($minor);
-
         return Inertia::render('recurring-journals/form', [
             'template' => $template === null ? null : [
                 'id' => $template->id,
@@ -127,14 +126,7 @@ class RecurringJournalController extends Controller
                 'endsOn' => $template->ends_on?->toDateString(),
                 'reverses' => $template->reverses,
                 'postedCount' => $template->posted_count,
-                'lines' => array_map(fn (array $line) => [
-                    'accountId' => $line['account_id'],
-                    'description' => $line['description'] ?? '',
-                    'debit' => $money((int) $line['debit_minor']),
-                    'credit' => $money((int) $line['credit_minor']),
-                    'costCentreId' => $line['cost_centre_id'] ?? '',
-                    'projectId' => $line['project_id'] ?? '',
-                ], $template->lines),
+                'lines' => StoredLines::forEditor($template->lines),
                 'journals' => $template->journals()->where('source_type', Journal::RECURRING)->orderByDesc('entry_date')->limit(24)->get()->map(fn (Journal $journal) => [
                     'id' => $journal->id,
                     'number' => $journal->number,

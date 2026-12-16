@@ -76,7 +76,7 @@ class ReportController extends Controller
     public function profitAndLossByDimension(Request $request, Statements $statements): Response|StreamedResponse
     {
         [$from, $to] = $this->period($request, CarbonImmutable::today()->startOfYear());
-        $kind = $request->validate(['by' => ['nullable', Rule::in(DimensionValue::KINDS)]])['by'] ?? DimensionValue::COST_CENTRE;
+        $kind = $request->validate(['by' => ['nullable', Rule::in(DimensionValue::enabledKinds())]])['by'] ?? DimensionValue::COST_CENTRE;
         $report = $statements->profitAndLossBy($kind, $from, $to);
 
         if ($this->export($request, ['statement'])) {
@@ -102,6 +102,7 @@ class ReportController extends Controller
             'from' => $from->toDateString(),
             'to' => $to->toDateString(),
             'by' => $kind,
+            'kinds' => array_map(fn (string $kind) => ['kind' => $kind, 'label' => DimensionValue::kindLabel($kind)], DimensionValue::enabledKinds()),
         ] + $report);
     }
 
@@ -294,16 +295,14 @@ class ReportController extends Controller
     }
 
     /**
-     * ?cost_centre= and ?project=: a value's id, or "none" for lines without one.
+     * ?cost_centre=, ?project=, ?activity=, ?fund=, ?grant=: a value's id (its
+     * children count with it), or "none" for lines without one.
      *
      * @return array<string, string> kind => value id or Balances::NONE
      */
     private function dimensionFilter(Request $request): array
     {
-        $data = $request->validate([
-            'cost_centre' => ['nullable', 'string', 'max:36'],
-            'project' => ['nullable', 'string', 'max:36'],
-        ]);
+        $data = $request->validate(array_fill_keys(DimensionValue::KINDS, ['nullable', 'string', 'max:36']));
 
         $filter = [];
         foreach (DimensionValue::KINDS as $kind) {
@@ -321,23 +320,18 @@ class ReportController extends Controller
     }
 
     /**
-     * The chosen filter and every cost centre and project (closed ones too:
+     * The chosen filter and every value of the kinds in use (closed ones too:
      * their past lines still report).
      *
      * @param  array<string, string>  $filter
-     * @return array{costCentre: string|null, project: string|null, dimensionOptions: array{costCentres: list<array{id: string, label: string}>, projects: list<array{id: string, label: string}>}}
+     * @return array{dimensionFilter: object, dimensionOptions: list<array{kind: string, label: string, options: list<array{id: string, label: string}>}>}
      */
     private function dimensionProps(array $filter): array
     {
-        $values = DimensionValue::query()->orderBy('code')->get();
-        $options = fn (string $kind) => array_values($values->where('kind', $kind)
-            ->map(fn (DimensionValue $value) => ['id' => $value->id, 'label' => $value->label()])
-            ->all());
-
         return [
-            'costCentre' => $filter[DimensionValue::COST_CENTRE] ?? null,
-            'project' => $filter[DimensionValue::PROJECT] ?? null,
-            'dimensionOptions' => ['costCentres' => $options(DimensionValue::COST_CENTRE), 'projects' => $options(DimensionValue::PROJECT)],
+            // An object even when empty, so the page can read it by kind.
+            'dimensionFilter' => (object) $filter,
+            'dimensionOptions' => $this->dimensionOptions(closedToo: true),
         ];
     }
 

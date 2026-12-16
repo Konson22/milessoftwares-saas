@@ -1,7 +1,7 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { FileText, Plus, Search } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { PageHeader } from '@miles/ui/components/page-header';
+import { PageHeader } from '@/components/page-header';
 import { Panel, PanelBody } from '@miles/ui/components/panel';
 import { Button } from '@miles/ui/components/ui/button';
 import { Input } from '@miles/ui/components/ui/input';
@@ -154,31 +154,19 @@ export default function BillingIndex({
                         </div>
                     ) : (
                         <div className="overflow-x-auto">
-                            <table className="w-full text-sm">
-                                <thead className="border-b bg-muted text-xs text-muted-foreground">
+                            <table className="data-table">
+                                <thead>
                                     <tr>
-                                        <th className="px-3 py-2 text-left font-medium">
-                                            Number
-                                        </th>
-                                        <th className="px-3 py-2 text-left font-medium">
-                                            Customer
-                                        </th>
-                                        <th className="px-3 py-2 text-left font-medium">
-                                            Date
-                                        </th>
+                                        <th className="text-left">Number</th>
+                                        <th className="text-left">Customer</th>
+                                        <th className="text-left">Date</th>
                                         {isInvoice && (
-                                            <th className="px-3 py-2 text-left font-medium">
-                                                Due
-                                            </th>
+                                            <th className="text-left">Due</th>
                                         )}
-                                        <th className="px-3 py-2 text-left font-medium">
-                                            Status
-                                        </th>
-                                        <th className="px-3 py-2 text-right font-medium">
-                                            Total
-                                        </th>
+                                        <th className="text-left">Status</th>
+                                        <th className="text-right">Total</th>
                                         {isInvoice && (
-                                            <th className="px-3 py-2 text-right font-medium">
+                                            <th className="text-right">
                                                 Balance
                                             </th>
                                         )}
@@ -188,9 +176,9 @@ export default function BillingIndex({
                                     {documents.data.map((row) => (
                                         <tr
                                             key={row.id}
-                                            className="border-b last:border-0 hover:bg-muted"
+                                            className="hover:bg-muted"
                                         >
-                                            <td className="px-3 py-2 font-medium">
+                                            <td className="font-medium">
                                                 <Link
                                                     href={show(row.id)}
                                                     className="underline-offset-2 hover:underline"
@@ -198,10 +186,8 @@ export default function BillingIndex({
                                                     {row.number}
                                                 </Link>
                                             </td>
-                                            <td className="px-3 py-2">
-                                                {row.customerName}
-                                            </td>
-                                            <td className="px-3 py-2 whitespace-nowrap">
+                                            <td>{row.customerName}</td>
+                                            <td className="whitespace-nowrap">
                                                 {shortDate(row.issueDate)}
                                             </td>
                                             {isInvoice && (
@@ -217,20 +203,20 @@ export default function BillingIndex({
                                                         : '—'}
                                                 </td>
                                             )}
-                                            <td className="px-3 py-2">
+                                            <td>
                                                 <DocumentStatus
                                                     status={row.status}
                                                     overdue={row.overdue}
                                                 />
                                             </td>
-                                            <td className="px-3 py-2 text-right tabular-nums">
+                                            <td className="text-right tabular-nums">
                                                 {formatMoney(
                                                     row.totalMinor,
                                                     row.currency,
                                                 )}
                                             </td>
                                             {isInvoice && (
-                                                <td className="px-3 py-2 text-right tabular-nums">
+                                                <td className="text-right tabular-nums">
                                                     {row.balanceMinor > 0
                                                         ? formatMoney(
                                                               row.balanceMinor,

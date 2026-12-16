@@ -62,6 +62,8 @@ final class Categories
                 'code' => is_string($data['code'] ?? null) && trim($data['code']) !== '' ? strtoupper(mb_substr(trim($data['code']), 0, 20)) : null,
                 'kind' => $kind, 'description' => is_string($data['description'] ?? null) && trim($data['description']) !== '' ? trim($data['description']) : null,
                 'active' => filter_var($data['active'] ?? true, FILTER_VALIDATE_BOOL), 'needs_review' => false,
+                // ADR-0044: quality-critical (medicines, devices…): never bought or auctioned on price alone.
+                'sensitive' => filter_var($data['sensitive'] ?? $model->getAttribute('sensitive') ?? false, FILTER_VALIDATE_BOOL),
             ]);
             if (! $model->exists) {
                 $model->sort = (int) ProcurementCategory::query()->max('sort') + 10;
@@ -104,6 +106,17 @@ final class Categories
             ]);
         }
         $supplier->forceFill(['categories' => array_values($ids) ?: null])->saveQuietly();
+    }
+
+    /** ADR-0044: the category, or the category it belongs to, is marked sensitive. */
+    public static function sensitive(?string $categoryId): bool
+    {
+        if ($categoryId === null) {
+            return false;
+        }
+        $category = ProcurementCategory::query()->with('parent')->find($categoryId);
+
+        return $category !== null && ((bool) $category->getAttribute('sensitive') || (bool) $category->parent?->getAttribute('sensitive'));
     }
 
     /** @return array<int, string> category ids the supplier serves */

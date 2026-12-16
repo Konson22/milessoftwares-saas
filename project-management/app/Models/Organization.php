@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Modules;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -82,7 +83,8 @@ class Organization extends Model
      */
     public function hasModule(string $module): bool
     {
-        return ! in_array($module, $this->disabled_modules ?? [], true);
+        return ! in_array($module, Modules::financeOwned(), true)
+            && ! in_array($module, $this->disabled_modules ?? [], true);
     }
 
     public function isDonor(): bool

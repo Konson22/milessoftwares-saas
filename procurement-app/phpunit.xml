@@ -22,6 +22,7 @@
         <!-- Tests run without a .env (CI, fresh checkouts). -->
         <env name="APP_KEY" value="base64:zAz3VeBVw6dJf38H1eOTUJZDncmf+la9sJA5thlzARA="/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
+        <env name="PROCUREMENT_SEALING_KEY" value="base64:Qm9yZWQgd2l0aCBzZWFsZWQgYmlkcyB0ZXN0IGtleSE="/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
         <env name="CACHE_STORE" value="array"/>

@@ -27,8 +27,7 @@ type Template = {
         description: string;
         debit: string;
         credit: string;
-        costCentreId: string;
-        projectId: string;
+        dims: Record<string, string>;
     }[];
     journals: { id: string; number: string; date: string }[];
 };

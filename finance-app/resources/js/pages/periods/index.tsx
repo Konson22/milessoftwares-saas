@@ -302,16 +302,36 @@ export default function Periods({
                                         </Button>
                                     )
                                 ) : year.id === nextToReopen ? (
-                                    <Form {...reopen.form(year.id)}>
-                                        {({ processing }) => (
-                                            <Button
-                                                size="sm"
-                                                variant="outline"
-                                                type="submit"
-                                                disabled={processing}
-                                            >
-                                                Reopen
-                                            </Button>
+                                    <Form
+                                        {...reopen.form(year.id)}
+                                        className="flex items-start gap-2"
+                                    >
+                                        {({ processing, errors }) => (
+                                            <>
+                                                <div>
+                                                    <Input
+                                                        name="reason"
+                                                        required
+                                                        maxLength={255}
+                                                        placeholder="Why reopen?"
+                                                        aria-label={`Reason for reopening ${year.name}`}
+                                                        className="h-8 w-48"
+                                                    />
+                                                    {errors.reason && (
+                                                        <p className="mt-1 text-xs text-destructive">
+                                                            {errors.reason}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                                <Button
+                                                    size="sm"
+                                                    variant="outline"
+                                                    type="submit"
+                                                    disabled={processing}
+                                                >
+                                                    Reopen
+                                                </Button>
+                                            </>
                                         )}
                                     </Form>
                                 ) : null)
@@ -395,22 +415,47 @@ export default function Periods({
                                                         {...unlock.form(
                                                             period.id,
                                                         )}
+                                                        className="inline-flex items-start justify-end gap-2"
                                                     >
-                                                        {({ processing }) => (
-                                                            <Button
-                                                                size="sm"
-                                                                variant="ghost"
-                                                                type="submit"
-                                                                disabled={
-                                                                    processing
-                                                                }
-                                                            >
-                                                                <LockOpen
-                                                                    className="size-4"
-                                                                    aria-hidden
-                                                                />
-                                                                Unlock
-                                                            </Button>
+                                                        {({
+                                                            processing,
+                                                            errors,
+                                                        }) => (
+                                                            <>
+                                                                <div>
+                                                                    <Input
+                                                                        name="reason"
+                                                                        required
+                                                                        maxLength={
+                                                                            255
+                                                                        }
+                                                                        placeholder="Why unlock?"
+                                                                        aria-label={`Reason for unlocking ${period.label}`}
+                                                                        className="h-8 w-44"
+                                                                    />
+                                                                    {errors.reason && (
+                                                                        <p className="mt-1 text-left text-xs text-destructive">
+                                                                            {
+                                                                                errors.reason
+                                                                            }
+                                                                        </p>
+                                                                    )}
+                                                                </div>
+                                                                <Button
+                                                                    size="sm"
+                                                                    variant="ghost"
+                                                                    type="submit"
+                                                                    disabled={
+                                                                        processing
+                                                                    }
+                                                                >
+                                                                    <LockOpen
+                                                                        className="size-4"
+                                                                        aria-hidden
+                                                                    />
+                                                                    Unlock
+                                                                </Button>
+                                                            </>
                                                         )}
                                                     </Form>
                                                 )}

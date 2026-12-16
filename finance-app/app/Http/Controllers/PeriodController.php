@@ -81,13 +81,16 @@ class PeriodController extends Controller
         return back()->with('success', "{$period->label()} locked.");
     }
 
-    public function unlock(FiscalPeriod $period, Periods $periods, Audit $audit): RedirectResponse
+    public function unlock(Request $request, FiscalPeriod $period, Periods $periods, Audit $audit): RedirectResponse
     {
-        DB::transaction(function () use ($period, $periods, $audit) {
+        // Reopening locked books is the exception: always say why.
+        $reason = (string) $request->validate(['reason' => ['required', 'string', 'max:255']])['reason'];
+
+        DB::transaction(function () use ($period, $periods, $audit, $reason) {
             $before = ['locked' => $period->locked(), 'locked_by' => $period->locked_by, 'locked_at' => $period->locked_at?->toIso8601String()];
             $unlocked = $periods->unlock($period);
             if ($before['locked']) {
-                $audit->record('period.unlocked', $unlocked, $before, ['locked' => false, 'period' => $unlocked->label()]);
+                $audit->record('period.unlocked', $unlocked, $before, ['locked' => false, 'period' => $unlocked->label(), 'reason' => $reason]);
             }
         });
 
@@ -106,10 +109,12 @@ class PeriodController extends Controller
 
     public function reopen(Request $request, FiscalYear $year, YearEnd $yearEnd, Audit $audit): RedirectResponse
     {
-        DB::transaction(function () use ($request, $year, $yearEnd, $audit) {
+        $reason = (string) $request->validate(['reason' => ['required', 'string', 'max:255']])['reason'];
+
+        DB::transaction(function () use ($request, $year, $yearEnd, $audit, $reason) {
             $before = ['closed' => true, 'closing_journal_id' => $year->closing_journal_id];
             $reopened = $yearEnd->reopen($year, $this->user($request));
-            $audit->record('period.year_reopened', $reopened, $before, ['closed' => false]);
+            $audit->record('period.year_reopened', $reopened, $before, ['closed' => false, 'reason' => $reason]);
         });
 
         return back()->with('success', "{$year->name} reopened; its months stay locked until you unlock them.");

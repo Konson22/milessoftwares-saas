@@ -56,11 +56,12 @@ JSON Schemas in `contracts/events/`:
 - Amounts are integers in the currency's minor unit.
 - **Sensitive HR and payroll data never travels in events**: pay, rates, bank details, identity
   numbers, dates of birth, health. The envelope validator rejects these keys at any depth
-  (`Envelope::SENSITIVE_KEYS`); such data is entered inside HR or Finance's payroll itself.
-- Each module is its own audience: `finance.*` to `finance`, `hr.*` to `hr`. Payroll is part of
-  Finance ([ADR-0009](adr/0009-payroll-in-finance.md)), so `payroll.*` goes to `finance` too and
-  approved runs post to the ledger in process. HR sends `payroll.employee.joined` / `.left` on
-  every hire, change and leaving when `PLATFORM_FINANCE_EVENTS_URL` is set; any product that keeps
+  (`Envelope::SENSITIVE_KEYS`); such data is entered inside HR or Payroll itself.
+- Each module is its own audience: `finance.*` to `finance`, `hr.*` to `hr`, `payroll.*` to
+  `payroll`. Payroll is its own application ([ADR-0010](adr/0010-standalone-payroll.md), which
+  supersedes ADR-0009): it sends Finance `finance.payroll.*` events, and Finance accepts only
+  `finance.*`. HR sends `payroll.employee.joined` / `.left` on every hire, change and leaving
+  when `PLATFORM_PAYROLL_EVENTS_URL` is set; any product that keeps
   staff may send the same events and `payroll.timesheet.submitted` (with `employee_reference` its
   own id for the person, or their payroll number).
 - A breaking payload change is a new `schema_version`; receivers support old versions for a

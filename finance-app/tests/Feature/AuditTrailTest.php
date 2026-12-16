@@ -158,14 +158,18 @@ it('records locking, unlocking, closing and reopening the books, and keeps who u
     $months = $this->asTenant('acme', fn () => FiscalPeriod::query()->orderBy('starts_on')->get());
     $this->post(auditUrl("periods/{$months[0]->id}/lock"))->assertSessionHasNoErrors();
     $this->post(auditUrl("periods/{$months[0]->id}/lock"))->assertSessionHasNoErrors(); // already: nothing new
-    $this->post(auditUrl("periods/{$months[0]->id}/unlock"))->assertSessionHasNoErrors();
+    // Unlocking and reopening always say why.
+    $this->post(auditUrl("periods/{$months[0]->id}/unlock"))->assertSessionHasErrors('reason');
+    $this->post(auditUrl("periods/{$months[0]->id}/unlock"), ['reason' => 'Correction'])->assertSessionHasNoErrors();
     $this->post(auditUrl("periods/years/{$year->id}/close"))->assertSessionHasNoErrors();
-    $this->post(auditUrl("periods/years/{$year->id}/reopen"))->assertSessionHasNoErrors();
+    $this->post(auditUrl("periods/years/{$year->id}/reopen"), ['reason' => 'Correction'])->assertSessionHasNoErrors();
 
     $events = auditEvents('period.');
     expect(array_column($events, 'action'))->toBe(['period.year_added', 'period.locked', 'period.unlocked', 'period.year_closed', 'period.year_reopened'])
         ->and($events[2]['before']['locked_by'])->toBe((string) $this->people['Chief']->getAuthIdentifier())
-        ->and($events[2]['by'])->toBe('Chief');
+        ->and($events[2]['by'])->toBe('Chief')
+        ->and($events[2]['after']['reason'])->toBe('Correction')
+        ->and($events[4]['after']['reason'])->toBe('Correction');
 });
 
 it('records what changed on an account, bank details included', function () {

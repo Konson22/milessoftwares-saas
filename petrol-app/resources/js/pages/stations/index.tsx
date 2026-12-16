@@ -9,11 +9,11 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { EmptyState } from '@miles/ui/components/empty-state';
-import { PageHeader } from '@miles/ui/components/page-header';
+import { PageHeader } from '@/components/page-header';
 import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
 import { SearchField } from '@miles/ui/components/search-field';
-import { StatCard } from '@miles/ui/components/stat-card';
-import { StatusBadge, type Tone } from '@miles/ui/components/status-badge';
+import { StatCard } from '@/components/stat-card';
+import { StatusBadge, type Tone } from '@/components/status-badge';
 import { Button } from '@miles/ui/components/ui/button';
 import { cn } from '@miles/ui/lib/utils';
 import { formatMoney } from '@/lib/money';
@@ -194,28 +194,16 @@ export default function Stations({
                     </PanelBody>
                 ) : (
                     <div className="overflow-x-auto">
-                        <table className="w-full text-left text-sm">
-                            <thead className="border-b text-xs text-muted-foreground">
+                        <table className="data-table">
+                            <thead>
                                 <tr>
-                                    <th className="px-3 py-2 font-medium">
-                                        Branch
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Station
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Today
-                                    </th>
-                                    <th className="px-3 py-2 text-right font-medium">
-                                        Sales
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Tanks
-                                    </th>
-                                    <th className="px-3 py-2 font-medium">
-                                        Staff
-                                    </th>
-                                    <th className="px-3 py-2" />
+                                    <th>Branch</th>
+                                    <th>Station</th>
+                                    <th>Today</th>
+                                    <th className="text-right">Sales</th>
+                                    <th>Tanks</th>
+                                    <th>Staff</th>
+                                    <th />
                                 </tr>
                             </thead>
                             <tbody>
@@ -250,8 +238,8 @@ function StationRow({
     const issue = today?.issues.find((item) => item.tone !== 'info');
 
     return (
-        <tr className="border-b align-top last:border-0">
-            <td className="px-3 py-2.5">
+        <tr className="align-top">
+            <td>
                 <p className="font-medium">
                     {row.name}
                     {row.current && (
@@ -264,7 +252,7 @@ function StationRow({
                     {[row.branchCode, row.city].filter(Boolean).join(' · ')}
                 </p>
             </td>
-            <td className="px-3 py-2.5">
+            <td>
                 {row.station ? (
                     <>
                         <p className="flex flex-wrap items-center gap-1.5">
@@ -290,7 +278,7 @@ function StationRow({
                     </span>
                 )}
             </td>
-            <td className="px-3 py-2.5">
+            <td>
                 <StatusBadge tone={state.tone}>{state.label}</StatusBadge>
                 <p className="mt-1 text-xs text-muted-foreground">
                     {row.station === null
@@ -312,7 +300,7 @@ function StationRow({
                     </p>
                 )}
             </td>
-            <td className="px-3 py-2.5 text-right tabular-nums">
+            <td className="text-right tabular-nums">
                 {today ? (
                     <>
                         <p className="font-medium">{money(today.salesMinor)}</p>
@@ -324,7 +312,7 @@ function StationRow({
                     '—'
                 )}
             </td>
-            <td className="px-3 py-2.5">
+            <td>
                 {today && today.tanks > 0 ? (
                     <div className="w-32">
                         <div className="h-2 overflow-hidden bg-muted">
@@ -354,7 +342,7 @@ function StationRow({
                     </span>
                 )}
             </td>
-            <td className="px-3 py-2.5 text-xs text-muted-foreground">
+            <td className="text-xs text-muted-foreground">
                 <p>
                     {row.rostered} attendant{row.rostered === 1 ? '' : 's'}
                 </p>
@@ -364,7 +352,7 @@ function StationRow({
                     </p>
                 )}
             </td>
-            <td className="px-3 py-2.5">
+            <td>
                 <div className="flex flex-wrap justify-end gap-1.5">
                     {row.station && (
                         <Button variant="ghost" size="sm" asChild>

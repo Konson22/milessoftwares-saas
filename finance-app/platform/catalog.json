@@ -6,7 +6,7 @@
         "kind": "shared_module",
         "status": "beta"
     },
-    "version": "1.13.0",
+    "version": "1.14.0",
     "permissions": [
         {
             "key": "finance.accounts.view",
@@ -42,6 +42,12 @@
             "key": "finance.payables.view",
             "name": "View suppliers, bills and supplier payments",
             "sensitivity": 2,
+            "scopes": ["organization"]
+        },
+        {
+            "key": "finance.bills.approve",
+            "name": "Approve other people's supplier bills before they are recorded",
+            "sensitivity": 3,
             "scopes": ["organization"]
         },
         {
@@ -84,6 +90,18 @@
             "key": "finance.budgets.manage",
             "name": "Add, change and delete budgets",
             "sensitivity": 2,
+            "scopes": ["organization"]
+        },
+        {
+            "key": "finance.budgets.approve",
+            "name": "Approve budgets other people submitted",
+            "sensitivity": 3,
+            "scopes": ["organization"]
+        },
+        {
+            "key": "finance.grants.manage",
+            "name": "Add donors and grants, record grant money received and recognise grant income",
+            "sensitivity": 3,
             "scopes": ["organization"]
         },
         {
@@ -234,8 +252,10 @@
                 "finance.banking.view",
                 "finance.reports.view",
                 "finance.budgets.manage",
+                "finance.budgets.approve",
                 "finance.payments.view",
                 "finance.payments.approve",
+                "finance.bills.approve",
                 "finance.accounts.view",
                 "finance.approvals.view",
                 "finance.audit.view"
@@ -302,6 +322,7 @@
                 "finance.tax.manage",
                 "finance.currencies.manage",
                 "finance.assets.manage",
+                "finance.grants.manage",
                 "finance.payments.view",
                 "finance.payments.review",
                 "finance.approvals.view",
@@ -445,6 +466,22 @@
             ],
             "mode": "warn",
             "description": "An approver who sets the approval rules can switch off the check on themselves."
+        },
+        {
+            "permissions": [
+                "finance.approvals.configure",
+                "finance.bills.approve"
+            ],
+            "mode": "warn",
+            "description": "An approver who sets the approval rules can switch off the check on themselves."
+        },
+        {
+            "permissions": [
+                "finance.bills.manage",
+                "finance.bills.approve"
+            ],
+            "mode": "warn",
+            "description": "One person both entering and approving bills removes the second check."
         },
         {
             "permissions": [

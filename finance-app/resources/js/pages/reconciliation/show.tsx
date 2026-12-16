@@ -1,4 +1,4 @@
-import { Form, Head, Link, usePage } from '@inertiajs/react';
+import { Form, Head, Link, router, usePage } from '@inertiajs/react';
 import { CheckCheck, Link2, Unlink, Wand2 } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader } from '@miles/ui/components/page-header';
@@ -19,8 +19,21 @@ import { Amount } from '@/components/amount';
 import { Select } from '@/components/field';
 import { useCan } from '@/lib/access';
 import { show as showJournal } from '@/routes/journals';
-import { auto, destroy, index, reconcile, undo } from '@/routes/reconciliation';
-import { enter, match, unmatch } from '@/routes/reconciliation/lines';
+import {
+    auto,
+    destroy,
+    group as groupRoute,
+    index,
+    reconcile,
+    undo,
+} from '@/routes/reconciliation';
+import {
+    approve,
+    enter,
+    match,
+    reject,
+    unmatch,
+} from '@/routes/reconciliation/lines';
 
 type Option = { id: string; label: string };
 
@@ -44,6 +57,32 @@ type Line = {
         memo: string;
     }[];
     rule: { accountId: string; account: string; memo: string | null } | null;
+    /** Matched together with other lines. */
+    group: {
+        id: string;
+        ledger: {
+            journalId: string;
+            number: string;
+            date: string;
+            amountMinor: number;
+        }[];
+    } | null;
+    /** An entry proposed for it, waiting for someone else's approval. */
+    adjustment: {
+        account: string;
+        memo: string | null;
+        by: string | null;
+        own: boolean;
+    } | null;
+};
+
+type LedgerLine = {
+    id: string;
+    journalId: string;
+    number: string;
+    date: string;
+    memo: string;
+    amountMinor: number;
 };
 
 type Props = {
@@ -64,6 +103,9 @@ type Props = {
     };
     lines: Line[];
     accounts: Option[];
+    ledger: LedgerLine[];
+    adjustmentApproval: boolean;
+    canApproveAdjustments: boolean;
     report: {
         asOf: string;
         statementMinor: number;
@@ -87,7 +129,15 @@ type Props = {
 /**
  * Entering a statement line in the books against another account.
  */
-function EnterLine({ line, accounts }: { line: Line; accounts: Option[] }) {
+function EnterLine({
+    line,
+    accounts,
+    propose,
+}: {
+    line: Line;
+    accounts: Option[];
+    propose: boolean;
+}) {
     return (
         <Form
             {...enter.form(line.id)}
@@ -125,9 +175,11 @@ function EnterLine({ line, accounts }: { line: Line; accounts: Option[] }) {
                         variant="outline"
                         disabled={processing}
                     >
-                        {line.amountMinor > 0
-                            ? 'Record money in'
-                            : 'Record money out'}
+                        {propose
+                            ? 'Propose the entry'
+                            : line.amountMinor > 0
+                              ? 'Record money in'
+                              : 'Record money out'}
                     </Button>
                 </>
             )}
@@ -139,12 +191,17 @@ function Row({
     line,
     open,
     accounts,
+    propose,
+    canApprove,
 }: {
     line: Line;
     open: boolean;
     accounts: Option[];
+    propose: boolean;
+    canApprove: boolean;
 }) {
     const [entering, setEntering] = useState(false);
+    const [rejecting, setRejecting] = useState(false);
 
     return (
         <TableRow className="align-top">
@@ -198,6 +255,105 @@ function Row({
                             </Form>
                         )}
                     </div>
+                ) : line.group ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                        <StatusBadge tone="success">
+                            <Link2 className="size-3" aria-hidden />
+                            Matched together
+                        </StatusBadge>
+                        {line.group.ledger.map((cleared) => (
+                            <Link
+                                key={`${cleared.journalId}-${cleared.amountMinor}`}
+                                href={showJournal(cleared.journalId)}
+                                className="font-mono text-xs text-primary hover:underline"
+                            >
+                                {cleared.number}
+                            </Link>
+                        ))}
+                        {open && (
+                            <Form {...unmatch.form(line.id)}>
+                                {({ processing }) => (
+                                    <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        type="submit"
+                                        disabled={processing}
+                                    >
+                                        <Unlink
+                                            className="size-4"
+                                            aria-hidden
+                                        />
+                                        Unmatch the group
+                                    </Button>
+                                )}
+                            </Form>
+                        )}
+                    </div>
+                ) : line.adjustment ? (
+                    <div className="grid gap-2">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                            <StatusBadge tone="warning">
+                                Waiting for approval
+                            </StatusBadge>
+                            <span>
+                                {line.adjustment.account}
+                                {line.adjustment.memo &&
+                                    ` · ${line.adjustment.memo}`}
+                                {line.adjustment.by &&
+                                    ` · proposed by ${line.adjustment.by}`}
+                            </span>
+                        </div>
+                        {canApprove && !line.adjustment.own && (
+                            <div className="flex flex-wrap items-center gap-2">
+                                <Form {...approve.form(line.id)}>
+                                    {({ processing }) => (
+                                        <Button
+                                            size="sm"
+                                            type="submit"
+                                            disabled={processing}
+                                        >
+                                            Approve and record
+                                        </Button>
+                                    )}
+                                </Form>
+                                {rejecting ? (
+                                    <Form
+                                        {...reject.form(line.id)}
+                                        className="flex gap-1"
+                                    >
+                                        {({ processing }) => (
+                                            <>
+                                                <Input
+                                                    name="note"
+                                                    required
+                                                    maxLength={500}
+                                                    placeholder="Why"
+                                                    aria-label="Why it is rejected"
+                                                    className="h-8 w-48"
+                                                />
+                                                <Button
+                                                    size="sm"
+                                                    variant="outline"
+                                                    type="submit"
+                                                    disabled={processing}
+                                                >
+                                                    Reject
+                                                </Button>
+                                            </>
+                                        )}
+                                    </Form>
+                                ) : (
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={() => setRejecting(true)}
+                                    >
+                                        Reject
+                                    </Button>
+                                )}
+                            </div>
+                        )}
+                    </div>
                 ) : open ? (
                     <div className="grid gap-2">
                         {line.candidates.map((candidate) => (
@@ -239,7 +395,11 @@ function Row({
                             </span>
                         )}
                         {entering || line.candidates.length === 0 ? (
-                            <EnterLine line={line} accounts={accounts} />
+                            <EnterLine
+                                line={line}
+                                accounts={accounts}
+                                propose={propose}
+                            />
                         ) : (
                             <Button
                                 size="sm"
@@ -267,13 +427,18 @@ export default function Statement({
     statement,
     lines,
     accounts,
+    ledger,
+    adjustmentApproval,
+    canApproveAdjustments,
     report,
 }: Props) {
     const can = useCan();
     const { errors } = usePage().props;
     const manage = can('finance.banking.reconcile');
     const open = manage && statement.reconciledAt === null;
-    const unmatched = lines.filter((line) => line.match === null).length;
+    const unmatched = lines.filter(
+        (line) => line.match === null && line.group === null,
+    ).length;
     const adds =
         statement.openingMinor + statement.linesMinor ===
         statement.closingMinor;
@@ -282,6 +447,7 @@ export default function Statement({
         errors.line ??
         errors.entry_date ??
         errors.account_id ??
+        errors.group ??
         errors.journal;
 
     return (
@@ -441,11 +607,26 @@ export default function Statement({
                                 line={line}
                                 open={open}
                                 accounts={accounts}
+                                propose={adjustmentApproval}
+                                canApprove={
+                                    canApproveAdjustments &&
+                                    statement.reconciledAt === null
+                                }
                             />
                         ))}
                     </TableBody>
                 </Table>
             </Panel>
+
+            {open && unmatched > 0 && ledger.length > 0 && (
+                <MatchTogether
+                    statementId={statement.id}
+                    lines={lines.filter(
+                        (line) => line.match === null && line.group === null,
+                    )}
+                    ledger={ledger}
+                />
+            )}
 
             <Panel className="max-w-3xl">
                 <PanelHeader
@@ -555,5 +736,138 @@ export default function Statement({
                 </Link>
             </p>
         </>
+    );
+}
+
+/**
+ * Several statement lines and ledger lines matched together once their
+ * totals agree: one deposit for several receipts, a payment the bank split.
+ */
+function MatchTogether({
+    statementId,
+    lines,
+    ledger,
+}: {
+    statementId: string;
+    lines: Line[];
+    ledger: LedgerLine[];
+}) {
+    const [chosenLines, setChosenLines] = useState<string[]>([]);
+    const [chosenLedger, setChosenLedger] = useState<string[]>([]);
+    const [processing, setProcessing] = useState(false);
+    const toggle = (list: string[], id: string) =>
+        list.includes(id)
+            ? list.filter((other) => other !== id)
+            : [...list, id];
+    const bankSide = lines
+        .filter((line) => chosenLines.includes(line.id))
+        .reduce((sum, line) => sum + line.amountMinor, 0);
+    const bookSide = ledger
+        .filter((line) => chosenLedger.includes(line.id))
+        .reduce((sum, line) => sum + line.amountMinor, 0);
+    const ready =
+        chosenLines.length > 0 &&
+        chosenLedger.length > 0 &&
+        chosenLines.length + chosenLedger.length >= 3 &&
+        bankSide === bookSide;
+    const submit = () =>
+        router.post(
+            groupRoute.url(statementId),
+            { line_ids: chosenLines, journal_line_ids: chosenLedger },
+            {
+                preserveScroll: true,
+                onStart: () => setProcessing(true),
+                onFinish: () => setProcessing(false),
+                onSuccess: () => {
+                    setChosenLines([]);
+                    setChosenLedger([]);
+                },
+            },
+        );
+
+    return (
+        <Panel className="mb-4">
+            <PanelHeader
+                title="Match several together"
+                description="Tick statement lines and entries in the books whose totals agree."
+            />
+            <PanelBody className="grid gap-4 lg:grid-cols-2">
+                <fieldset className="grid content-start gap-1 text-sm">
+                    <legend className="mb-1 font-medium">
+                        Statement lines
+                    </legend>
+                    {lines.map((line) => (
+                        <label
+                            key={line.id}
+                            className="flex items-center gap-2"
+                        >
+                            <input
+                                type="checkbox"
+                                checked={chosenLines.includes(line.id)}
+                                onChange={() =>
+                                    setChosenLines((list) =>
+                                        toggle(list, line.id),
+                                    )
+                                }
+                            />
+                            <span className="tabular-nums text-muted-foreground">
+                                {line.date}
+                            </span>
+                            <span className="flex-1 truncate">
+                                {line.description}
+                            </span>
+                            <Amount minor={line.amountMinor} />
+                        </label>
+                    ))}
+                </fieldset>
+                <fieldset className="grid max-h-96 content-start gap-1 overflow-y-auto text-sm">
+                    <legend className="mb-1 font-medium">
+                        Entries in the books, not cleared
+                    </legend>
+                    {ledger.map((line) => (
+                        <label
+                            key={line.id}
+                            className="flex items-center gap-2"
+                        >
+                            <input
+                                type="checkbox"
+                                checked={chosenLedger.includes(line.id)}
+                                onChange={() =>
+                                    setChosenLedger((list) =>
+                                        toggle(list, line.id),
+                                    )
+                                }
+                            />
+                            <span className="tabular-nums text-muted-foreground">
+                                {line.date}
+                            </span>
+                            <span className="font-mono text-xs">
+                                {line.number}
+                            </span>
+                            <span className="flex-1 truncate">{line.memo}</span>
+                            <Amount minor={line.amountMinor} />
+                        </label>
+                    ))}
+                </fieldset>
+                <div className="flex flex-wrap items-center gap-4 text-sm lg:col-span-2">
+                    <span>
+                        Statement: <Amount minor={bankSide} />
+                    </span>
+                    <span>
+                        Books: <Amount minor={bookSide} />
+                    </span>
+                    <span>
+                        Difference: <Amount minor={bankSide - bookSide} />
+                    </span>
+                    <Button
+                        type="button"
+                        disabled={!ready || processing}
+                        onClick={submit}
+                    >
+                        Match together
+                    </Button>
+                </div>
+            </PanelBody>
+        </Panel>
     );
 }

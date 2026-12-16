@@ -9,12 +9,15 @@ use App\Procurement\Models\EvaluationCriterion;
 use App\Procurement\Models\EvaluationScore;
 use App\Procurement\Models\PolicyProfile;
 use App\Procurement\Models\ProcurementCategory;
+use App\Procurement\Models\PurchaseOrder;
 use App\Procurement\Models\Quotation;
 use App\Procurement\Models\QuotationLine;
+use App\Procurement\Models\QuotationRevision;
 use App\Procurement\Models\Requisition;
 use App\Procurement\Models\SourcingEvent;
 use App\Procurement\Models\SourcingItem;
 use App\Procurement\Models\Supplier;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -139,10 +142,21 @@ final class Sourcing
             if (array_key_exists('category_id', $data)) {
                 $event->category_id = self::categoryId($data['category_id']);
             }
+            // ADR-0044: published to every supplier that may compete, or to the invited only; and when questions close.
+            if (array_key_exists('visibility', $data)) {
+                $visibility = (string) $data['visibility'];
+                if (! in_array($visibility, ['invited', 'open'], true) || ($visibility === 'open' && $event->method === 'single_source')) {
+                    throw ValidationException::withMessages(['visibility' => 'A single-source purchase goes to its one invited supplier.']);
+                }
+                $event->visibility = $visibility;
+            }
+            if (array_key_exists('questions_due_at', $data)) {
+                $event->questions_due_at = $data['questions_due_at'] !== null && $data['questions_due_at'] !== '' ? CarbonImmutable::parse((string) $data['questions_due_at']) : null;
+            }
             // ADR-0041 D10: another policy profile (or none) while a draft; its limits and sealing apply.
             if (array_key_exists('policy_profile_id', $data)) {
                 $profile = $data['policy_profile_id'] === null || $data['policy_profile_id'] === '' ? null : PolicyProfiles::active((string) $data['policy_profile_id']);
-                self::checkMethod($event->method, $event->requisition->total_base_minor, $event->getAttribute('method_reason'), $profile);
+                self::checkMethod($event->method, self::demandBase($event), $event->getAttribute('method_reason'), $profile);
                 $event->policy_profile_id = $profile?->id;
             }
             $profile = PolicyProfiles::of($event);
@@ -156,6 +170,73 @@ final class Sourcing
         });
     }
 
+    /** ADR-0044 Phase 6: the event's whole demand (its requisition and any joined), in the workspace currency. */
+    public static function demandBase(SourcingEvent $event): int
+    {
+        return (int) $event->requisition->total_base_minor + (int) Requisition::query()
+            ->whereIn('id', DB::table('sourcing_event_requisitions')->where('sourcing_event_id', $event->id)->select('requisition_id'))
+            ->sum('total_base_minor');
+    }
+
+    /**
+     * Join another approved requisition to a draft event, so the same need
+     * from several departments is bought together. Its lines become items;
+     * the method's limits apply to the combined demand (no splitting).
+     */
+    public static function addRequisition(SourcingEvent $event, Requisition $requisition, User $by): void
+    {
+        DB::transaction(function () use ($event, $requisition, $by) {
+            $event = SourcingEvent::query()->lockForUpdate()->findOrFail($event->id);
+            self::requireStatus($event, ['draft'], 'Requisitions are joined while the event is a draft.');
+            $requisition = Requisition::query()->lockForUpdate()->with('lines')->findOrFail($requisition->id);
+            Requisitions::requireBuyable($requisition);
+
+            DB::table('sourcing_event_requisitions')->insert([
+                'id' => (string) str()->uuid7(), 'organization_id' => $event->organization_id, 'sourcing_event_id' => $event->id,
+                'requisition_id' => $requisition->id, 'created_at' => now(),
+            ]);
+            $next = (int) $event->items()->max('line_no');
+            foreach ($requisition->lines as $line) {
+                SourcingItem::query()->create([
+                    'sourcing_event_id' => $event->id, 'requisition_line_id' => $line->id, 'line_no' => ++$next, 'kind' => $line->kind,
+                    'description' => $line->description, 'specification' => $line->specification, 'quantity' => $line->quantity, 'unit' => $line->unit,
+                ]);
+            }
+            self::checkMethod($event->method, self::demandBase($event), $event->getAttribute('method_reason'), PolicyProfiles::of($event));
+            AuditTrail::record('sourcing.requisition_added', $event, $by, ['requisition' => $requisition->number]);
+        });
+    }
+
+    /**
+     * Demand signals: lines of approved requisitions not yet being bought,
+     * grouped by item, where the same item is asked for more than once, so
+     * recurring needs can be bought together or put on a framework.
+     *
+     * @return list<array{item: string, unit: string|null, quantity: string, requisitions: list<array{id: string, number: string, department: string|null}>}>
+     */
+    public static function demandSignals(): array
+    {
+        $busy = SourcingEvent::query()->where('status', '!=', 'cancelled')->select('requisition_id');
+        $joined = DB::table('sourcing_event_requisitions')->whereIn('sourcing_event_id', SourcingEvent::query()->where('status', '!=', 'cancelled')->select('id'))->select('requisition_id');
+        $ordered = PurchaseOrder::query()->where('status', '!=', 'cancelled')->whereNotNull('requisition_id')->select('requisition_id');
+        $open = Requisition::query()->where('status', 'approved')->whereNotIn('id', $busy)->whereNotIn('id', $joined)->whereNotIn('id', $ordered)
+            ->with('lines')->orderBy('number')->get();
+
+        $groups = [];
+        foreach ($open as $requisition) {
+            foreach ($requisition->lines as $line) {
+                $key = Categories::key((string) $line->description).'|'.mb_strtolower((string) $line->unit);
+                $groups[$key] ??= ['item' => (string) $line->description, 'unit' => $line->unit, 'quantity' => '0.000', 'requisitions' => []];
+                $groups[$key]['quantity'] = bcadd($groups[$key]['quantity'], Money::quantity($line->quantity), 3);
+                $groups[$key]['requisitions'][$requisition->id] = ['id' => $requisition->id, 'number' => $requisition->number, 'department' => $requisition->department_name];
+            }
+        }
+
+        return array_values(collect($groups)->filter(fn ($g) => count($g['requisitions']) > 1)
+            ->map(fn ($g) => [...$g, 'requisitions' => array_values($g['requisitions'])])
+            ->sortByDesc(fn ($g) => count($g['requisitions']))->all());
+    }
+
     /**
      * @param  list<string>  $supplierIds
      */
@@ -166,10 +247,15 @@ final class Sourcing
         DB::transaction(function () use ($event, $supplierIds, $by) {
             $names = [];
             foreach ($supplierIds as $id) {
-                $supplier = Suppliers::active($id, 'supplier_ids');
+                // ADR-0044: qualified when the organization requires it; a pool's event invites its admitted members only.
+                $supplier = Suppliers::competing($id, 'supplier_ids');
+                SupplierPools::requireMember($event, $supplier, 'supplier_ids');
                 if (! $event->invited()->whereKey($supplier->id)->exists()) {
                     $event->invited()->attach($supplier->id, ['id' => (string) str()->uuid7(), 'organization_id' => $event->organization_id]);
                     $names[] = $supplier->name;
+                    if ($event->status === 'issued') {
+                        Notifications::later(SupplierNotices::class, 'eventIssued', [$event->id, $supplier->id]);
+                    }
                 }
             }
             if ($event->method === 'single_source' && $event->invited()->count() > 1) {
@@ -291,17 +377,27 @@ final class Sourcing
         DB::transaction(function () use ($event, $by) {
             $event = SourcingEvent::query()->lockForUpdate()->findOrFail($event->id);
             self::requireStatus($event, ['draft'], 'Only a draft is issued.');
-            if (! $event->invited()->exists()) {
+            // ADR-0044 Phase 5: a pool's competition goes to every admitted member.
+            SupplierPools::inviteMembers($event);
+            // An open (published) event may go out without invitations: suppliers come to it.
+            if (! $event->invited()->exists() && $event->visibility !== 'open') {
                 throw ValidationException::withMessages(['supplier_ids' => 'Invite at least one supplier.']);
             }
             if ($event->quotes_due_at->isPast()) {
                 throw ValidationException::withMessages(['quotes_due_at' => 'Set a deadline in the future.']);
             }
+            if ($event->questions_due_at !== null && $event->questions_due_at->gt($event->quotes_due_at)) {
+                throw ValidationException::withMessages(['questions_due_at' => 'Questions close before offers are due.']);
+            }
             // ADR-0041 D5: a weighted evaluation goes out only with complete weights.
             self::checkWeights($event->evaluation_method ?? 'lowest_compliant', $event->criteria()->get()
                 ->map(fn (EvaluationCriterion $c) => ['kind' => $c->kind, 'weight' => $c->weight])->all(), $event->financial_weight, $event->min_technical_score !== null ? (float) $event->min_technical_score : null);
+            // ADR-0044: a sensitive category is never bought on price alone.
+            if (($event->evaluation_method ?? 'lowest_compliant') === 'lowest_compliant' && Categories::sensitive($event->category_id)) {
+                throw ValidationException::withMessages(['evaluation_method' => 'This category is marked sensitive: evaluate quality as well as price (weighted, or a technical threshold first).']);
+            }
 
-            $needsApproval = Approvals::start('sourcing', $event, $event->requisition->total_base_minor, $event->requisition->department_id, $event->method, $by);
+            $needsApproval = Approvals::start('sourcing', $event, self::demandBase($event), $event->requisition->department_id, $event->method, $by);
             // ADR-0041 D2: the policy is fixed when the event goes out; later settings never change it.
             $policy = $event->policy();
             // ADR-0041 D6: the committee the policy asks for, with its members as they are now.
@@ -311,6 +407,9 @@ final class Sourcing
                 'policy_snapshot' => $policy, 'late_policy' => $policy['late_policy'],
             ])->save();
             AuditTrail::record($needsApproval ? 'sourcing.submitted' : 'sourcing.issued', $event, $by);
+            if (! $needsApproval) {
+                Notifications::later(SupplierNotices::class, 'eventIssued', [$event->id]);
+            }
         });
     }
 
@@ -326,28 +425,40 @@ final class Sourcing
                 'rejected', 'returned' => $event->forceFill(['status' => 'draft', 'status_reason' => $note])->save(),
                 default => null,
             };
+            if ($outcome === 'complete') {
+                Notifications::later(SupplierNotices::class, 'eventIssued', [$event->id]);
+            }
             AuditTrail::record($outcome === 'complete' ? 'sourcing.issued' : 'sourcing.'.$outcome, $event, $by, ['note' => $note]);
         });
     }
 
     /**
-     * Records (or, while the event is open, replaces) a supplier's offer.
+     * Records (or, while the event is open, replaces) a supplier's offer:
+     * entered by staff, or sent by the supplier in the portal ($via
+     * "portal", ADR-0044). Every replaced version is kept; a sealed event's
+     * prices are stored encrypted until its bids are opened.
      *
      * @param  array<string, mixed>  $data
      */
-    public static function recordQuotation(SourcingEvent $event, array $data, User $by): Quotation
+    public static function recordQuotation(SourcingEvent $event, array $data, User $by, string $via = 'staff'): Quotation
     {
-        return DB::transaction(function () use ($event, $data, $by) {
+        return DB::transaction(function () use ($event, $data, $by, $via) {
             $event = SourcingEvent::query()->lockForUpdate()->findOrFail($event->id);
             self::requireStatus($event, ['issued'], 'Quotations are recorded while the event is open. Closed quotations stay as they are.');
 
-            $supplier = Suppliers::active((string) $data['supplier_id']);
-            if (! $event->invited()->whereKey($supplier->id)->exists()) {
-                if ($event->method !== 'tender') {
+            $supplier = Suppliers::competing((string) $data['supplier_id']);
+            $invitation = $event->invited()->whereKey($supplier->id)->first();
+            if ($invitation === null) {
+                // An open tender, or an event published to all (ADR-0044), takes offers from any supplier that may compete.
+                if ($event->method !== 'tender' && ! ($event->visibility === 'open' && $event->method !== 'single_source')) {
                     throw ValidationException::withMessages(['supplier_id' => "{$supplier->name} was not invited to this event."]);
                 }
-                // An open tender takes offers from any active supplier.
+                SupplierPools::requireMember($event, $supplier);
                 $event->invited()->attach($supplier->id, ['id' => (string) str()->uuid7(), 'organization_id' => $event->organization_id]);
+            }
+            // A round of revised offers (ADR-0044) is open only to the suppliers asked to revise.
+            if ($event->round > 1 && (int) ($invitation?->getAttribute('pivot')->revision_round ?? 0) !== $event->round) {
+                throw ValidationException::withMessages(['supplier_id' => "{$supplier->name} was not asked for a revised offer in this round."]);
             }
 
             $currency = strtoupper((string) $data['currency']);
@@ -366,6 +477,10 @@ final class Sourcing
             $late = now()->greaterThan($event->quotes_due_at);
             $lateReason = trim((string) ($data['late_reason'] ?? ''));
             if ($late) {
+                // The portal closes at the deadline: late exceptions are the organization's to record, never self-granted.
+                if ($via === 'portal') {
+                    throw ValidationException::withMessages(['quoted_on' => 'The deadline has passed: offers are no longer accepted.']);
+                }
                 if ($replacing && $quotation->status === 'received') {
                     throw ValidationException::withMessages(['supplier_id' => 'The deadline has passed: a quotation received in time is not changed afterwards.']);
                 }
@@ -378,7 +493,14 @@ final class Sourcing
                 }
             }
 
+            if ($replacing) {
+                self::keepRevision($quotation, $event, $by);
+            }
+
             $quotation->fill([
+                'revision' => $replacing ? $quotation->revision + 1 : 1,
+                'submitted_via' => $via,
+                'sealed_payload' => null,
                 'reference' => $data['reference'] ?? null,
                 'quoted_on' => $data['quoted_on'],
                 'received_at' => now(),
@@ -426,15 +548,89 @@ final class Sourcing
                 throw ValidationException::withMessages(['discount' => 'The discount is larger than the quotation.']);
             }
             $quotation->forceFill(['subtotal_minor' => $subtotal, 'total_minor' => $total, 'total_base_minor' => Money::toBase($total, $currency, $rate)])->save();
+            // ADR-0044: a sealed event's prices are kept encrypted until the bids are opened.
+            if ($event->sealed) {
+                SealedBids::seal($quotation);
+            }
 
             AuditTrail::record($replacing ? 'quotation.replaced' : 'quotation.recorded', $quotation->load('supplier', 'event'), $by, [
                 'total' => $event->sealed ? 'sealed' : Money::format($total, $currency),
                 'late' => $quotation->late ? 'yes' : null,
                 'late_reason' => $quotation->late_reason,
                 'eligible' => $quotation->eligible ? null : 'no (late)',
+                'via' => $via === 'portal' ? 'supplier portal' : null,
+                'revision' => $quotation->revision > 1 ? $quotation->revision : null,
+                'round' => $event->round > 1 ? $event->round : null,
             ]);
 
             return $quotation;
+        });
+    }
+
+    /** The version being replaced, kept as it was (still encrypted when sealed). */
+    public static function keepRevision(Quotation $quotation, SourcingEvent $event, User $by): void
+    {
+        $sealed = $quotation->sealed_payload !== null;
+        $terms = $quotation->only(['reference', 'currency', 'rate_minor', 'delivery_days', 'warranty', 'payment_terms', 'status', 'submitted_via']);
+        QuotationRevision::query()->create([
+            'quotation_id' => $quotation->id,
+            'revision' => $quotation->revision,
+            // The round it was replaced in.
+            'round' => $event->round,
+            'payload' => $sealed
+                ? (string) json_encode(['terms' => $terms, 'sealed' => $quotation->sealed_payload])
+                : (string) json_encode(['terms' => $terms, 'prices' => SealedBids::prices($quotation)]),
+            'sealed' => $sealed,
+            'created_by' => $by->id,
+            'created_at' => now(),
+        ]);
+    }
+
+    /**
+     * A round of revised offers (ADR-0044): after evaluation has seen the
+     * offers, some suppliers (each with a received, eligible offer) may
+     * revise theirs by a new deadline. The event reopens for them only; a
+     * sealed event seals again until its bids are opened again. Scores
+     * already given stay; evaluators review them on the revised offers.
+     *
+     * @param  list<string>  $supplierIds
+     */
+    public static function requestRevisedOffers(SourcingEvent $event, array $supplierIds, string $dueAt, string $reason, User $by): void
+    {
+        DB::transaction(function () use ($event, $supplierIds, $dueAt, $reason, $by) {
+            $event = SourcingEvent::query()->lockForUpdate()->findOrFail($event->id);
+            self::requireStatus($event, ['closed', 'evaluation'], 'Revised offers are asked for after the event closes, before an award.');
+            if (! $event->pricesOpen()) {
+                throw ValidationException::withMessages(['supplier_ids' => 'Open the sealed bids first.']);
+            }
+            if ($event->awards()->whereIn('status', ['pending_approval', 'approved'])->exists()) {
+                throw ValidationException::withMessages(['supplier_ids' => 'An award is already recommended. Withdraw it first.']);
+            }
+            if (trim($reason) === '') {
+                throw ValidationException::withMessages(['reason' => 'Say why revised offers are asked for.']);
+            }
+            $due = CarbonImmutable::parse($dueAt);
+            if ($due->isPast()) {
+                throw ValidationException::withMessages(['quotes_due_at' => 'Set a deadline in the future.']);
+            }
+            $eligible = $event->quotations()->where('status', 'received')->where('eligible', true)->pluck('supplier_id')->all();
+            $chosen = array_values(array_unique($supplierIds));
+            if ($chosen === [] || array_diff($chosen, $eligible) !== []) {
+                throw ValidationException::withMessages(['supplier_ids' => 'Choose suppliers whose offers are in the competition.']);
+            }
+            $round = $event->round + 1;
+            foreach ($chosen as $supplierId) {
+                $event->invited()->updateExistingPivot($supplierId, ['revision_round' => $round]);
+            }
+            $event->forceFill([
+                'round' => $round, 'status' => 'issued', 'quotes_due_at' => $due, 'closed_at' => null,
+                ...($event->sealed ? ['bids_opened_at' => null, 'bids_opened_by' => null] : []),
+            ])->save();
+            $names = Supplier::query()->whereIn('id', $chosen)->orderBy('name')->pluck('name')->implode(', ');
+            AuditTrail::record('sourcing.revised_offers_requested', $event, $by, ['round' => $round, 'suppliers' => $names, 'due' => $due->toIso8601String(), 'reason' => $reason]);
+            foreach ($chosen as $supplierId) {
+                Notifications::later(SupplierNotices::class, 'revisedOffers', [$event->id, $supplierId]);
+            }
         });
     }
 
@@ -480,6 +676,10 @@ final class Sourcing
                 throw ValidationException::withMessages(['event' => 'Whoever prepared the event does not open its sealed bids: another authorized person does.']);
             }
             $event->forceFill(['bids_opened_at' => now(), 'bids_opened_by' => $by->id])->save();
+            // ADR-0044: the encrypted prices are read back now, and only now.
+            foreach ($event->quotations()->whereNotNull('sealed_payload')->get() as $quotation) {
+                SealedBids::unseal($quotation);
+            }
             // Who and when, and how many offers: never their amounts.
             AuditTrail::record('sourcing.bids_opened', $event, $by, [
                 'quotations' => $event->quotations()->where('status', 'received')->count(),
@@ -670,6 +870,13 @@ final class Sourcing
             if ($event->awards()->whereIn('status', ['pending_approval', 'approved'])->exists()) {
                 throw ValidationException::withMessages(['quotation_id' => 'An award is already recommended. Wait for its decision or withdraw it.']);
             }
+            // ADR-0044 Phase 7: not during an auction; a finished one is applied first.
+            if (in_array(Auctions::status($event), ['scheduled', 'running'], true)) {
+                throw ValidationException::withMessages(['quotation_id' => 'The auction is not over yet.']);
+            }
+            if (Auctions::finish($event, $by)) {
+                $quotation->refresh();
+            }
             $quotation->loadMissing('supplier');
             if (! $quotation->supplier->isActive()) {
                 throw ValidationException::withMessages(['quotation_id' => "{$quotation->supplier->name} is {$quotation->supplier->status}."]);
@@ -775,6 +982,8 @@ final class Sourcing
     {
         $award->forceFill(['status' => 'approved', 'decided_at' => now()])->save();
         $event->forceFill(['status' => 'awarded'])->save();
+        // ADR-0044: every bidder learns the outcome (never the prices).
+        Notifications::later(SupplierNotices::class, 'awardOutcome', [$event->id]);
     }
 
     /**

@@ -39,7 +39,7 @@ class SettingsController extends Controller
                 'slug' => $organization->slug,
                 'currency' => $organization->currency,
                 'timezone' => $organization->timezone,
-                'modules' => collect(Modules::ALL)->map(fn (array $module, string $key) => [
+                'modules' => collect(Modules::ALL)->only(Modules::switchable())->map(fn (array $module, string $key) => [
                     'key' => $key,
                     'name' => $module['name'],
                     'description' => $module['description'],
@@ -76,6 +76,8 @@ class SettingsController extends Controller
 
     public function updateModule(Request $request, string $module): RedirectResponse
     {
+        // A module Finance owns is not switched here.
+        abort_unless(in_array($module, Modules::switchable(), true), 404);
         $validated = $request->validate(['enabled' => ['required', 'boolean']]);
         $on = filter_var($validated['enabled'], FILTER_VALIDATE_BOOLEAN);
 

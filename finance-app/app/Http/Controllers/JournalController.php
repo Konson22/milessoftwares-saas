@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Finance\Attachments;
 use App\Finance\Audit;
 use App\Finance\JournalApprovals;
 use App\Finance\Ledger;
@@ -10,13 +11,16 @@ use App\Finance\PaymentPolicy;
 use App\Finance\PaymentRequests;
 use App\Finance\StoredLines;
 use App\Models\Account;
+use App\Models\DimensionValue;
 use App\Models\Journal;
+use App\Models\JournalDraft;
 use App\Models\JournalLine;
 use App\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -68,9 +72,11 @@ class JournalController extends Controller
 
     public function show(Journal $journal): Response
     {
-        $journal->load(['lines.account', 'lines.costCentre', 'lines.project', 'creator', 'approver', 'reversalOf', 'reversedBy']);
+        $journal->load(['lines.account', ...array_map(fn (string $kind) => 'lines.'.DimensionValue::relation($kind), DimensionValue::KINDS), 'creator', 'approver', 'reversalOf', 'reversedBy']);
 
         return Inertia::render('journals/show', [
+            'attachments' => app(Attachments::class)->listFor($journal),
+            'canAttach' => Attachments::canAdd(request()->user(), 'journals'),
             'journal' => [
                 'id' => $journal->id,
                 'number' => $journal->number,
@@ -93,19 +99,32 @@ class JournalController extends Controller
                     'description' => $line->description,
                     'debitMinor' => $line->debit_minor,
                     'creditMinor' => $line->credit_minor,
-                    'costCentre' => $line->costCentre?->label(),
-                    'project' => $line->project?->label(),
+                    // Every value named, in kind order.
+                    'dimensions' => array_values(array_filter(array_map(fn (string $kind) => $line->getRelation(DimensionValue::relation($kind))?->label(), DimensionValue::KINDS))),
                 ]),
                 'totalMinor' => $journal->total(),
             ],
         ]);
     }
 
-    public function create(Request $request): Response
+    public function create(Request $request, JournalApprovals $approvals): Response
     {
         $workspace = Workspace::current();
+        // Correcting a draft returned to its preparer: the form starts from it.
+        $corrects = is_string($request->query('corrects')) && Str::isUuid($request->query('corrects')) ? JournalDraft::query()->find($request->query('corrects')) : null;
+        if ($corrects !== null) {
+            $approvals->correctable($corrects, $this->user($request));
+        }
 
         return Inertia::render('journals/create', [
+            'corrects' => $corrects === null ? null : [
+                'id' => $corrects->id,
+                'number' => $corrects->number,
+                'note' => $corrects->review_note,
+                'date' => $corrects->entry_date->toDateString(),
+                'memo' => $corrects->memo,
+                'lines' => StoredLines::forEditor($corrects->lines),
+            ],
             // Whether it will wait for approval (the server decides again).
             'approval' => match (true) {
                 ! $this->user($request)->can('finance.journals.post') => ['thresholdMinor' => null],
@@ -129,13 +148,18 @@ class JournalController extends Controller
             'lines.*.debit' => ['nullable', 'string', Money::rule()],
             'lines.*.credit' => ['nullable', 'string', Money::rule()],
             ...$this->lineDimensionRules(),
+            'corrects' => ['nullable', 'uuid', $this->ours('journal_drafts')],
         ]);
+        $corrects = isset($data['corrects']) ? JournalDraft::query()->findOrFail((string) $data['corrects']) : null;
+        if ($corrects !== null) {
+            $approvals->correctable($corrects, $this->user($request));
+        }
 
         // A second person approves it first: when the organization says so,
         // or when the member may only prepare journals, not post them.
         $stored = $this->storedLines($data['lines']);
         if ($approvals->required(StoredLines::total($stored)) || ! $this->user($request)->can('finance.journals.post')) {
-            $draft = $approvals->submit(CarbonImmutable::parse($data['entry_date']), $data['memo'], $stored, $this->user($request));
+            $draft = $approvals->submit(CarbonImmutable::parse($data['entry_date']), $data['memo'], $stored, $this->user($request), $corrects);
 
             return redirect()->route('journal-approvals.index')->with('success', "{$draft->number} is waiting for approval; it posts once someone else approves it.");
         }
@@ -162,9 +186,10 @@ class JournalController extends Controller
             $lines[] = ['account' => $account, 'debit' => $debit, 'credit' => $credit, 'description' => $line['description'] ?? null] + $this->lineDimensions($line, $dimensions);
         }
 
-        $journal = DB::transaction(function () use ($ledger, $data, $lines, $request, $audit, $stored) {
+        $journal = DB::transaction(function () use ($ledger, $data, $lines, $request, $audit, $stored, $corrects) {
             $journal = $ledger->post(CarbonImmutable::parse($data['entry_date']), $data['memo'], $lines, ['require_dimensions' => true], $this->user($request));
-            $audit->record('journal.posted', $journal, null, ['entry_date' => $journal->entry_date->toDateString(), 'total_minor' => StoredLines::total($stored), 'manual' => true]);
+            $audit->record('journal.posted', $journal, null, ['entry_date' => $journal->entry_date->toDateString(), 'total_minor' => StoredLines::total($stored), 'manual' => true]
+                + ($corrects === null ? [] : ['corrects' => $corrects->number]));
 
             return $journal;
         });

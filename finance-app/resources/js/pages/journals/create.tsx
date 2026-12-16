@@ -18,6 +18,21 @@ type Props = {
     today: string;
     /** Set when manual journals need a second person's approval. */
     approval: { thresholdMinor: number | null } | null;
+    /** A draft returned to correct: the form starts from it. */
+    corrects: {
+        id: string;
+        number: string;
+        note: string | null;
+        date: string;
+        memo: string;
+        lines: {
+            accountId: string;
+            description: string;
+            debit: string;
+            credit: string;
+            dims: Record<string, string>;
+        }[];
+    } | null;
 };
 
 /**
@@ -28,6 +43,7 @@ export default function CreateJournal({
     dimensions,
     today,
     approval,
+    corrects,
 }: Props) {
     const money = useMoney();
 
@@ -45,11 +61,32 @@ export default function CreateJournal({
                         : `Manual journals of ${money(approval.thresholdMinor)} or more wait until someone else approves them.`}
                 </p>
             )}
+            {corrects && (
+                <p className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                    Correcting {corrects.number}, returned to you
+                    {corrects.note && `: ${corrects.note}`}
+                </p>
+            )}
             <Panel>
                 <PanelBody>
                     <Form {...store.form()} className="grid gap-3">
                         {({ errors, processing }) => (
                             <>
+                                {corrects && (
+                                    <input
+                                        type="hidden"
+                                        name="corrects"
+                                        value={corrects.id}
+                                    />
+                                )}
+                                {errors.corrects && (
+                                    <p
+                                        role="alert"
+                                        className="text-xs text-destructive"
+                                    >
+                                        {errors.corrects}
+                                    </p>
+                                )}
                                 <div className="grid gap-3 sm:grid-cols-4">
                                     <Field
                                         id="entry_date"
@@ -60,7 +97,9 @@ export default function CreateJournal({
                                             id="entry_date"
                                             name="entry_date"
                                             type="date"
-                                            defaultValue={today}
+                                            defaultValue={
+                                                corrects?.date ?? today
+                                            }
                                             required
                                         />
                                     </Field>
@@ -75,6 +114,7 @@ export default function CreateJournal({
                                             name="memo"
                                             required
                                             maxLength={255}
+                                            defaultValue={corrects?.memo}
                                             placeholder="What this entry is for"
                                         />
                                     </Field>
@@ -85,6 +125,7 @@ export default function CreateJournal({
                                     mode="journal"
                                     errors={errors}
                                     minRows={2}
+                                    initial={corrects?.lines}
                                 />
                                 <div>
                                     <Button type="submit" disabled={processing}>

@@ -1,4 +1,4 @@
-import { Form, Head, Link, router, usePoll } from "@inertiajs/react";
+import { Form, Head, Link, router, usePoll } from '@inertiajs/react';
 import {
     AlertTriangle,
     Building2,
@@ -13,19 +13,19 @@ import {
     TrendingUp,
     Users,
     Wallet,
-} from "lucide-react";
-import { useState, type ReactNode } from "react";
-import { PageHeader } from "@miles/ui/components/page-header";
-import { Panel, PanelBody, PanelHeader } from "@miles/ui/components/panel";
-import { StatCard } from "@miles/ui/components/stat-card";
-import { StatusBadge, type Tone } from "@miles/ui/components/status-badge";
-import { Button } from "@miles/ui/components/ui/button";
-import { Input } from "@miles/ui/components/ui/input";
-import { cn } from "@miles/ui/lib/utils";
-import { formatMoney } from "@/lib/money";
-import { update } from "@/routes/branch";
-import { index, main } from "@/routes/overview";
-import { TanksSection } from "./tanks";
+} from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { PageHeader } from '@/components/page-header';
+import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
+import { StatCard } from '@/components/stat-card';
+import { StatusBadge, type Tone } from '@/components/status-badge';
+import { Button } from '@miles/ui/components/ui/button';
+import { Input } from '@miles/ui/components/ui/input';
+import { cn } from '@miles/ui/lib/utils';
+import { formatMoney } from '@/lib/money';
+import { update } from '@/routes/branch';
+import { index, main } from '@/routes/overview';
+import { TanksSection } from './tanks';
 import {
     BusyHours,
     Empty,
@@ -36,9 +36,9 @@ import {
     ViewToggle,
     type Day,
     type Hour,
-} from "./charts";
+} from './charts';
 
-type State = "critical" | "attention" | "ok" | "closed";
+type State = 'critical' | 'attention' | 'ok' | 'closed';
 
 type Station = {
     id: string;
@@ -60,7 +60,7 @@ type Station = {
     pumps: number;
     shortageMinor: number;
     issues: {
-        tone: "critical" | "warning" | "info" | "neutral";
+        tone: 'critical' | 'warning' | 'info' | 'neutral';
         text: string;
     }[];
 };
@@ -177,32 +177,32 @@ type Overview = {
 };
 
 const PAYMENT_LABELS: Record<string, string> = {
-    cash: "Cash",
-    mobile_money: "Mobile money",
-    bank_transfer: "Bank transfer",
-    credit: "Customer credit",
+    cash: 'Cash',
+    mobile_money: 'Mobile money',
+    bank_transfer: 'Bank transfer',
+    credit: 'Customer credit',
 };
 
 /** Payment methods keep one colour each; credit is the slot that reads as "owed". */
 const PAYMENT_COLORS: Record<string, string> = {
-    cash: "var(--viz-1)",
-    mobile_money: "var(--viz-3)",
-    bank_transfer: "var(--viz-axis)",
-    credit: "var(--viz-2)",
+    cash: 'var(--viz-1)',
+    mobile_money: 'var(--viz-3)',
+    bank_transfer: 'var(--viz-axis)',
+    credit: 'var(--viz-2)',
 };
 
 const STATES: Record<State, { label: string; tone: Tone; dot: string }> = {
-    critical: { label: "Act now", tone: "danger", dot: "bg-red-500" },
-    attention: { label: "Attention", tone: "warning", dot: "bg-amber-500" },
-    ok: { label: "Running", tone: "success", dot: "bg-emerald-500" },
-    closed: { label: "Closed", tone: "neutral", dot: "bg-slate-400" },
+    critical: { label: 'Act now', tone: 'danger', dot: 'bg-red-500' },
+    attention: { label: 'Attention', tone: 'warning', dot: 'bg-amber-500' },
+    ok: { label: 'Running', tone: 'success', dot: 'bg-emerald-500' },
+    closed: { label: 'Closed', tone: 'neutral', dot: 'bg-slate-400' },
 };
 
-const ISSUE_TONES: Record<Station["issues"][number]["tone"], string> = {
-    critical: "text-red-700",
-    warning: "text-amber-700",
-    info: "text-muted-foreground",
-    neutral: "text-muted-foreground",
+const ISSUE_TONES: Record<Station['issues'][number]['tone'], string> = {
+    critical: 'text-red-700',
+    warning: 'text-amber-700',
+    info: 'text-muted-foreground',
+    neutral: 'text-muted-foreground',
 };
 
 /** Alerts shown before "Show all". */
@@ -222,7 +222,7 @@ export default function Overview({
     currency,
     currencyNote,
     generatedAt,
-    reportingCurrencies = ["SSP", "USD"],
+    reportingCurrencies = ['SSP', 'USD'],
 }: {
     from: string;
     to: string;
@@ -238,15 +238,15 @@ export default function Overview({
 }) {
     const money = (minor: number) => formatMoney(minor, currency);
     const { kpis, stations } = overview;
-    const [shown, setShown] = useState<State | "all">("all");
+    const [shown, setShown] = useState<State | 'all'>('all');
     const [allAlerts, setAllAlerts] = useState(false);
-    const [find, setFind] = useState("");
+    const [find, setFind] = useState('');
     const [asTable, setAsTable] = useState(false);
     const today = presets[0]?.to;
     const live = to === today;
     usePoll(POLL_MS, {}, { autoStart: live, keepAlive: false });
 
-    const counts = (["critical", "attention", "ok", "closed"] as State[]).map(
+    const counts = (['critical', 'attention', 'ok', 'closed'] as State[]).map(
         (state) => ({
             state,
             count: stations.filter((station) => station.state === state).length,
@@ -254,12 +254,12 @@ export default function Overview({
     );
     const needle = find.trim().toLowerCase();
     const board = stations
-        .filter((station) => shown === "all" || station.state === shown)
+        .filter((station) => shown === 'all' || station.state === shown)
         .filter(
             (station) =>
-                needle === "" ||
+                needle === '' ||
                 station.name.toLowerCase().includes(needle) ||
-                (station.code ?? "").toLowerCase().includes(needle),
+                (station.code ?? '').toLowerCase().includes(needle),
         );
     const shareOf = (station: Station) =>
         kpis.salesMinor > 0
@@ -290,7 +290,7 @@ export default function Overview({
             <Head title="Operations dashboard" />
             <PageHeader
                 title="Operations dashboard"
-                description={`Operations across ${kpis.branchCount} station${kpis.branchCount === 1 ? "" : "s"} · ${range} · ${currency}`}
+                description={`Operations across ${kpis.branchCount} station${kpis.branchCount === 1 ? '' : 's'} · ${range} · ${currency}`}
             />
 
             {/* Range, station and currency */}
@@ -301,8 +301,8 @@ export default function Overview({
                             key={preset.label}
                             variant={
                                 activePreset?.label === preset.label
-                                    ? "default"
-                                    : "ghost"
+                                    ? 'default'
+                                    : 'ghost'
                             }
 
                             asChild
@@ -345,7 +345,7 @@ export default function Overview({
                     {branches.length > 1 && (
                         <select
                             name="branch"
-                            defaultValue={branchId ?? "all"}
+                            defaultValue={branchId ?? 'all'}
                             aria-label="Station"
                             className="h-8 border bg-background px-2 text-sm"
                         >
@@ -353,7 +353,7 @@ export default function Overview({
                             {branches.map((branch) => (
                                 <option key={branch.id} value={branch.id}>
                                     {branch.name}
-                                    {branch.main ? " (main)" : ""}
+                                    {branch.main ? ' (main)' : ''}
                                 </option>
                             ))}
                         </select>
@@ -402,7 +402,7 @@ export default function Overview({
                     label="Litres sold"
                     value={`${kpis.litres} L`}
                     icon={Droplets}
-                    hint={`${kpis.count.toLocaleString()} posted sale${kpis.count === 1 ? "" : "s"}`}
+                    hint={`${kpis.count.toLocaleString()} posted sale${kpis.count === 1 ? '' : 's'}`}
                 >
                     <Sparkline
                         values={trend.map((day) => Number(day.litres))}
@@ -416,7 +416,7 @@ export default function Overview({
                     hint={
                         kpis.salesMinor > 0
                             ? `${Math.round((kpis.profitMinor * 100) / kpis.salesMinor)}% of sales, after fuel cost and expenses`
-                            : "Sales minus fuel cost and expenses"
+                            : 'Sales minus fuel cost and expenses'
                     }
                 />
                 <Tile
@@ -462,7 +462,7 @@ export default function Overview({
                     note={
                         kpis.overageMinor > 0
                             ? `Over ${money(kpis.overageMinor)}`
-                            : "Approved closings only"
+                            : 'Approved closings only'
                     }
                     bad={kpis.shortageMinor > 0}
                 />
@@ -472,11 +472,11 @@ export default function Overview({
                     value={`${overview.alerts.length}`}
                     note={
                         overview.alerts.length === 0
-                            ? "All clear"
-                            : `${overview.alerts.filter((alert) => alert.severity === "critical").length} critical`
+                            ? 'All clear'
+                            : `${overview.alerts.filter((alert) => alert.severity === 'critical').length} critical`
                     }
                     bad={overview.alerts.some(
-                        (alert) => alert.severity === "critical",
+                        (alert) => alert.severity === 'critical',
                     )}
                     warn={overview.alerts.length > 0}
                 />
@@ -535,7 +535,7 @@ export default function Overview({
                                                 color={colors[product.name]}
                                             />
                                             <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-                                                {product.litres} L ·{" "}
+                                                {product.litres} L ·{' '}
                                                 {product.share}% of sales
                                             </p>
                                         </li>
@@ -559,7 +559,7 @@ export default function Overview({
                                     totalMinor: payment.totalMinor,
                                     color:
                                         PAYMENT_COLORS[payment.kind] ??
-                                        "var(--viz-axis)",
+                                        'var(--viz-axis)',
                                 }))}
                             />
                         </PanelBody>
@@ -575,7 +575,7 @@ export default function Overview({
                         kpis.varianceMilli !== 0 ||
                         kpis.unverifiedVarianceMilli !== 0
                             ? `Levels now · dip difference approved ${(kpis.varianceMilli / 1000).toFixed(3)} L, awaiting approval ${(kpis.unverifiedVarianceMilli / 1000).toFixed(3)} L`
-                            : "Levels now, by fuel grade"
+                            : 'Levels now, by fuel grade'
                     }
                 />
                 <PanelBody>
@@ -627,19 +627,19 @@ export default function Overview({
                                     >
                                         <AlertTriangle
                                             className={cn(
-                                                "mt-0.5 size-4 shrink-0",
-                                                alert.severity === "critical"
-                                                    ? "text-red-600"
+                                                'mt-0.5 size-4 shrink-0',
+                                                alert.severity === 'critical'
+                                                    ? 'text-red-600'
                                                     : alert.severity ===
-                                                        "warning"
-                                                      ? "text-amber-600"
-                                                      : "text-muted-foreground",
+                                                        'warning'
+                                                      ? 'text-amber-600'
+                                                      : 'text-muted-foreground',
                                             )}
                                             aria-hidden
                                         />
                                         <span>
                                             <span className="font-medium">
-                                                {alert.branch}.{" "}
+                                                {alert.branch}.{' '}
                                             </span>
                                             {alert.text}
                                         </span>
@@ -654,7 +654,7 @@ export default function Overview({
                                 className="mt-2 text-xs font-medium text-primary hover:underline"
                             >
                                 {allAlerts
-                                    ? "Show fewer"
+                                    ? 'Show fewer'
                                     : `Show all ${overview.alerts.length}`}
                             </button>
                         )}
@@ -702,7 +702,7 @@ export default function Overview({
                 <Panel>
                     <PanelHeader
                         title="On duty"
-                        description={`${overview.onDuty.length} attendant${overview.onDuty.length === 1 ? "" : "s"} on a pump of an open shift`}
+                        description={`${overview.onDuty.length} attendant${overview.onDuty.length === 1 ? '' : 's'} on a pump of an open shift`}
                     />
                     <PanelBody>
                         {overview.onDuty.length === 0 ? (
@@ -732,7 +732,7 @@ export default function Overview({
                                                 {row.nozzle}
                                                 {branches.length > 1
                                                     ? ` · ${row.branch}`
-                                                    : ""}
+                                                    : ''}
                                             </span>
                                         </li>
                                     ))}
@@ -771,8 +771,8 @@ export default function Overview({
                             )}
                             <ViewToggle table={asTable} onChange={setAsTable} />
                             <FilterButton
-                                on={shown === "all"}
-                                onClick={() => setShown("all")}
+                                on={shown === 'all'}
+                                onClick={() => setShown('all')}
                             >
                                 All {stations.length}
                             </FilterButton>
@@ -786,7 +786,7 @@ export default function Overview({
                                     >
                                         <span
                                             className={cn(
-                                                "size-2 rounded-full",
+                                                'size-2 rounded-full',
                                                 STATES[state].dot,
                                             )}
                                             aria-hidden
@@ -801,8 +801,8 @@ export default function Overview({
                     {board.length === 0 ? (
                         <p className="text-sm text-muted-foreground">
                             {stations.length === 0
-                                ? "No stations are open to you."
-                                : "No station matches."}
+                                ? 'No stations are open to you.'
+                                : 'No station matches.'}
                         </p>
                     ) : asTable ? (
                         <StationTable
@@ -850,7 +850,7 @@ export default function Overview({
                 <StatCard
                     label="In transit"
                     value={`${overview.operations.fuelInTransit} L`}
-                    hint={`${overview.operations.storeInTransit} store transfer${overview.operations.storeInTransit === 1 ? "" : "s"} on the road`}
+                    hint={`${overview.operations.storeInTransit} store transfer${overview.operations.storeInTransit === 1 ? '' : 's'} on the road`}
                     icon={Building2}
                     accent="slate"
                 />
@@ -870,7 +870,7 @@ export default function Overview({
                 <StatCard
                     label="With cashiers"
                     value={money(overview.operations.cashierHeldMinor)}
-                    hint={`${overview.operations.pendingTransfers} handover${overview.operations.pendingTransfers === 1 ? "" : "s"} waiting`}
+                    hint={`${overview.operations.pendingTransfers} handover${overview.operations.pendingTransfers === 1 ? '' : 's'} waiting`}
                     icon={Wallet}
                     accent="violet"
                 />
@@ -895,19 +895,17 @@ export default function Overview({
                     description={overview.operations.custodyEquivalent?.label}
                 />
                 <PanelBody className="overflow-x-auto">
-                    <table className="w-full text-right text-sm tabular-nums">
-                        <thead className="text-xs text-muted-foreground">
+                    <table className="data-table text-right tabular-nums">
+                        <thead>
                             <tr>
-                                <th className="py-2 text-left font-medium">
-                                    Currency
-                                </th>
-                                <th className="py-2 font-medium">Attendants</th>
-                                <th className="py-2 font-medium">Cashiers</th>
-                                <th className="py-2 font-medium">Safes</th>
-                                <th className="py-2 font-medium">In transit</th>
-                                <th className="py-2 font-medium">Banked</th>
-                                <th className="py-2 font-medium">Short</th>
-                                <th className="py-2 font-medium">Over</th>
+                                <th className="text-left">Currency</th>
+                                <th>Attendants</th>
+                                <th>Cashiers</th>
+                                <th>Safes</th>
+                                <th>In transit</th>
+                                <th>Banked</th>
+                                <th>Short</th>
+                                <th>Over</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -923,7 +921,7 @@ export default function Overview({
                             )}
                             {overview.operations.custodyEquivalent && (
                                 <CustodyRow
-                                    label={`Total in ${overview.operations.custodyEquivalent.currency}${overview.operations.custodyEquivalent.complete ? "" : " (partial)"}`}
+                                    label={`Total in ${overview.operations.custodyEquivalent.currency}${overview.operations.custodyEquivalent.complete ? '' : ' (partial)'}`}
                                     currency={
                                         overview.operations.custodyEquivalent
                                             .currency
@@ -992,9 +990,9 @@ function StationCard({
     return (
         <article
             className={cn(
-                "flex flex-col border bg-card",
-                station.state === "critical" && "border-red-300",
-                station.state === "attention" && "border-amber-300",
+                'flex flex-col border bg-card',
+                station.state === 'critical' && 'border-red-300',
+                station.state === 'attention' && 'border-amber-300',
             )}
             aria-label={station.name}
         >
@@ -1003,7 +1001,7 @@ function StationCard({
                     <p className="flex items-center gap-2 font-semibold">
                         <span
                             className={cn(
-                                "size-2.5 shrink-0 rounded-full",
+                                'size-2.5 shrink-0 rounded-full',
                                 state.dot,
                             )}
                             aria-hidden
@@ -1016,8 +1014,8 @@ function StationCard({
                     <p className="text-xs text-muted-foreground">
                         {station.shift
                             ? `Shift ${station.shift.number} open since ${clock(station.shift.openedAt)}`
-                            : "No shift open"}
-                        {station.code ? ` · ${station.code}` : ""}
+                            : 'No shift open'}
+                        {station.code ? ` · ${station.code}` : ''}
                     </p>
                 </div>
                 <StatusBadge tone={state.tone}>{state.label}</StatusBadge>
@@ -1036,7 +1034,7 @@ function StationCard({
                             Tanks {station.tanks}
                             {station.lowTanks > 0
                                 ? ` · ${station.lowTanks} low`
-                                : ""}
+                                : ''}
                         </span>
                         <span className="tabular-nums">
                             {station.stockLitres} L · {station.fill}%
@@ -1046,22 +1044,22 @@ function StationCard({
                         value={station.fill}
                         className={
                             station.lowTanks > 0
-                                ? "bg-amber-500"
-                                : "bg-emerald-600"
+                                ? 'bg-amber-500'
+                                : 'bg-emerald-600'
                         }
                     />
                 </div>
                 <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
                     <span>
                         {station.attendants} attendant
-                        {station.attendants === 1 ? "" : "s"} ·{" "}
+                        {station.attendants === 1 ? '' : 's'} ·{' '}
                         {station.staffedPumps} of {station.pumps} pumps staffed
                     </span>
                     <span>
-                        {station.count} sale{station.count === 1 ? "" : "s"}
+                        {station.count} sale{station.count === 1 ? '' : 's'}
                         {station.lastSaleAt
                             ? ` · last ${clock(station.lastSaleAt)}`
-                            : ""}
+                            : ''}
                     </span>
                 </div>
                 {shown.length === 0 ? (
@@ -1075,7 +1073,7 @@ function StationCard({
                             <li
                                 key={issue.text}
                                 className={cn(
-                                    "flex gap-1.5",
+                                    'flex gap-1.5',
                                     ISSUE_TONES[issue.tone],
                                 )}
                             >
@@ -1103,7 +1101,7 @@ function StationCard({
                             Short {money(station.shortageMinor)}
                         </span>
                     ) : (
-                        "No approved shortage"
+                        'No approved shortage'
                     )}
                 </span>
                 <Form {...update.form()}>
@@ -1129,19 +1127,19 @@ function StationTable({
 }) {
     return (
         <div className="overflow-x-auto">
-            <table className="w-full text-sm tabular-nums">
-                <thead className="text-xs text-muted-foreground">
+            <table className="data-table tabular-nums">
+                <thead>
                     <tr className="text-right">
-                        <th className="py-2 text-left font-medium">Station</th>
-                        <th className="py-2 text-left font-medium">State</th>
-                        <th className="py-2 font-medium">Sales</th>
-                        <th className="py-2 font-medium">Litres</th>
-                        <th className="py-2 font-medium">Share</th>
-                        <th className="py-2 font-medium">Stock</th>
-                        <th className="py-2 font-medium">Pumps staffed</th>
-                        <th className="py-2 font-medium">Short</th>
-                        <th className="py-2 text-left font-medium">Waiting</th>
-                        <th className="py-2" />
+                        <th className="text-left">Station</th>
+                        <th className="text-left">State</th>
+                        <th>Sales</th>
+                        <th>Litres</th>
+                        <th>Share</th>
+                        <th>Stock</th>
+                        <th>Pumps staffed</th>
+                        <th>Short</th>
+                        <th className="text-left">Waiting</th>
+                        <th />
                     </tr>
                 </thead>
                 <tbody>
@@ -1151,11 +1149,8 @@ function StationTable({
                             const state = STATES[station.state];
 
                             return (
-                                <tr
-                                    key={station.id}
-                                    className="border-t text-right"
-                                >
-                                    <td className="py-2 text-left">
+                                <tr key={station.id} className="text-right">
+                                    <td className="text-left">
                                         <span className="font-medium">
                                             {station.name}
                                         </span>
@@ -1165,50 +1160,48 @@ function StationTable({
                                             </span>
                                         )}
                                     </td>
-                                    <td className="py-2 text-left">
+                                    <td className="text-left">
                                         <StatusBadge tone={state.tone}>
                                             {state.label}
                                         </StatusBadge>
                                     </td>
-                                    <td className="py-2">
-                                        {money(station.salesMinor)}
-                                    </td>
-                                    <td className="py-2">{station.litres}</td>
-                                    <td className="py-2">{share(station)}%</td>
+                                    <td>{money(station.salesMinor)}</td>
+                                    <td>{station.litres}</td>
+                                    <td>{share(station)}%</td>
                                     <td
                                         className={cn(
-                                            "py-2",
+                                            'py-2',
                                             station.lowTanks > 0 &&
-                                                "text-amber-700",
+                                                'text-amber-700',
                                         )}
                                     >
                                         {station.fill}%
                                         {station.lowTanks > 0
                                             ? ` · ${station.lowTanks} low`
-                                            : ""}
+                                            : ''}
                                     </td>
-                                    <td className="py-2">
-                                        {station.staffedPumps} of{" "}
+                                    <td>
+                                        {station.staffedPumps} of{' '}
                                         {station.pumps}
                                     </td>
                                     <td
                                         className={cn(
-                                            "py-2",
+                                            'py-2',
                                             station.shortageMinor > 0 &&
-                                                "text-red-700",
+                                                'text-red-700',
                                         )}
                                     >
                                         {station.shortageMinor > 0
                                             ? money(station.shortageMinor)
-                                            : "-"}
+                                            : '-'}
                                     </td>
-                                    <td className="max-w-64 truncate py-2 text-left text-xs text-muted-foreground">
-                                        {station.issues[0]?.text ?? "Nothing"}
+                                    <td className="max-w-64 truncate text-left text-xs text-muted-foreground">
+                                        {station.issues[0]?.text ?? 'Nothing'}
                                         {station.issues.length > 1
                                             ? ` (+${station.issues.length - 1})`
-                                            : ""}
+                                            : ''}
                                     </td>
-                                    <td className="py-2 pl-2">
+                                    <td>
                                         <Form {...update.form()}>
                                             <input
                                                 type="hidden"
@@ -1233,13 +1226,13 @@ function StationTable({
     );
 }
 
-function SalesChange({ kpis }: { kpis: Overview["kpis"] }) {
+function SalesChange({ kpis }: { kpis: Overview['kpis'] }) {
     if (kpis.salesChange === null) {
         return (
             <>
                 {kpis.previousSalesMinor === 0
-                    ? "No sales in the previous period"
-                    : "Compared with the previous period"}
+                    ? 'No sales in the previous period'
+                    : 'Compared with the previous period'}
             </>
         );
     }
@@ -1249,12 +1242,12 @@ function SalesChange({ kpis }: { kpis: Overview["kpis"] }) {
     return (
         <span
             className={cn(
-                "inline-flex items-center gap-1",
-                up ? "text-emerald-700" : "text-red-700",
+                'inline-flex items-center gap-1',
+                up ? 'text-emerald-700' : 'text-red-700',
             )}
         >
             <Icon className="size-3.5" aria-hidden />
-            {up ? "Up" : "Down"} {Math.abs(kpis.salesChange)}% on the previous
+            {up ? 'Up' : 'Down'} {Math.abs(kpis.salesChange)}% on the previous
             period
         </span>
     );
@@ -1275,10 +1268,10 @@ function FilterButton({
             onClick={onClick}
             aria-pressed={on}
             className={cn(
-                "inline-flex h-7 items-center gap-1.5 border px-2 text-xs font-medium",
+                'inline-flex h-7 items-center gap-1.5 border px-2 text-xs font-medium',
                 on
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "bg-background hover:bg-muted",
+                    ? 'border-primary bg-primary text-primary-foreground'
+                    : 'bg-background hover:bg-muted',
             )}
         >
             {children}
@@ -1303,8 +1296,8 @@ function Fact({ label, value }: { label: string; value: number }) {
             <dt className="text-muted-foreground">{label}</dt>
             <dd
                 className={cn(
-                    "text-right font-medium tabular-nums",
-                    value > 0 && "text-amber-700",
+                    'text-right font-medium tabular-nums',
+                    value > 0 && 'text-amber-700',
                 )}
             >
                 {value}
@@ -1317,7 +1310,7 @@ function Bar({ value, className }: { value: number; className?: string }) {
     return (
         <div className="h-2 overflow-hidden bg-muted">
             <div
-                className={cn("h-full bg-primary", className)}
+                className={cn('h-full bg-primary', className)}
                 style={{ width: `${Math.min(100, Math.max(0, value))}%` }}
             />
         </div>
@@ -1346,17 +1339,17 @@ function CustodyRow({
     const cell = (minor: number) => formatMoney(minor, currency);
 
     return (
-        <tr className={cn("border-t", strong && "font-semibold")}>
-            <td className="py-2 text-left">{label}</td>
-            <td className="py-2">{cell(row.attendant)}</td>
-            <td className="py-2">{cell(row.cashier)}</td>
-            <td className="py-2">{cell(row.safe)}</td>
-            <td className="py-2">{cell(row.inTransit)}</td>
-            <td className="py-2">{cell(row.confirmed)}</td>
-            <td className={cn("py-2", row.shortage > 0 && "text-red-700")}>
+        <tr className={cn('border-t', strong && 'font-semibold')}>
+            <td className="text-left">{label}</td>
+            <td>{cell(row.attendant)}</td>
+            <td>{cell(row.cashier)}</td>
+            <td>{cell(row.safe)}</td>
+            <td>{cell(row.inTransit)}</td>
+            <td>{cell(row.confirmed)}</td>
+            <td className={cn(row.shortage > 0 && 'text-red-700')}>
                 {cell(row.shortage)}
             </td>
-            <td className="py-2">{cell(row.overage)}</td>
+            <td>{cell(row.overage)}</td>
         </tr>
     );
 }
@@ -1365,13 +1358,13 @@ function CustodyRow({
 function clock(iso: string): string {
     const at = new Date(iso);
     const time = at.toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
+        hour: '2-digit',
+        minute: '2-digit',
     });
 
     return at.toDateString() === new Date().toDateString()
         ? time
-        : `${at.toLocaleDateString([], { day: "numeric", month: "short" })} ${time}`;
+        : `${at.toLocaleDateString([], { day: 'numeric', month: 'short' })} ${time}`;
 }
 
 /** A headline figure; children add its trend or breakdown underneath. */
@@ -1430,12 +1423,12 @@ function Pulse({
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <Icon
                     className={cn(
-                        "size-3.5 shrink-0",
+                        'size-3.5 shrink-0',
                         bad
-                            ? "text-red-600"
+                            ? 'text-red-600'
                             : warn
-                              ? "text-amber-600"
-                              : "text-muted-foreground",
+                              ? 'text-amber-600'
+                              : 'text-muted-foreground',
                     )}
                     aria-hidden
                 />
@@ -1447,12 +1440,12 @@ function Pulse({
             {note && (
                 <p
                     className={cn(
-                        "truncate text-xs",
+                        'truncate text-xs',
                         bad
-                            ? "text-red-700"
+                            ? 'text-red-700'
                             : warn
-                              ? "text-amber-700"
-                              : "text-muted-foreground",
+                              ? 'text-amber-700'
+                              : 'text-muted-foreground',
                     )}
                 >
                     {note}
@@ -1467,7 +1460,7 @@ function TankStrip({
     tanks,
     colors,
 }: {
-    tanks: Overview["tanks"];
+    tanks: Overview['tanks'];
     colors: Record<string, string>;
 }) {
     const grades = [...new Set(tanks.map((tank) => tank.product))].sort();
@@ -1500,7 +1493,7 @@ function TankStrip({
                         </span>
                         <Meter
                             value={fill}
-                            color={colors[product] ?? "var(--viz-axis)"}
+                            color={colors[product] ?? 'var(--viz-axis)'}
                         />
                         <span className="text-right tabular-nums">{fill}%</span>
                     </li>
@@ -1531,5 +1524,5 @@ function initials(name: string): string {
         .filter(Boolean)
         .slice(0, 2)
         .map((part) => part[0]?.toUpperCase())
-        .join("");
+        .join('');
 }

@@ -2,9 +2,9 @@ import { Form, Head } from '@inertiajs/react';
 import { BookOpen, Coins, Pencil, Plus, Store } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
-import { PageHeader } from '@miles/ui/components/page-header';
+import { PageHeader } from '@/components/page-header';
 import { Panel, PanelHeader } from '@miles/ui/components/panel';
-import { StatCard } from '@miles/ui/components/stat-card';
+import { StatCard } from '@/components/stat-card';
 import { Button } from '@miles/ui/components/ui/button';
 import { Input } from '@miles/ui/components/ui/input';
 import { cn } from '@miles/ui/lib/utils';
@@ -153,25 +153,15 @@ export default function Currencies({
                         ))}
                 </Form>
                 <div className="overflow-x-auto">
-                    <table className="w-full text-left text-sm">
-                        <thead className="border-b bg-slate-50 text-xs tracking-wide text-slate-600 uppercase">
+                    <table className="data-table">
+                        <thead>
                             <tr>
-                                <th className="px-4 py-2.5 font-semibold">
-                                    Currency
-                                </th>
-                                <th className="px-4 py-2.5 font-semibold">
-                                    Symbol
-                                </th>
-                                <th className="px-4 py-2.5 font-semibold">
-                                    Decimals
-                                </th>
-                                <th className="px-4 py-2.5 font-semibold">
-                                    Company
-                                </th>
-                                <th className="px-4 py-2.5 font-semibold">
-                                    This station
-                                </th>
-                                <th className="px-4 py-2.5">
+                                <th>Currency</th>
+                                <th>Symbol</th>
+                                <th>Decimals</th>
+                                <th>Company</th>
+                                <th>This station</th>
+                                <th>
                                     <span className="sr-only">Actions</span>
                                 </th>
                             </tr>
@@ -189,7 +179,7 @@ export default function Currencies({
                                             !row.active && 'text-slate-500',
                                         )}
                                     >
-                                        <td className="px-4 py-3">
+                                        <td>
                                             <div className="flex items-center gap-3">
                                                 <span
                                                     className={cn(
@@ -215,13 +205,13 @@ export default function Currencies({
                                                 </div>
                                             </div>
                                         </td>
-                                        <td className="px-4 py-3 font-medium">
+                                        <td className="font-medium">
                                             {row.symbol}
                                         </td>
-                                        <td className="px-4 py-3 tabular-nums">
+                                        <td className="tabular-nums">
                                             {row.decimals}
                                         </td>
-                                        <td className="px-4 py-3">
+                                        <td>
                                             {row.active ? (
                                                 <Pill tone="success">
                                                     Active
@@ -232,7 +222,7 @@ export default function Currencies({
                                                 </Pill>
                                             )}
                                         </td>
-                                        <td className="px-4 py-3">
+                                        <td>
                                             {canEnable && row.active ? (
                                                 <label className="inline-flex cursor-pointer items-center gap-2">
                                                     <button
@@ -276,7 +266,7 @@ export default function Currencies({
                                                 </span>
                                             )}
                                         </td>
-                                        <td className="px-4 py-3 text-right">
+                                        <td className="text-right">
                                             {canManage && (
                                                 <Button
                                                     size="sm"

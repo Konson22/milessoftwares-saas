@@ -45,6 +45,13 @@ type SourcingFigures = {
         missing: number;
         pending: number;
     };
+    participation: {
+        supplier: string;
+        invited: number;
+        offered: number;
+        portal: number;
+        awarded: number;
+    }[];
 };
 
 type Props = {
@@ -426,6 +433,49 @@ function SourcingPanel({ figures }: { figures: SourcingFigures }) {
                         </dd>
                     </div>
                 </dl>
+                {figures.participation.length > 0 && (
+                    <table className="mt-6 w-full text-sm">
+                        <caption className="mb-2 text-left text-muted-foreground">
+                            Supplier participation (most invited)
+                        </caption>
+                        <thead>
+                            <tr className="border-b text-left text-muted-foreground">
+                                <th className="py-1 font-normal">Supplier</th>
+                                <th className="py-1 text-right font-normal">
+                                    Invited
+                                </th>
+                                <th className="py-1 text-right font-normal">
+                                    Offered
+                                </th>
+                                <th className="py-1 text-right font-normal">
+                                    Through the portal
+                                </th>
+                                <th className="py-1 text-right font-normal">
+                                    Awarded
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {figures.participation.map((p) => (
+                                <tr key={p.supplier} className="border-b">
+                                    <td className="py-1">{p.supplier}</td>
+                                    <td className="py-1 text-right tabular-nums">
+                                        {p.invited}
+                                    </td>
+                                    <td className="py-1 text-right tabular-nums">
+                                        {p.offered}
+                                    </td>
+                                    <td className="py-1 text-right tabular-nums">
+                                        {p.portal}
+                                    </td>
+                                    <td className="py-1 text-right tabular-nums">
+                                        {p.awarded}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                )}
             </PanelBody>
         </Panel>
     );

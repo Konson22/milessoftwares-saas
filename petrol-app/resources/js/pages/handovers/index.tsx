@@ -15,9 +15,9 @@ import {
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { EmptyState } from '@miles/ui/components/empty-state';
-import { PageHeader } from '@miles/ui/components/page-header';
+import { PageHeader } from '@/components/page-header';
 import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
-import { StatCard } from '@miles/ui/components/stat-card';
+import { StatCard } from '@/components/stat-card';
 import { Button } from '@miles/ui/components/ui/button';
 import { Input } from '@miles/ui/components/ui/input';
 import { cn } from '@miles/ui/lib/utils';
@@ -612,21 +612,13 @@ export default function Handovers({
                         </PanelBody>
                     ) : (
                         <div className="overflow-x-auto">
-                            <table className="w-full text-left text-sm">
-                                <thead className="border-b bg-slate-50 text-xs tracking-wide text-slate-600 uppercase">
+                            <table className="data-table">
+                                <thead>
                                     <tr>
-                                        <th className="px-4 py-2.5 font-semibold">
-                                            Pump
-                                        </th>
-                                        <th className="px-4 py-2.5 font-semibold">
-                                            From → to
-                                        </th>
-                                        <th className="px-4 py-2.5 text-right font-semibold">
-                                            Meter
-                                        </th>
-                                        <th className="px-4 py-2.5 font-semibold">
-                                            Status
-                                        </th>
+                                        <th>Pump</th>
+                                        <th>From → to</th>
+                                        <th className="text-right">Meter</th>
+                                        <th>Status</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y">
@@ -637,7 +629,7 @@ export default function Handovers({
                                         );
                                         return (
                                             <tr key={row.id}>
-                                                <td className="px-4 py-3">
+                                                <td>
                                                     <p className="font-semibold">
                                                         {row.nozzle}
                                                     </p>
@@ -645,7 +637,7 @@ export default function Handovers({
                                                         {time(row.at)}
                                                     </p>
                                                 </td>
-                                                <td className="px-4 py-3">
+                                                <td>
                                                     {row.outgoing ?? '—'} →{' '}
                                                     {row.incoming}
                                                     {row.event && (
@@ -654,7 +646,7 @@ export default function Handovers({
                                                         </p>
                                                     )}
                                                 </td>
-                                                <td className="px-4 py-3 text-right text-xs tabular-nums">
+                                                <td className="text-right text-xs tabular-nums">
                                                     {row.closing} L
                                                     {row.opening !==
                                                         row.closing && (
@@ -664,7 +656,7 @@ export default function Handovers({
                                                         </p>
                                                     )}
                                                 </td>
-                                                <td className="px-4 py-3">
+                                                <td>
                                                     <Pill tone={status.tone}>
                                                         {status.label}
                                                     </Pill>

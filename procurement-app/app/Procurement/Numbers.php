@@ -18,6 +18,7 @@ final class Numbers
         'sourcing' => 'RFQ',
         'order' => 'PO',
         'receipt' => 'GRN',
+        'framework' => 'LTA',
     ];
 
     public static function next(string $type): string

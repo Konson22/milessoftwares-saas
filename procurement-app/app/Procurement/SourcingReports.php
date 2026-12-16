@@ -11,6 +11,7 @@ use App\Procurement\Models\Supplier;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Sourcing and compliance figures (ADR-0041 Phase 2): how competitive
@@ -81,7 +82,29 @@ final class SourcingReports
             'profiles' => $events->whereNotNull('policy_profile_id')->groupBy('policy_profile_id')
                 ->map(fn (Collection $group, $id) => ['name' => $profiles[$id] ?? '—', 'events' => $group->count()])->values()->all(),
             'suppliers' => self::compliance(),
+            'participation' => self::participation($ids),
         ];
+    }
+
+    /**
+     * ADR-0044: how suppliers take part, per supplier: invited, offered (and
+     * through the portal), awarded. The 25 most invited.
+     *
+     * @param  Collection<int, string>  $eventIds
+     * @return list<array{supplier: string, invited: int, offered: int, portal: int, awarded: int}>
+     */
+    public static function participation(Collection $eventIds): array
+    {
+        $invited = DB::table('sourcing_invitations')->whereIn('sourcing_event_id', $eventIds)->select('supplier_id')->selectRaw('count(*) as n')->groupBy('supplier_id')->pluck('n', 'supplier_id');
+        $offers = Quotation::query()->whereIn('sourcing_event_id', $eventIds)->where('status', 'received')->get(['supplier_id', 'submitted_via']);
+        $awards = Award::query()->whereIn('sourcing_event_id', $eventIds)->where('status', 'approved')->pluck('supplier_id')->countBy();
+        $names = Supplier::query()->whereIn('id', $invited->keys())->pluck('name', 'id');
+
+        return array_values($invited->sortDesc()->take(25)->map(fn ($n, $id) => [
+            'supplier' => (string) ($names[$id] ?? '—'), 'invited' => (int) $n,
+            'offered' => $offers->where('supplier_id', $id)->count(), 'portal' => $offers->where('supplier_id', $id)->where('submitted_via', 'portal')->count(),
+            'awarded' => (int) ($awards[$id] ?? 0),
+        ])->all());
     }
 
     /**

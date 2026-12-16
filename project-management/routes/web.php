@@ -40,7 +40,7 @@ Route::prefix(app(PlatformConfig::class)->path())->middleware('web')->group(func
     });
 
     // Following the organizations it funds: only for one that funds others.
-    Route::middleware(['platform', EnterWorkspace::class, RequireAccountType::class, RequireFunding::class])
+    Route::middleware(['platform', EnterWorkspace::class, RequireAccountType::class, RequireFunding::class, RequireModule::class.':'.Modules::GRANTS])
         ->group(function () {
             require __DIR__.'/web/beneficiaries.php';
             require __DIR__.'/web/marketplace.php';
@@ -63,7 +63,7 @@ Route::prefix(app(PlatformConfig::class)->path())->middleware('web')->group(func
             Route::middleware(RequireModule::class.':'.Modules::PROCUREMENT)->group(__DIR__.'/web/procurement.php');
             require __DIR__.'/web/approvals.php';
             require __DIR__.'/web/admin.php';
-            Route::prefix('advances')->name('advances.')->middleware(RequireModule::class.':'.Modules::ACCOUNTING)
+            Route::prefix('advances')->name('advances.')->middleware(RequireModule::class.':'.Modules::ADVANCES)
                 ->group(__DIR__.'/web/advances.php');
             Route::prefix('petty-cash')->name('petty-cash.')->middleware(RequireModule::class.':'.Modules::ACCOUNTING)
                 ->group(__DIR__.'/web/petty-cash.php');

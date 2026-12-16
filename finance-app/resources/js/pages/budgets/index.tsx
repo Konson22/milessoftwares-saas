@@ -29,18 +29,26 @@ type Props = {
         name: string;
         year: string;
         costCentre: string | null;
+        version: 'original' | 'revised' | 'forecast';
+        status: 'draft' | 'submitted' | 'approved';
         revenueMinor: number;
         expensesMinor: number;
         updatedAt: string;
     }[];
     years: Option[];
-    costCentres: Option[];
+    scopes: { kind: string; label: string; options: Option[] }[];
+};
+
+export const VERSION = {
+    original: 'Original',
+    revised: 'Revision',
+    forecast: 'Forecast',
 };
 
 /**
  * Budgets: planned income and spending per account and month of a year.
  */
-export default function Budgets({ budgets, years, costCentres }: Props) {
+export default function Budgets({ budgets, years, scopes }: Props) {
     const can = useCan();
     const manage = can('finance.budgets.manage');
     const [adding, setAdding] = useState(false);
@@ -107,26 +115,47 @@ export default function Budgets({ budgets, years, costCentres }: Props) {
                                         />
                                     </Field>
                                     <Field
-                                        id="cost_centre_id"
+                                        id="scope_id"
                                         label="For"
-                                        error={errors.cost_centre_id}
+                                        error={errors.scope_id}
                                     >
                                         <Select
-                                            id="cost_centre_id"
-                                            name="cost_centre_id"
+                                            id="scope_id"
+                                            name="scope_id"
                                             defaultValue=""
                                         >
                                             <option value="">
                                                 The whole organization
                                             </option>
-                                            {costCentres.map((centre) => (
-                                                <option
-                                                    key={centre.id}
-                                                    value={centre.id}
-                                                >
-                                                    {centre.label}
-                                                </option>
-                                            ))}
+                                            {scopes
+                                                .filter(
+                                                    (scope) =>
+                                                        scope.options.length >
+                                                        0,
+                                                )
+                                                .map((scope) => (
+                                                    <optgroup
+                                                        key={scope.kind}
+                                                        label={scope.label}
+                                                    >
+                                                        {scope.options.map(
+                                                            (value) => (
+                                                                <option
+                                                                    key={
+                                                                        value.id
+                                                                    }
+                                                                    value={
+                                                                        value.id
+                                                                    }
+                                                                >
+                                                                    {
+                                                                        value.label
+                                                                    }
+                                                                </option>
+                                                            ),
+                                                        )}
+                                                    </optgroup>
+                                                ))}
                                         </Select>
                                     </Field>
                                     <div />
@@ -226,6 +255,18 @@ export default function Budgets({ budgets, years, costCentres }: Props) {
                                         >
                                             {budget.name}
                                         </Link>
+                                        {budget.version !== 'original' && (
+                                            <span className="ml-2 text-xs font-normal text-muted-foreground">
+                                                {VERSION[budget.version]}
+                                            </span>
+                                        )}
+                                        {budget.status !== 'approved' && (
+                                            <span className="ml-2 text-xs font-normal text-muted-foreground">
+                                                {budget.status === 'submitted'
+                                                    ? 'Waiting for approval'
+                                                    : 'Draft'}
+                                            </span>
+                                        )}
                                     </TableCell>
                                     <TableCell className="text-muted-foreground">
                                         {budget.costCentre ??

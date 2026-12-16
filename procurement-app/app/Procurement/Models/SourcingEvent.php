@@ -36,6 +36,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $committee_id the evaluation committee (ADR-0041 D6)
  * @property string|null $policy_profile_id the policy profile it follows (ADR-0041 D10)
  * @property list<array{user_id: string, name: string, role: string}>|null $committee_snapshot its members when issued
+ * @property int $round 1, then one more per round of revised offers (ADR-0044)
+ * @property string $visibility invited or open (published to every supplier that may compete)
+ * @property CarbonImmutable|null $questions_due_at
+ * @property string|null $pool_id the dynamic supplier pool it draws on (ADR-0044 Phase 5)
  * @property-read Requisition $requisition
  */
 class SourcingEvent extends Model
@@ -63,7 +67,23 @@ class SourcingEvent extends Model
             'issued_at' => 'immutable_datetime',
             'closed_at' => 'immutable_datetime',
             'sealed' => 'boolean',
+            'round' => 'integer',
+            'questions_due_at' => 'immutable_datetime',
+            'auction_starts_at' => 'immutable_datetime',
+            'auction_ends_at' => 'immutable_datetime',
         ];
+    }
+
+    /** @return HasMany<Clarification, $this> */
+    public function clarifications(): HasMany
+    {
+        return $this->hasMany(Clarification::class)->orderBy('created_at');
+    }
+
+    /** @return HasMany<Addendum, $this> */
+    public function addenda(): HasMany
+    {
+        return $this->hasMany(Addendum::class)->orderBy('number');
     }
 
     /** Prices may be shown: unsealed, or no longer taking quotations. */
@@ -117,7 +137,7 @@ class SourcingEvent extends Model
     /** @return BelongsToMany<Supplier, $this> */
     public function invited(): BelongsToMany
     {
-        return $this->belongsToMany(Supplier::class, 'sourcing_invitations')->withTimestamps();
+        return $this->belongsToMany(Supplier::class, 'sourcing_invitations')->withPivot('revision_round')->withTimestamps();
     }
 
     /** @return HasMany<EvaluationCriterion, $this> */

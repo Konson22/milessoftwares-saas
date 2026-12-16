@@ -14,9 +14,9 @@ import {
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { EmptyState } from '@miles/ui/components/empty-state';
-import { PageHeader } from '@miles/ui/components/page-header';
+import { PageHeader } from '@/components/page-header';
 import { Panel } from '@miles/ui/components/panel';
-import { StatCard } from '@miles/ui/components/stat-card';
+import { StatCard } from '@/components/stat-card';
 import { Button } from '@miles/ui/components/ui/button';
 import { Input } from '@miles/ui/components/ui/input';
 import { cn } from '@miles/ui/lib/utils';

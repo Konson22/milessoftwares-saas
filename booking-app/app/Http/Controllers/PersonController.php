@@ -39,7 +39,7 @@ class PersonController extends Controller
 
         return Inertia::render('people/index', [
             'people' => $people->values()->map(fn (User $u) => Present::user($u) + ['roles' => People::roleNames($u->id)]),
-            'filters' => $request->only(['q', 'department']),
+            'filters' => (object) $request->only(['q', 'department']),
             'departments' => Department::query()->orderBy('name')->get(['id', 'name']),
             'accessUrl' => $this->accessUrl($request),
         ]);

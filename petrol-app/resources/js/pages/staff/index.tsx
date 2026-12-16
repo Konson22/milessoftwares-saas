@@ -17,10 +17,10 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { EmptyState } from '@miles/ui/components/empty-state';
-import { PageHeader } from '@miles/ui/components/page-header';
+import { PageHeader } from '@/components/page-header';
 import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
 import { SearchField } from '@miles/ui/components/search-field';
-import { StatCard } from '@miles/ui/components/stat-card';
+import { StatCard } from '@/components/stat-card';
 import { Button } from '@miles/ui/components/ui/button';
 import { Input } from '@miles/ui/components/ui/input';
 import { cn } from '@miles/ui/lib/utils';
@@ -490,25 +490,17 @@ export default function Staff({
                     </div>
                 ) : (
                     <div className="overflow-x-auto">
-                        <table className="w-full text-left text-sm">
-                            <thead className="border-b bg-slate-50 text-xs text-slate-600 uppercase">
+                        <table className="data-table">
+                            <thead>
                                 <tr>
-                                    <th className="px-4 py-2.5 font-semibold tracking-wide">
-                                        Attendant
-                                    </th>
-                                    <th className="px-4 py-2.5 font-semibold tracking-wide">
-                                        Stations
-                                    </th>
-                                    <th className="px-4 py-2.5 font-semibold tracking-wide">
-                                        Status
-                                    </th>
-                                    <th className="px-4 py-2.5 text-right font-semibold tracking-wide">
+                                    <th className="tracking-wide">Attendant</th>
+                                    <th className="tracking-wide">Stations</th>
+                                    <th className="tracking-wide">Status</th>
+                                    <th className="text-right tracking-wide">
                                         Today
                                     </th>
-                                    <th className="px-4 py-2.5 font-semibold tracking-wide">
-                                        Sign-in
-                                    </th>
-                                    <th className="px-4 py-2.5 text-right font-semibold tracking-wide">
+                                    <th className="tracking-wide">Sign-in</th>
+                                    <th className="text-right tracking-wide">
                                         <span className="sr-only">Actions</span>
                                     </th>
                                 </tr>
@@ -523,7 +515,7 @@ export default function Staff({
                                                 'bg-slate-50 text-muted-foreground',
                                         )}
                                     >
-                                        <td className="px-4 py-3">
+                                        <td>
                                             <div className="flex items-center gap-3">
                                                 <Avatar row={row} />
                                                 <div className="min-w-0">
@@ -539,16 +531,16 @@ export default function Staff({
                                                 </div>
                                             </div>
                                         </td>
-                                        <td className="px-4 py-3">
+                                        <td>
                                             <Stations
                                                 row={row}
                                                 name={stationName}
                                             />
                                         </td>
-                                        <td className="px-4 py-3">
+                                        <td>
                                             <DutyBadge row={row} detail />
                                         </td>
-                                        <td className="px-4 py-3 text-right tabular-nums">
+                                        <td className="text-right tabular-nums">
                                             {row.salesToday > 0 ? (
                                                 <>
                                                     <p className="font-medium text-foreground">
@@ -567,10 +559,10 @@ export default function Staff({
                                                 </span>
                                             )}
                                         </td>
-                                        <td className="px-4 py-3">
+                                        <td>
                                             <SignIn row={row} />
                                         </td>
-                                        <td className="px-4 py-3">
+                                        <td>
                                             <RowActions
                                                 actions={actionsFor(row)}
                                                 label={row.name}

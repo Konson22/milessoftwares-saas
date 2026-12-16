@@ -12,6 +12,8 @@ export type ShellNavItem = {
      * marked with an outward arrow.
      */
     external?: boolean;
+    /** Opens in a new browser tab (a full page load, marked like external). */
+    newTab?: boolean;
 };
 
 export type ShellNavGroup = { title: string; items: ShellNavItem[] };
@@ -44,7 +46,7 @@ export function activeItem(
 
     for (const group of groups) {
         for (const item of group.items) {
-            if (item.external) {
+            if (item.external || item.newTab) {
                 continue;
             }
 

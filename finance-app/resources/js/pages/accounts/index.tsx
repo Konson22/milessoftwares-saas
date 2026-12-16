@@ -39,8 +39,8 @@ type Account = {
     description: string | null;
     cashFlow: string | null;
     cashFlowLabel: string | null;
-    requiresCostCentre: boolean;
-    requiresProject: boolean;
+    /** Dimensions lines on it must name (cost_centre, project, ...). */
+    requires: string[];
     system: boolean;
     active: boolean;
     balanceMinor: number;
@@ -53,6 +53,7 @@ type Props = {
     types: Option[];
     bankKinds: Option[];
     cashFlows: Option[];
+    dimensionKinds: { kind: string; label: string }[];
 };
 
 const TYPE_TONES: Record<
@@ -71,12 +72,14 @@ function AccountFields({
     types,
     bankKinds,
     cashFlows,
+    dimensionKinds,
     errors,
 }: {
     account?: Account;
     types: Option[];
     bankKinds: Option[];
     cashFlows: Option[];
+    dimensionKinds: { kind: string; label: string }[];
     errors: Record<string, string>;
 }) {
     const id = account?.id ?? 'new';
@@ -241,30 +244,28 @@ function AccountFields({
                 <span className="text-muted-foreground">
                     Lines entered by hand need:
                 </span>
-                <label className="flex items-center gap-2">
-                    <input
-                        type="hidden"
-                        name="requires_cost_centre"
-                        value="0"
-                    />
-                    <input
-                        type="checkbox"
-                        name="requires_cost_centre"
-                        value="1"
-                        defaultChecked={account?.requiresCostCentre ?? false}
-                    />
-                    a cost centre
-                </label>
-                <label className="flex items-center gap-2">
-                    <input type="hidden" name="requires_project" value="0" />
-                    <input
-                        type="checkbox"
-                        name="requires_project"
-                        value="1"
-                        defaultChecked={account?.requiresProject ?? false}
-                    />
-                    a project
-                </label>
+                {dimensionKinds.map((dimension) => (
+                    <label
+                        key={dimension.kind}
+                        className="flex items-center gap-2"
+                    >
+                        <input
+                            type="hidden"
+                            name={`requires_${dimension.kind}`}
+                            value="0"
+                        />
+                        <input
+                            type="checkbox"
+                            name={`requires_${dimension.kind}`}
+                            value="1"
+                            defaultChecked={
+                                account?.requires.includes(dimension.kind) ??
+                                false
+                            }
+                        />
+                        {dimension.label.toLowerCase()}
+                    </label>
+                ))}
             </fieldset>
         </>
     );
@@ -278,6 +279,7 @@ export default function Accounts({
     types,
     bankKinds,
     cashFlows,
+    dimensionKinds,
 }: Props) {
     const can = useCan();
     const canManage = can('finance.accounts.manage');
@@ -330,6 +332,7 @@ export default function Accounts({
                                         types={types}
                                         bankKinds={bankKinds}
                                         cashFlows={cashFlows}
+                                        dimensionKinds={dimensionKinds}
                                         errors={errors}
                                     />
                                     <div className="flex gap-2 sm:col-span-4">
@@ -425,6 +428,9 @@ export default function Accounts({
                                                             }
                                                             cashFlows={
                                                                 cashFlows
+                                                            }
+                                                            dimensionKinds={
+                                                                dimensionKinds
                                                             }
                                                             errors={errors}
                                                         />

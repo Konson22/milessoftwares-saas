@@ -13,6 +13,8 @@ import {
 import { DocumentsPanel } from '@/components/actions';
 import type { ComplianceRow } from '@/components/compliance-panel';
 import { CompliancePanel } from '@/components/compliance-panel';
+import { SupplierPortalPanel } from '@/components/supplier-portal-panel';
+import type { SupplierPortal } from '@/components/supplier-portal-panel';
 import { SelectField, Status, TextArea, TextField } from '@/components/fields';
 import type { Documents } from '@/lib/procurement';
 import { formatDate, money } from '@/lib/procurement';
@@ -54,6 +56,7 @@ type Props = {
     complianceComplete: boolean;
     documentTypes: { value: string; label: string; expires: boolean }[];
     canManage: boolean;
+    portal: SupplierPortal;
 };
 
 const label = (value: string) =>
@@ -69,6 +72,7 @@ export default function ShowSupplier({
     complianceComplete,
     documentTypes,
     canManage,
+    portal,
 }: Props) {
     const form = useForm({
         name: supplier.name,
@@ -330,6 +334,12 @@ export default function ShowSupplier({
                     rows={compliance}
                     complete={complianceComplete}
                     types={documentTypes}
+                    canManage={canManage}
+                />
+                <SupplierPortalPanel
+                    supplierId={supplier.id}
+                    portal={portal}
+                    complianceComplete={complianceComplete}
                     canManage={canManage}
                 />
                 <DocumentsPanel documents={documents} />

@@ -1,8 +1,9 @@
-# Miles Booking — Meeting Hall Booking and Management System
+# Miles Booking
 
-A Miles platform product for booking meeting halls: real-time availability, booking
-requests, approval workflows, recurring meetings, maintenance blocks, notifications,
-utilization reports (PDF and Excel) and a read-only audit trail.
+A Miles platform product for booking what an organization shares: rooms, vehicles, equipment.
+Real-time availability, several resources in one booking, multi-day loans, approval per
+resource, recurring bookings, maintenance blocks, notifications, calendar invites and
+subscription links, utilization reports (PDF and Excel) and a read-only audit trail.
 
 Developed by **Miles Softwares**, owned by **Miles Global Link**. The bundled data describe a
 fictional organization ("Demo Country Office"); nothing in the application represents or is
@@ -11,13 +12,15 @@ endorsed by any real organization.
 - Stack: Laravel 13 (PHP 8.4), Inertia 3 + React 19 + TypeScript, Tailwind 4, PostgreSQL 15+
   (17 used in development), FullCalendar 6, Recharts, dompdf, OpenSpout.
 - A platform product (`miles/platform-client`, ADR-0038 revision): people sign in through
-  Central, each workspace has its own halls, bookings and settings, and roles come from
+  Central, each workspace has its own resources, bookings and settings, and roles come from
   [`platform/catalog.json`](platform/catalog.json) and are given on the workspace's access page.
 - Port **9800** in development, served at `http://{workspace}.tatook.localhost/booking`.
 
 Documentation: [`docs/`](docs/) — architecture, database, user manual, administrator guide,
 testing checklist, backup and recovery, deployment, known limitations and the requirements
-compliance matrix. Design decision: [ADR-0038](../docs/adr/0038-miles-booking.md).
+compliance matrix. Design decisions: [ADR-0042](../docs/adr/0042-miles-booking-general-platform.md)
+(resources; phase B1 is built), [ADR-0043](../docs/adr/0043-booking-calendar-links.md) (calendar
+links) and the original [ADR-0038](../docs/adr/0038-miles-booking.md).
 
 ## Install (development)
 
@@ -50,9 +53,10 @@ Scheduled commands (run by `schedule:run` every minute in production):
 | Command | When | What |
 |---|---|---|
 | `booking:send-reminders` | every 5 min | one reminder per booking per configured interval (deduplicated in the database), in every workspace |
-| `booking:complete-past` | every 15 min | approved meetings that have ended become Completed (if enabled in that workspace's Settings) |
+| `booking:complete-past` | every 15 min | approved bookings that have ended become Completed (if enabled in that workspace's Settings) |
+| `booking:expire-pending` | every 5 min | requests nobody decided before their start time become Expired |
 
-Both take `--workspace=<slug>` to run for one workspace.
+Each takes `--workspace=<organization id>` to run for one workspace.
 
 ## Demonstration data
 
@@ -63,28 +67,29 @@ the roles, give real accounts Booking roles on the workspace's access page:
 | Role (catalog key) | Can |
 |---|---|
 | Administrator (`booking_administrator`) | everything |
-| Hall Manager (`booking_hall_manager`) | decides requests and blocks periods for the halls they manage (set on People or the hall) |
+| Resource Manager (`booking_resource_manager`) | decides requests and blocks periods for the resources they manage (set on People or the resource) |
 | Staff (`booking_staff`) | requests and manages their own bookings |
 | Guest (`booking_guest`) | read-only occupancy calendar |
 
 The workspace owner can do everything without a role.
 
-Halls: **Main Conference Hall** (MCH, 50 seats, manual approval, Mon–Fri 07:30–18:00 and
-Sat 09:00–13:00) and **Executive Meeting Room** (EMR, 15 seats, automatic for authorized people
-up to 4 hours). Six departments, six weeks of past bookings, today's and upcoming meetings, a
-weekly recurring series and two maintenance blocks.
+Resources: **Main Conference Hall** (MCH, 50 seats) and **Executive Meeting Room** (EMR), two
+vehicles (VEH-01, VEH-02), a pool of 4 projectors (EQ-PRJ) and one of 12 laptops (EQ-LAP). With
+them come departments, past and upcoming bookings, vehicle trips, a laptop loan over several
+days, a weekly series, and blocks for a vehicle service and one projector in repair.
 
 ## Tests and checks
 
 ```bash
-php artisan test            # 73 Pest tests on PostgreSQL (database booking_test)
+php artisan test            # Pest, on PostgreSQL (database booking_test)
 vendor/bin/phpstan analyse  # level 7
 vendor/bin/pint --test
 npm run types:check && npm run build
 ```
 
-The suite covers sign-in and throttling, page access per role, the booking lifecycle, manual,
+The suite covers platform access, page access per role, the booking lifecycle, manual,
 automatic and authorized approval, invalid transitions, overlap and adjacency (half-open
-intervals), buffer, capacity, opening hours, maintenance blocks, recurring series (no silent
-skipping), notifications (after commit, once only, reminders), report totals and exports,
+intervals), buffer, capacity, opening hours, pooled units, approval per resource, multi-day
+loans, maintenance blocks, recurring series (no silent skipping), calendar invites and links,
+notifications (after commit, once only, reminders), report totals and exports,
 audit immutability and secrets, and two real PostgreSQL sessions racing for the same slot.

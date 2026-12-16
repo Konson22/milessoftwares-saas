@@ -4,17 +4,20 @@ namespace App\Http\Controllers;
 
 use App\Enums\AccountType;
 use App\Enums\PaymentMethod;
+use App\Finance\Attachments;
 use App\Finance\Currencies;
 use App\Finance\Money;
 use App\Finance\Receivables;
 use App\Models\Account;
 use App\Models\CustomerPayment;
 use App\Models\Invoice;
+use App\Support\XlsxExport;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Customer invoices: raised here, or products' sales.
@@ -45,6 +48,44 @@ class InvoiceController extends Controller
             'outstandingMinor' => $invoice->outstanding(),
             'status' => $invoice->status(),
         ];
+    }
+
+    /**
+     * A customer's open-item statement today: their unpaid invoices and how
+     * overdue each is (?export=1: XLSX). Customers are the names on invoices.
+     */
+    public function statement(Request $request): Response|StreamedResponse
+    {
+        $data = $request->validate(['customer' => ['nullable', 'string', 'max:255'], 'export' => ['nullable', 'boolean']]);
+        $customer = $data['customer'] ?? null;
+        $today = CarbonImmutable::today();
+        // shortcut: open items as of today; returns from products carry no date, so no activity statement over a period.
+        $rows = $customer === null ? [] : Invoice::query()->whereNull('voided_at')->where('customer_name', $customer)
+            ->whereRaw('total_minor - credited_minor - paid_minor > 0')->orderBy('issued_on')->orderBy('number')->get()
+            ->map(fn (Invoice $invoice) => [
+                'id' => $invoice->id,
+                'number' => $invoice->number,
+                'issuedOn' => $invoice->issued_on->toDateString(),
+                'dueOn' => $invoice->due_on?->toDateString(),
+                'daysOverdue' => $invoice->due_on === null ? 0 : max(0, (int) $invoice->due_on->diffInDays($today, false)),
+                'totalMinor' => $invoice->total_minor,
+                'settledMinor' => $invoice->paid_minor + $invoice->credited_minor,
+                'outstandingMinor' => $invoice->outstanding(),
+            ])->values()->all();
+
+        if ($customer !== null && $request->boolean('export')) {
+            return XlsxExport::download("statement-{$customer}-{$today->toDateString()}", [
+                'Invoice' => 'number', 'Issued' => 'issuedOn', 'Due' => 'dueOn', 'Days overdue' => 'daysOverdue', 'Amount' => 'totalMinor', 'Paid or credited' => 'settledMinor', 'Outstanding' => 'outstandingMinor',
+            ], $rows);
+        }
+
+        return Inertia::render('invoices/statement', [
+            'customers' => Invoice::query()->whereNull('voided_at')->whereNotNull('customer_name')->distinct()->orderBy('customer_name')->pluck('customer_name'),
+            'customer' => $customer,
+            'asOf' => $today->toDateString(),
+            'rows' => $rows,
+            'totalMinor' => array_sum(array_column($rows, 'outstandingMinor')),
+        ]);
     }
 
     public function index(Request $request): Response
@@ -78,6 +119,8 @@ class InvoiceController extends Controller
         $payments = $invoice->payments()->with('account')->orderBy('received_on')->orderBy('created_at')->get();
 
         return Inertia::render('invoices/show', [
+            'attachments' => app(Attachments::class)->listFor($invoice),
+            'canAttach' => Attachments::canAdd(request()->user(), 'invoices'),
             'invoice' => self::row($invoice) + [
                 'taxMinor' => $invoice->tax_minor,
                 'journalId' => $invoice->journal_id,

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Procurement\Access;
+use App\Procurement\Auctions;
 use App\Procurement\Categories;
 use App\Procurement\Committees;
 use App\Procurement\Models\Award;
@@ -73,6 +74,7 @@ class SourcingController extends Controller
 
     public function show(SourcingEvent $event): Response
     {
+        Auctions::finish($event);
         $event->load(['requisition:id,number,title,currency,total_minor', 'items', 'invited', 'criteria']);
         $pricesOpen = $event->pricesOpen();
         $comparison = collect(Sourcing::comparison($event));
@@ -166,6 +168,8 @@ class SourcingController extends Controller
             'committee' => $this->committee($event),
             'policyProfiles' => PolicyProfiles::all(true)->map(fn (PolicyProfile $p) => ['value' => $p->id, 'label' => $p->name])->values()->all(),
             'currencies' => array_column(app(EntryCurrencies::class)->forPage()['currencies'], 'code'),
+            // ADR-0044: questions, addenda, revised offers, joined demand, pool and auction.
+            'rounds' => SourcingRoundsController::forEvent($event),
             'can' => [
                 'manage' => Gate::allows('procurement.sourcing.manage'),
                 'evaluate' => Gate::allows('procurement.evaluate'),
@@ -262,6 +266,8 @@ class SourcingController extends Controller
             'sealed' => ['boolean'],
             'category_id' => ['nullable', 'uuid'],
             'policy_profile_id' => ['sometimes', 'nullable', 'uuid'],
+            'visibility' => ['sometimes', 'in:invited,open'],
+            'questions_due_at' => ['sometimes', 'nullable', 'date'],
             'specifications' => ['nullable', 'array'],
             'specifications.*' => ['nullable', 'string', 'max:5000'],
         ]);

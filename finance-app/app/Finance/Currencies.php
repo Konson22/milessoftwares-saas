@@ -104,6 +104,43 @@ class Currencies
     }
 
     /**
+     * A books amount in the currency's minor unit at a rate (the inverse of
+     * toBooks), rounded half away from zero.
+     */
+    public static function fromBooks(int $booksMinor, string $currency, string $rate): int
+    {
+        if (! is_numeric($rate) || bccomp($rate, '0', 10) <= 0) {
+            throw new InvalidArgumentException("Not a rate: {$rate}");
+        }
+        $shift = Money::decimals($currency) - Money::decimals();
+        $value = bcdiv((string) $booksMinor, $rate, 12);
+        $value = match (true) {
+            $shift > 0 => bcmul($value, bcpow('10', (string) $shift), 12),
+            $shift < 0 => bcdiv($value, bcpow('10', (string) -$shift), 12),
+            default => $value,
+        };
+
+        return (int) bcadd($value, str_starts_with($value, '-') ? '-0.5' : '0.5', 0);
+    }
+
+    /**
+     * The rate (books units for one unit of the currency) at which
+     * $currencyMinor was carried as $booksMinor: an average of rates.
+     */
+    public static function rateOf(int $booksMinor, int $currencyMinor, string $currency): string
+    {
+        if ($currencyMinor === 0) {
+            throw new InvalidArgumentException('No amount in the currency to take a rate from.');
+        }
+
+        return self::normalize(bcdiv(
+            bcmul((string) $booksMinor, bcpow('10', (string) Money::decimals($currency))),
+            bcmul((string) $currencyMinor, bcpow('10', (string) Money::decimals())),
+            10,
+        ));
+    }
+
+    /**
      * "4500.5000000000" → "4500.5".
      */
     public static function normalize(string $rate): string

@@ -71,6 +71,7 @@ const SOURCE_TYPES: Record<string, string> = {
     fx_revaluation_reversal: 'Revaluation reversed',
     depreciation: 'Depreciation',
     asset_disposal: 'Asset disposal',
+    asset_valuation: 'Asset impairment or revaluation',
     recurring: 'Recurring journal',
     recurring_reversal: 'Recurring reversed',
 };

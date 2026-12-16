@@ -3,9 +3,11 @@
 namespace App\Models;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Miles\PlatformClient\Tenancy\BelongsToTenant;
 
 /**
@@ -19,6 +21,10 @@ use Miles\PlatformClient\Tenancy\BelongsToTenant;
  * @property string $memo
  * @property list<array{account_id: string, debit_minor: int, credit_minor: int, description: string|null, cost_centre_id: string|null, project_id: string|null}> $lines
  * @property int $total_minor
+ * @property int $approvals_required different approvers it needs, fixed when submitted
+ * @property string|null $corrects_id the returned draft this one corrects
+ * @property-read JournalDraft|null $corrects
+ * @property-read Collection<int, ApprovalStep> $approvalSteps
  * @property string $status
  * @property string $submitted_by
  * @property string|null $reviewed_by
@@ -45,6 +51,9 @@ class JournalDraft extends Model
     /** Taken back by the person who submitted it. */
     public const WITHDRAWN = 'withdrawn';
 
+    /** Sent back to its preparer to correct: they enter it again (corrects_id), it is never edited. */
+    public const RETURNED = 'returned';
+
     protected $guarded = ['organization_id'];
 
     protected function casts(): array
@@ -56,7 +65,26 @@ class JournalDraft extends Model
             'lines' => 'array',
             'policy' => 'array',
             'total_minor' => 'integer',
+            'approvals_required' => 'integer',
         ];
+    }
+
+    /**
+     * Its approval decisions, oldest first (App\Finance\ApprovalLevels).
+     *
+     * @return HasMany<ApprovalStep, $this>
+     */
+    public function approvalSteps(): HasMany
+    {
+        return $this->hasMany(ApprovalStep::class, 'subject_id')->where('subject_type', 'journal_draft')->orderBy('created_at');
+    }
+
+    /**
+     * @return BelongsTo<JournalDraft, $this>
+     */
+    public function corrects(): BelongsTo
+    {
+        return $this->belongsTo(JournalDraft::class, 'corrects_id');
     }
 
     /**

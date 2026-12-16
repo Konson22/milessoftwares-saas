@@ -2,19 +2,27 @@
 
 namespace App\Http\Controllers;
 
+use App\Finance\ApprovalLevels;
+use App\Finance\Attachments;
 use App\Finance\Currencies;
+use App\Finance\Delegations;
 use App\Finance\Money;
 use App\Finance\PaymentPolicy;
 use App\Finance\PaymentRequests;
 use App\Models\Account;
+use App\Models\ApprovalDelegation;
 use App\Models\Bill;
 use App\Models\DimensionValue;
 use App\Models\PaymentRequest;
+use App\Models\ProjectSpendingRequest;
+use App\Models\StaffMember;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Models\WithholdingRate;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -25,27 +33,70 @@ use Inertia\Response;
  */
 class PaymentRequestController extends Controller
 {
+    /** @var list<string> returned requests already raised again (set by index) */
+    private array $corrected = [];
+
+    /** @var list<string> open requests Projects raised, which are rejected rather than returned (set by index) */
+    private array $fromProjects = [];
+
     public function index(Request $request): Response
     {
         $user = $this->user($request);
-        $with = ['account', 'otherAccount', 'costCentre', 'preparer', 'reviewer', 'approver', 'disburser', 'closer', 'journal'];
+        $with = ['account', 'otherAccount', 'costCentre', 'preparer', 'reviewer', 'approver', 'disburser', 'closer', 'journal', 'corrects', 'approvalSteps.decider', 'approvalSteps.delegator'];
         $open = PaymentRequest::query()->with($with)->whereIn('status', PaymentRequest::OPEN)->orderBy('created_at')->get();
         $closed = PaymentRequest::query()->with($with)->whereNotIn('status', PaymentRequest::OPEN)->orderByDesc('updated_at')->limit(50)->get();
-        $row = fn (PaymentRequest $payment) => $this->row($payment, $user);
+        $this->corrected = array_values(array_filter(PaymentRequest::query()->whereIn('corrects_id', $closed->where('status', PaymentRequest::RETURNED)->modelKeys())
+            ->get(['corrects_id'])->map(fn (PaymentRequest $correction) => $correction->corrects_id)->all()));
+        $this->fromProjects = array_values(array_filter(ProjectSpendingRequest::query()->whereIn('payment_request_id', $open->modelKeys())
+            ->get(['payment_request_id'])->map(fn (ProjectSpendingRequest $spending) => $spending->payment_request_id)->all()));
+        $documents = app(Attachments::class)->listForMany('payment_request', [...$open->modelKeys(), ...$closed->modelKeys()]);
+        $row = fn (PaymentRequest $payment) => $this->row($payment, $user) + [
+            'attachments' => $documents[$payment->id] ?? [],
+            // The preparer adds the evidence, also after payment (the receipt).
+            'canAttach' => $payment->prepared_by === $user->id && Attachments::canAdd($user, 'payment-requests'),
+        ];
 
         return Inertia::render('payment-requests/index', [
             'open' => $open->map($row)->values(),
             'closed' => $closed->map($row)->values(),
             'today' => CarbonImmutable::today()->toDateString(),
+            'delegations' => app(Delegations::class)->listFor($user, Delegations::PAYMENT),
+            'canDelegate' => $user->can(Delegations::PERMISSION),
         ]);
     }
 
-    public function create(Request $request): Response
+    public function create(Request $request, PaymentRequests $requests): Response
     {
-        $supplier = is_string($request->query('supplier')) ? Supplier::query()->find($request->query('supplier')) : null;
+        // Correcting a request returned to its preparer: the form starts from it.
+        $corrects = is_string($request->query('corrects')) && Str::isUuid($request->query('corrects')) ? PaymentRequest::query()->find($request->query('corrects')) : null;
+        if ($corrects !== null) {
+            $requests->correctable($corrects, $this->user($request));
+        }
+        $supplierId = $corrects->supplier_id ?? $request->query('supplier');
+        $supplier = is_string($supplierId) ? Supplier::query()->find($supplierId) : null;
+        $kind = $corrects->kind ?? $request->query('kind');
 
         return Inertia::render('payment-requests/create', [
-            'kind' => in_array($request->query('kind'), PaymentRequest::KINDS, true) ? $request->query('kind') : PaymentRequest::EXPENSE,
+            'corrects' => $corrects === null ? null : [
+                'id' => $corrects->id,
+                'number' => $corrects->number,
+                'note' => $corrects->close_note,
+                'accountId' => $corrects->account_id,
+                'otherAccountId' => $corrects->kind === PaymentRequest::EXPENSE ? $corrects->other_account_id : null,
+                'toAccountId' => $corrects->kind === PaymentRequest::TRANSFER ? $corrects->other_account_id : null,
+                'amount' => Money::toMajor($corrects->amount_minor),
+                'description' => $corrects->description,
+                'payee' => $corrects->payee,
+                'costCentreId' => $corrects->cost_centre_id,
+                'reference' => $corrects->details['reference'] ?? null,
+                'staffMemberId' => $corrects->staff_member_id,
+                'liquidateBy' => $corrects->details['liquidate_by'] ?? null,
+                'withholdingRateId' => $corrects->details['withholding_rate_id'] ?? null,
+            ],
+            'withholdingRates' => WithholdingRate::query()->where('active', true)->orderBy('code')->get()->map(fn (WithholdingRate $rate) => ['id' => $rate->id, 'label' => "{$rate->label()} {$rate->name}", 'rateBp' => $rate->rate_bp]),
+            'supplierWithholdingId' => $supplier?->withholding_rate_id,
+            'staff' => StaffMember::query()->where('active', true)->orderBy('name')->get(['id', 'name', 'staff_number']),
+            'kind' => in_array($kind, PaymentRequest::KINDS, true) ? $kind : PaymentRequest::EXPENSE,
             'suppliers' => Supplier::query()->orderBy('name')->get(['id', 'name']),
             'supplierId' => $supplier?->id,
             'bills' => $supplier === null ? [] : $supplier->bills()
@@ -71,19 +122,24 @@ class PaymentRequestController extends Controller
             'rate' => ['nullable', 'string', Currencies::RATE_RULE],
             'reference' => ['nullable', 'string', 'max:64'],
             'supplier_id' => ['required_if:kind,supplier', 'nullable', 'uuid', $this->ours('suppliers')],
+            'withholding_rate_id' => ['nullable', 'uuid', $this->ours('withholding_rates')],
             'allocations' => ['nullable', 'array', 'max:200'],
             'allocations.*' => ['nullable', 'string', Money::rule()],
-            'payee' => ['required_if:kind,advance', 'nullable', 'string', 'max:255'],
+            'payee' => ['nullable', 'string', 'max:255'],
+            'staff_member_id' => ['required_if:kind,advance', 'nullable', 'uuid', $this->ours('staff_members')],
+            'liquidate_by' => ['required_if:kind,advance', 'nullable', 'date_format:Y-m-d', 'after_or_equal:pay_on'],
             'other_account_id' => ['required_if:kind,expense', 'nullable', 'uuid', $this->openAccount(bank: false)],
             'to_account_id' => ['required_if:kind,transfer', 'nullable', 'uuid', 'different:account_id', $this->openAccount(bank: true)],
             'received' => ['nullable', 'string', Money::rule()],
             'cost_centre_id' => ['nullable', 'uuid', $this->ours('dimension_values')->where('kind', DimensionValue::COST_CENTRE)],
             'project_id' => ['nullable', 'uuid', $this->ours('dimension_values')->where('kind', DimensionValue::PROJECT)],
+            'corrects' => ['nullable', 'uuid', $this->ours('payment_requests')],
         ]);
 
         $from = Account::query()->findOrFail((string) $data['account_id']);
         $kind = (string) $data['kind'];
         $extra = [
+            'corrects' => isset($data['corrects']) ? PaymentRequest::query()->findOrFail((string) $data['corrects']) : null,
             'reference' => $data['reference'] ?? null,
             'rate' => ($data['rate'] ?? '') === '' ? null : Currencies::normalize((string) $data['rate']),
         ];
@@ -95,13 +151,16 @@ class PaymentRequestController extends Controller
             [$extra['allocations'], $currency] = $this->billAllocations($data['allocations'] ?? [], $from);
             $extra['currency'] = $currency;
             $description = $description === '' ? "Payment to {$extra['supplier']->name}" : $description;
+            $extra['withholding'] = isset($data['withholding_rate_id']) ? WithholdingRate::query()->findOrFail((string) $data['withholding_rate_id']) : null;
         }
         if ($kind === PaymentRequest::EXPENSE) {
             $extra['other_account'] = Account::query()->findOrFail((string) $data['other_account_id']);
             $extra['payee'] = $data['payee'] ?? null;
         }
         if ($kind === PaymentRequest::ADVANCE) {
-            $extra['payee'] = $data['payee'];
+            $extra['staff'] = StaffMember::query()->findOrFail((string) $data['staff_member_id']);
+            $extra['payee'] = $extra['staff']->name;
+            $extra['liquidate_by'] = $data['liquidate_by'];
         }
         if ($kind === PaymentRequest::EXPENSE || $kind === PaymentRequest::ADVANCE) {
             $extra['cost_centre'] = isset($data['cost_centre_id']) ? DimensionValue::query()->findOrFail((string) $data['cost_centre_id']) : null;
@@ -129,7 +188,16 @@ class PaymentRequestController extends Controller
 
     public function approve(Request $request, PaymentRequest $paymentRequest, PaymentRequests $requests): RedirectResponse
     {
-        $requests->approve($paymentRequest, $this->user($request));
+        $data = $request->validate(['budget_override' => ['nullable', 'string', 'max:500'], 'comment' => ['nullable', 'string', 'max:500']]);
+        $user = $this->user($request);
+        $delegation = $this->delegation($user, $paymentRequest);
+        $approved = $requests->approve($paymentRequest, $user, $data['budget_override'] ?? null, $delegation, $data['comment'] ?? null);
+
+        if ($approved->status === PaymentRequest::PENDING_APPROVAL) {
+            $progress = ApprovalLevels::progress($approved);
+
+            return back()->with('success', "Your approval of {$approved->number} is recorded ({$progress['given']} of {$progress['required']}); it waits for the next approver.");
+        }
 
         return back()->with('success', "{$paymentRequest->number} approved; it now waits to be disbursed.");
     }
@@ -139,11 +207,29 @@ class PaymentRequestController extends Controller
         $data = $request->validate(['reason' => ['required', 'string', 'max:200']]);
         // A reviewer stops a request at review; past it, the decision is an approver's.
         $user = $this->user($request);
-        abort_unless($paymentRequest->status === PaymentRequest::PENDING_REVIEW || $user->can('finance.payments.approve'), 403);
+        if ($paymentRequest->status === PaymentRequest::PENDING_REVIEW && $user->can('finance.payments.review')) {
+            // A reviewer's call.
+        } else {
+            $this->delegation($user, $paymentRequest);
+        }
 
         $requests->reject($paymentRequest, $data['reason'], $user);
 
         return back()->with('success', "{$paymentRequest->number} rejected.");
+    }
+
+    /** Sent back to the preparer to correct: whoever may reject it may return it. */
+    public function returnForCorrection(Request $request, PaymentRequest $paymentRequest, PaymentRequests $requests): RedirectResponse
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'max:200']]);
+        $user = $this->user($request);
+        if (! ($paymentRequest->status === PaymentRequest::PENDING_REVIEW && $user->can('finance.payments.review'))) {
+            $this->delegation($user, $paymentRequest);
+        }
+
+        $requests->returnForCorrection($paymentRequest, $data['reason'], $user);
+
+        return back()->with('success', "{$paymentRequest->number} returned to {$paymentRequest->preparer->name} to correct.");
     }
 
     public function withdraw(Request $request, PaymentRequest $paymentRequest, PaymentRequests $requests): RedirectResponse
@@ -181,11 +267,28 @@ class PaymentRequestController extends Controller
     }
 
     /**
+     * Null for an approver acting in their own right; the delegation for one
+     * acting in an approver's place; 403 for anyone else.
+     */
+    private function delegation(User $user, PaymentRequest $request): ?ApprovalDelegation
+    {
+        if ($user->can('finance.payments.approve')) {
+            return null;
+        }
+        $delegation = app(Delegations::class)->covering($user, $request, verify: true);
+        abort_if($delegation === null, 403);
+
+        return $delegation;
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function row(PaymentRequest $payment, User $user): array
     {
         $own = $payment->prepared_by === $user->id;
+        $delegation = $user->can('finance.payments.approve') ? null : app(Delegations::class)->covering($user, $payment);
+        $approves = $user->can('finance.payments.approve') || $delegation !== null;
 
         return [
             'id' => $payment->id,
@@ -205,6 +308,8 @@ class PaymentRequestController extends Controller
             'preparedAt' => $payment->created_at->toIso8601String(),
             'reviewedBy' => $payment->reviewer?->name,
             'approvedBy' => $payment->approver?->name,
+            // Approvals given and needed, with every decision (App\Finance\ApprovalLevels).
+            'approvals' => ApprovalLevels::progress($payment),
             'disbursedBy' => $payment->disburser?->name,
             'closedBy' => $payment->closer?->name,
             'closeNote' => $payment->close_note,
@@ -212,13 +317,24 @@ class PaymentRequestController extends Controller
             'own' => $own,
             // For showing and hiding buttons: App\Finance\PaymentRequests decides.
             'canReview' => $payment->status === PaymentRequest::PENDING_REVIEW && PaymentRequests::refusal($payment, 'review', $user->id) === null && $user->can('finance.payments.review'),
-            'canApprove' => $payment->status === PaymentRequest::PENDING_APPROVAL && PaymentRequests::refusal($payment, 'approve', $user->id) === null && $user->can('finance.payments.approve'),
+            'canApprove' => $payment->status === PaymentRequest::PENDING_APPROVAL && PaymentRequests::refusal($payment, 'approve', $user->id) === null && $approves,
             'canDisburse' => $payment->status === PaymentRequest::APPROVED
                 && PaymentRequests::refusal($payment, 'disburse', $user->id) === null
                 && $user->can('finance.payments.disburse'),
             'canReject' => in_array($payment->status, PaymentRequest::OPEN, true) && ! $own
-                && ($user->can('finance.payments.approve') || ($payment->status === PaymentRequest::PENDING_REVIEW && $user->can('finance.payments.review'))),
+                && ($approves || ($payment->status === PaymentRequest::PENDING_REVIEW && $user->can('finance.payments.review'))),
+            // Approving in someone's place (App\Finance\Delegations), or approved so.
+            'approvingFor' => $delegation?->delegator->name,
+            'approvedFor' => $payment->details['approved_for'] ?? null,
             'canWithdraw' => in_array($payment->status, PaymentRequest::OPEN, true) && $own,
+            // Returned for correction (only what was raised on the form), and corrected by raising it again.
+            'canReturn' => in_array($payment->status, PaymentRequest::OPEN, true) && ! $own && in_array($payment->kind, PaymentRequest::KINDS, true)
+                && ! in_array($payment->id, $this->fromProjects, true)
+                && ($approves || ($payment->status === PaymentRequest::PENDING_REVIEW && $user->can('finance.payments.review'))),
+            'canCorrect' => $payment->status === PaymentRequest::RETURNED && $own && ! in_array($payment->id, $this->corrected, true),
+            'corrects' => $payment->corrects?->number,
+            // Over budget when raised (BudgetControl): approval asks for a reason.
+            'overBudget' => array_map(fn (array $row) => ['account' => $row['account'], 'overMinor' => $row['overMinor']], $payment->details['over_budget'] ?? []),
         ];
     }
 }

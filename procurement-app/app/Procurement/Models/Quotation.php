@@ -31,6 +31,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property bool $eligible false for a late offer kept for the record (ADR-0041 D3)
  * @property string|null $late_reason
  * @property string|null $late_accepted_by
+ * @property string|null $sealed_payload the encrypted prices while sealed (ADR-0044)
+ * @property int $revision
+ * @property string $submitted_via staff or portal
  * @property-read Collection<int, QuotationLine> $lines
  * @property-read Collection<int, EvaluationScore> $scores
  */
@@ -40,9 +43,13 @@ class Quotation extends Model
 
     protected $guarded = ['id', 'organization_id'];
 
+    // ADR-0044: the encrypted prices of a sealed offer never leave the server.
+    protected $hidden = ['sealed_payload'];
+
     protected function casts(): array
     {
         return [
+            'revision' => 'integer',
             'eligible' => 'boolean',
             'quoted_on' => 'immutable_date',
             'valid_until' => 'immutable_date',

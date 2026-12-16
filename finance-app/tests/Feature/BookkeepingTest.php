@@ -123,6 +123,25 @@ it('records a bill and pays it, in part and then in full', function () {
         ->and(balance(Account::BANK))->toBe(-13000);
 });
 
+it('refuses a supplier invoice that is already recorded, whatever the case or spacing', function () {
+    $this->actingAsMember('acme', ACCOUNTANT);
+    [$power, $water] = $this->asTenant('acme', fn () => [Supplier::query()->create(['name' => 'Power company']), Supplier::query()->create(['name' => 'Water board'])]);
+    $utilities = $this->asTenant('acme', fn () => Account::query()->where('code', '6200')->sole());
+    $bill = fn (Supplier $supplier, ?string $reference) => $this->post(acme('bills'), [
+        'supplier_id' => $supplier->id, 'bill_date' => '2026-10-01', 'supplier_reference' => $reference,
+        'lines' => [['account_id' => $utilities->id, 'description' => 'Electricity', 'amount' => '120']],
+    ]);
+
+    $bill($power, 'INV 001')->assertSessionHasNoErrors();
+    $bill($power, '  inv   001 ')->assertSessionHasErrors('supplier_reference');
+    $bill($water, 'INV 001')->assertSessionHasNoErrors(); // another supplier's numbering
+    $bill($power, null)->assertSessionHasNoErrors();
+    $bill($power, null)->assertSessionHasNoErrors(); // no reference, nothing to compare
+
+    expect($this->asTenant('acme', fn () => Bill::query()->count()))->toBe(4)
+        ->and($this->asTenant('acme', fn () => Bill::query()->where('supplier_id', $power->id)->whereNotNull('supplier_reference')->sole()->supplier_reference))->toBe('INV 001');
+});
+
 it('refuses to set a payment against another supplier\'s bill', function () {
     $this->actingAsMember('acme', ACCOUNTANT);
     [$mine, $theirs] = $this->asTenant('acme', fn () => [Supplier::query()->create(['name' => 'A']), Supplier::query()->create(['name' => 'B'])]);

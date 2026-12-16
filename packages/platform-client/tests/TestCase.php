@@ -3,10 +3,13 @@
 namespace Miles\PlatformClient\Tests;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Gate;
 use Miles\PlatformClient\PlatformClientServiceProvider;
 use Miles\PlatformClient\PlatformConfig;
+use Miles\PlatformClient\SignIn\SignIn;
+use Miles\PlatformClient\Tenancy\CurrentTenant;
 use Miles\PlatformClient\Tests\Fixtures\User;
 use Orchestra\Testbench\TestCase as Orchestra;
 
@@ -72,6 +75,16 @@ abstract class TestCase extends Orchestra
             ->group(function (Router $router) {
                 $router->get('/', fn () => 'pharmacy home')->name('home');
                 $router->get('/dispense', fn () => Gate::allows('pharmacy.dispense') ? 'can dispense' : 'cannot dispense');
+            });
+
+        // A handoff sign-in (a supplier portal, say): verified, never a member session.
+        $router->prefix(app(PlatformConfig::class)->path().'/outside')
+            ->middleware(['web', 'platform.tenant'])
+            ->group(function (Router $router) {
+                $router->get('/login', fn (Request $request) => redirect()->away(app(SignIn::class)->authorizationUrl(
+                    $request, route(app(PlatformConfig::class)->routeName('callback')), 'outside.done',
+                )));
+                $router->get('/done', fn (Request $request) => 'handed off: '.(app(SignIn::class)->handedOff($request, app(CurrentTenant::class)->require()->id)?->subject ?? 'nobody'))->name('outside.done');
             });
 
         // The product's API, called by the mobile app.

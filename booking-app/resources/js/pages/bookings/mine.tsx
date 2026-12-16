@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { CalendarPlus, ListChecks } from 'lucide-react';
+import { ListChecks } from 'lucide-react';
 import { useState } from 'react';
 import { EmptyState } from '@miles/ui/components/empty-state';
 import { PageHeader } from '@miles/ui/components/page-header';
@@ -38,17 +38,7 @@ export default function MyBookings({ tab, counts, q, bookings }: Props) {
     return (
         <>
             <Head title="My bookings" />
-            <PageHeader
-                title="My bookings"
-                actions={
-                    <Link
-                        href={appUrl('/bookings/create')}
-                        className="inline-flex h-8 items-center gap-1.5 bg-primary px-3 text-sm font-medium text-white hover:bg-blue-700"
-                    >
-                        <CalendarPlus className="size-4" /> New booking
-                    </Link>
-                }
-            />
+            <PageHeader title="My bookings" />
             <Panel>
                 <div className="flex flex-wrap border-b" role="tablist">
                     {TABS.map(([key, label]) => (

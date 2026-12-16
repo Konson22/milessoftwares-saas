@@ -1,5 +1,5 @@
 import { Head, router } from '@inertiajs/react';
-import { PageHeader } from '@miles/ui/components/page-header';
+import { PageHeader } from '@/components/page-header';
 import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
 import { Button } from '@miles/ui/components/ui/button';
 import { Input } from '@miles/ui/components/ui/input';
@@ -102,17 +102,17 @@ export default function CashierReport({
                             No cashier sessions on this date.
                         </p>
                     ) : (
-                        <table className="w-full">
-                            <thead className="text-left text-muted-foreground">
+                        <table className="data-table">
+                            <thead>
                                 <tr>
-                                    <th className="py-1 pr-3">Shift</th>
-                                    <th className="pr-3">Cashier</th>
-                                    <th className="pr-3">Time</th>
-                                    <th className="pr-3">Currency</th>
+                                    <th>Shift</th>
+                                    <th>Cashier</th>
+                                    <th>Time</th>
+                                    <th>Currency</th>
                                     {COLUMNS.map((column) => (
                                         <th
                                             key={column.key}
-                                            className="pr-3 text-right"
+                                            className="text-right"
                                         >
                                             {column.label}
                                         </th>
@@ -122,19 +122,17 @@ export default function CashierReport({
                             </thead>
                             <tbody>
                                 {report.rows.map((row, i) => (
-                                    <tr key={i} className="border-t">
-                                        <td className="py-1 pr-3">
-                                            {row.shift}
-                                        </td>
-                                        <td className="pr-3">{row.cashier}</td>
-                                        <td className="pr-3">
+                                    <tr key={i}>
+                                        <td>{row.shift}</td>
+                                        <td>{row.cashier}</td>
+                                        <td>
                                             {row.from}–{row.to ?? 'open'}
                                         </td>
-                                        <td className="pr-3">{row.currency}</td>
+                                        <td>{row.currency}</td>
                                         {COLUMNS.map((column) => (
                                             <td
                                                 key={column.key}
-                                                className="pr-3 text-right tabular-nums"
+                                                className="text-right tabular-nums"
                                             >
                                                 {money(
                                                     row[column.key] as

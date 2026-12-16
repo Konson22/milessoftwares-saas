@@ -19,7 +19,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
-import { PageHeader } from '@miles/ui/components/page-header';
+import { PageHeader } from '@/components/page-header';
 import { Panel, PanelHeader } from '@miles/ui/components/panel';
 import { Button } from '@miles/ui/components/ui/button';
 import { Input } from '@miles/ui/components/ui/input';
@@ -957,24 +957,18 @@ export default function Cash(props: Props) {
                         </p>
                     ) : (
                         <div className="overflow-x-auto">
-                            <table className="w-full text-left text-sm">
-                                <thead className="border-b bg-slate-50 text-xs tracking-wide text-slate-600 uppercase">
+                            <table className="data-table">
+                                <thead>
                                     <tr>
-                                        <th className="px-4 py-2.5 font-semibold">
-                                            When
-                                        </th>
-                                        <th className="px-4 py-2.5 font-semibold">
-                                            What
-                                        </th>
-                                        <th className="px-4 py-2.5 text-right font-semibold">
-                                            Amount
-                                        </th>
+                                        <th>When</th>
+                                        <th>What</th>
+                                        <th className="text-right">Amount</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y">
                                     {props.movements.map((row) => (
                                         <tr key={row.id}>
-                                            <td className="px-4 py-2.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+                                            <td className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
                                                 {row.at
                                                     ? new Date(
                                                           row.at,
@@ -986,7 +980,7 @@ export default function Cash(props: Props) {
                                                       })
                                                     : ''}
                                             </td>
-                                            <td className="px-4 py-2.5">
+                                            <td>
                                                 <span className="capitalize">
                                                     {human(row.kind)}
                                                 </span>
@@ -996,7 +990,7 @@ export default function Cash(props: Props) {
                                                     </p>
                                                 )}
                                             </td>
-                                            <td className="px-4 py-2.5 text-right font-medium tabular-nums">
+                                            <td className="text-right font-medium tabular-nums">
                                                 {formatMoney(
                                                     row.amountMinor,
                                                     row.currency,

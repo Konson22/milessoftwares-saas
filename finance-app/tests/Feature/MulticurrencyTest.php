@@ -242,6 +242,56 @@ it('revalues open balances at a day\'s rate and reverses the next day', function
     fxBooksBalance();
 });
 
+it('reports realised and unrealised exchange differences, adding up to the account', function () {
+    fxRate('2026-10-01', '1000');
+    fxRate('2026-10-15', '1100');
+    $dollars = fxDollarBank();
+    $this->post(fxUrl('invoices'), [
+        'customer_name' => 'Aid agency', 'issued_on' => '2026-10-01', 'currency' => 'USD',
+        'lines' => [['account_id' => fxAccount('4000')->id, 'description' => 'Supplies', 'amount' => '100.00']],
+    ])->assertSessionHasNoErrors();
+    $invoice = $this->asTenant('acme', fn () => Invoice::query()->sole());
+    // A 600,000 gain, then a 400,000 loss (as in the invoice test above).
+    $this->post(fxUrl("invoices/{$invoice->id}/payments"), ['account_id' => fxAccount('1010')->id, 'method' => 'bank_transfer', 'amount' => '60', 'received_on' => '2026-10-15'])->assertSessionHasNoErrors();
+    $this->post(fxUrl("invoices/{$invoice->id}/payments"), ['account_id' => $dollars->id, 'method' => 'bank_transfer', 'amount' => '40', 'received_on' => '2026-10-16', 'rate' => '900'])->assertSessionHasNoErrors();
+
+    // 40 USD carried at 900 (3,600,000) is worth 4,400,000 at 1,100: 800,000 unrealised.
+    $this->get(fxUrl('reports/exchange?from=2026-10-01&to=2026-10-17'))->assertInertia(fn (Assert $page) => $page
+        ->component('reports/exchange')
+        ->has('realised', 2)
+        ->where('realised.0.gainMinor', 600000)
+        ->where('realised.1.gainMinor', -400000)
+        ->where('realisedMinor', 200000)
+        ->where('revaluedMinor', 0)
+        ->where('totalMinor', 200000)
+        ->where('unrealised.0.gainMinor', 800000)
+        ->where('unrealisedMinor', 800000));
+
+    // Revalued on the 17th: posted, nothing left unrealised; the reversal on the 18th falls outside.
+    $this->post(fxUrl('currencies/revaluations'), ['as_of' => '2026-10-17'])->assertSessionHasNoErrors();
+    $this->get(fxUrl('reports/exchange?from=2026-10-01&to=2026-10-17'))->assertInertia(fn (Assert $page) => $page
+        ->where('revaluedMinor', 800000)
+        ->where('totalMinor', 1000000)
+        ->where('unrealisedMinor', 0));
+    $movement = $this->asTenant('acme', fn () => (int) JournalLine::query()
+        ->join('journals', 'journals.id', '=', 'journal_lines.journal_id')
+        ->where('journal_lines.account_id', fxAccount('6950')->id)
+        ->whereDate('journals.entry_date', '<=', '2026-10-17')
+        ->sum(DB::raw('journal_lines.credit_minor - journal_lines.debit_minor')));
+    expect($movement)->toBe(1000000);
+
+    // Across the reversal the revaluation nets to nothing.
+    $this->get(fxUrl('reports/exchange?from=2026-10-01&to=2026-10-18'))->assertInertia(fn (Assert $page) => $page->where('revaluedMinor', 0));
+    $this->get(fxUrl('reports/exchange?from=2026-10-01&to=2026-10-17&export=realised'))->assertOk()->assertDownload();
+});
+
+it('keeps the exchange report to the plan feature and report readers', function () {
+    $this->actingAsMember('acme', ['finance.reports.view']);
+    $this->get(fxUrl('reports/exchange'))->assertNotFound();
+    $this->actingAsMember('acme', ['finance.accounts.view'], features: [Currencies::FEATURE]);
+    $this->get(fxUrl('reports/exchange'))->assertForbidden();
+});
+
 it('keeps revaluation and rates to those who manage currencies', function () {
     $this->actingAsMember('acme', ['finance.reports.view'], features: [Currencies::FEATURE]);
 

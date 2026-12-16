@@ -173,7 +173,12 @@ export default function Approvals({
                                         {r.lines.map((l) => (
                                             <li
                                                 key={l.id}
-                                                className={`border px-1.5 py-0.5 ${l.mine ? 'border-amber-400 bg-amber-50 text-amber-900' : 'bg-white text-muted-foreground'}`}
+                                                className="badge"
+                                                data-tone={
+                                                    l.mine
+                                                        ? 'pending'
+                                                        : undefined
+                                                }
                                             >
                                                 {l.name}
                                                 {l.seats !== null &&

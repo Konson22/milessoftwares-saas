@@ -15,6 +15,7 @@ use App\Models\Journal;
 use App\Models\JournalDraft;
 use App\Models\PaymentRequest;
 use App\Models\RecurringJournal;
+use App\Models\StaffMember;
 use App\Models\Supplier;
 use App\Models\TaxReturn;
 use App\Models\Workspace;
@@ -560,8 +561,10 @@ describe('other request kinds', function () {
 
     it('books an employee advance to its own account, and shows it outstanding', function () {
         asRole('finance_officer');
+        $this->post(raUrl('staff-members'), ['name' => 'A. Worker'])->assertSessionHasNoErrors();
         $this->post(raUrl('payment-requests'), [
-            'kind' => 'advance', 'account_id' => raAccount('1010'), 'amount' => '80', 'pay_on' => '2026-10-05', 'description' => 'Travel', 'payee' => 'A. Worker',
+            'kind' => 'advance', 'account_id' => raAccount('1010'), 'amount' => '80', 'pay_on' => '2026-10-05', 'description' => 'Travel',
+            'staff_member_id' => $this->asTenant('acme', fn () => StaffMember::query()->sole()->id), 'liquidate_by' => '2026-11-05',
         ])->assertSessionHasNoErrors();
         $request = raRequest();
 

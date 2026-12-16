@@ -72,6 +72,22 @@ const STATUS: Record<string, { label: string; tone: Tone }> = {
         tone: 'danger',
     },
     late: { label: 'Late, not eligible', tone: 'warning' },
+    // ADR-0044: portal contacts, qualification, pools, frameworks and auctions.
+    invited: { label: 'Invited', tone: 'info' },
+    revoked: { label: 'Removed', tone: 'neutral' },
+    unqualified: { label: 'Not qualified', tone: 'neutral' },
+    qualified: { label: 'Qualified', tone: 'success' },
+    expired: { label: 'Expired', tone: 'warning' },
+    applied: { label: 'Applied', tone: 'warning' },
+    admitted: { label: 'Admitted', tone: 'success' },
+    open: { label: 'Open', tone: 'success' },
+    terminated: { label: 'Ended', tone: 'neutral' },
+    scheduled: { label: 'Scheduled', tone: 'info' },
+    running: { label: 'Running', tone: 'warning' },
+    ended: { label: 'Ended, applying', tone: 'info' },
+    missing: { label: 'Missing', tone: 'danger' },
+    expiring: { label: 'Expiring', tone: 'warning' },
+    verified: { label: 'Verified', tone: 'success' },
 };
 
 export function status(key: string): { label: string; tone: Tone } {

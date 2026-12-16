@@ -14,11 +14,13 @@ export function CurrencyFields({
     value,
     onChange,
     errors,
+    defaultRate,
 }: {
     currencies: CurrencyOption[];
     value: string;
     onChange: (currency: string) => void;
     errors: Record<string, string>;
+    defaultRate?: string | null;
 }) {
     const { currency: books } = usePage().props;
     const chosen = currencies.find((option) => option.code === value);
@@ -56,6 +58,7 @@ export function CurrencyFields({
                         name="rate"
                         inputMode="decimal"
                         placeholder={chosen.rate}
+                        defaultValue={defaultRate ?? undefined}
                     />
                 </Field>
             )}

@@ -15,6 +15,11 @@
 return [
     'enabled' => (bool) env('PROJECTS_FINANCE_INTEGRATION', false),
 
+    // Modules Finance now owns (grants and funders, procurement, staff advances):
+    // off for every organization here, pages refused and hidden, data kept.
+    // Empty the list to bring them back (App\Support\Modules::financeOwned).
+    'owned_modules' => array_values(array_filter(array_map('trim', explode(',', (string) env('PROJECTS_FINANCE_OWNED_MODULES', 'grants,procurement,advances'))))),
+
     // The application allowed to report outcomes (the token's subject).
     'source' => 'finance',
 

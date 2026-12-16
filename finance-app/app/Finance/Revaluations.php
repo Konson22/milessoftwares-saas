@@ -51,6 +51,55 @@ class Revaluations
     }
 
     /**
+     * The exchange gains and losses account for a period (gain positive):
+     * realised differences line by line (payments, receipts, transfers and
+     * anything else posted to it), and the net of revaluations and their
+     * reversals posted in the period. The two add up to the account's
+     * movement in the period.
+     *
+     * @return array{realised: list<array{journalId: string, number: string, date: string, source: string, description: string, gainMinor: int}>, realisedMinor: int, revaluedMinor: int, totalMinor: int}
+     */
+    public function exchangeResult(CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $fx = Account::query()->where('system_key', Account::FX)->first();
+        if ($fx === null) {
+            return ['realised' => [], 'realisedMinor' => 0, 'revaluedMinor' => 0, 'totalMinor' => 0];
+        }
+
+        $lines = JournalLine::query()
+            ->join('journals', 'journals.id', '=', 'journal_lines.journal_id')
+            ->where('journal_lines.account_id', $fx->id)
+            // By day (whereDate): a date column may be stored with a time.
+            ->whereDate('journals.entry_date', '>=', $from)
+            ->whereDate('journals.entry_date', '<=', $to)
+            ->orderBy('journals.entry_date')
+            ->orderBy('journals.number')
+            ->get(['journals.id AS journal_id', 'journals.number', 'journals.entry_date', 'journals.memo', 'journals.source_type', 'journal_lines.description', 'journal_lines.debit_minor', 'journal_lines.credit_minor']);
+
+        $realised = [];
+        $revalued = 0;
+        foreach ($lines as $line) {
+            $gain = (int) $line->getAttribute('credit_minor') - (int) $line->getAttribute('debit_minor');
+            if (in_array($line->getAttribute('source_type'), [Journal::FX_REVALUATION, Journal::FX_REVALUATION_REVERSAL], true)) {
+                $revalued += $gain;
+
+                continue;
+            }
+            $realised[] = [
+                'journalId' => (string) $line->getAttribute('journal_id'),
+                'number' => (string) $line->getAttribute('number'),
+                'date' => substr((string) $line->getAttribute('entry_date'), 0, 10),
+                'source' => (string) $line->getAttribute('source_type'),
+                'description' => (string) ($line->getAttribute('description') ?? $line->getAttribute('memo')),
+                'gainMinor' => $gain,
+            ];
+        }
+        $realisedMinor = array_sum(array_column($realised, 'gainMinor'));
+
+        return ['realised' => $realised, 'realisedMinor' => $realisedMinor, 'revaluedMinor' => $revalued, 'totalMinor' => $realisedMinor + $revalued];
+    }
+
+    /**
      * @return list<array{kind: string, label: string, currency: string, currencyMinor: int, carriedMinor: int, valueMinor: int, differenceMinor: int, rate: string, account: Account|null}>
      */
     private function rows(CarbonImmutable $asOf): array

@@ -11,7 +11,7 @@ import FullCalendar from '@fullcalendar/react';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Modal, useModalStack } from '@inertiaui/modal-react';
-import { CalendarPlus, LayoutList, Lock, Repeat } from 'lucide-react';
+import { LayoutList, Lock, Repeat } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PageHeader } from '@miles/ui/components/page-header';
 import { Panel, PanelToolbar } from '@miles/ui/components/panel';
@@ -21,6 +21,7 @@ import {
     DefinitionList,
     Select,
     TextInput,
+    ButtonLink,
 } from '@/components/ui';
 import { fromMinutes, isoParts, query, toMinutes } from '@/lib/format';
 import { getJson } from '@/lib/http';
@@ -67,6 +68,15 @@ const VIEWS = [
 ] as const;
 type View = (typeof VIEWS)[number];
 
+// Stable references: FullCalendar resets itself when these change identity.
+const PLUGINS = [dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin];
+const TOOLBAR = { left: 'prev,next today', center: 'title', right: '' };
+const TIME_FORMAT = {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+} as const;
+
 export default function CalendarPage({
     resources,
     types,
@@ -101,11 +111,6 @@ export default function CalendarPage({
         const t = window.setTimeout(() => setQ(search), 350);
         return () => window.clearTimeout(t);
     }, [search]);
-
-    // Refetch when a filter changes.
-    useEffect(() => {
-        calendar.current?.getApi().refetchEvents();
-    }, [resource, type, department, status, q]);
 
     useEffect(() => {
         if (view !== 'resources') {
@@ -181,30 +186,18 @@ export default function CalendarPage({
                         Times in {organization.timezone}
                     </span>
                 }
-                actions={
-                    canBook && (
-                        <Link
-                            href={appUrl(
-                                `/bookings/create${query({ resource })}`,
-                            )}
-                            className="inline-flex h-8 items-center gap-1.5 bg-primary px-3 text-sm font-medium text-white hover:bg-blue-700"
-                        >
-                            <CalendarPlus className="size-4" /> New booking
-                        </Link>
-                    )
-                }
             />
             <Panel>
-                <PanelToolbar className="flex flex-wrap items-end gap-2">
-                    <label className="grid gap-0.5 text-xs text-muted-foreground">
-                        Type
+                <PanelToolbar className="flex flex-wrap items-center gap-2">
+                    <label className="grid w-40">
+                        <span className="sr-only">Type</span>
                         <Select
                             value={type}
                             onChange={(e) => {
                                 setType(e.target.value);
                                 setResource('');
                             }}
-                            className="w-44"
+                            className="w-40"
                         >
                             <option value="">All types</option>
                             {types.map((t) => (
@@ -214,14 +207,14 @@ export default function CalendarPage({
                             ))}
                         </Select>
                     </label>
-                    <label className="grid gap-0.5 text-xs text-muted-foreground">
-                        Resource
+                    <label className="grid w-40">
+                        <span className="sr-only">Resource</span>
                         <Select
                             value={resource}
                             onChange={(e) => setResource(e.target.value)}
-                            className="w-52"
+                            className="w-40"
                         >
-                            <option value="">All</option>
+                            <option value="">All resources</option>
                             {listed.map((r) => (
                                 <option key={r.id} value={r.id}>
                                     {r.name}
@@ -229,14 +222,14 @@ export default function CalendarPage({
                             ))}
                         </Select>
                     </label>
-                    <label className="grid gap-0.5 text-xs text-muted-foreground">
-                        Department
+                    <label className="grid w-40">
+                        <span className="sr-only">Department</span>
                         <Select
                             value={department}
                             onChange={(e) => setDepartment(e.target.value)}
-                            className="w-48"
+                            className="w-40"
                         >
-                            <option value="">All</option>
+                            <option value="">All departments</option>
                             {departments.map((d) => (
                                 <option key={d.id} value={d.id}>
                                     {d.name}
@@ -244,12 +237,12 @@ export default function CalendarPage({
                             ))}
                         </Select>
                     </label>
-                    <label className="grid gap-0.5 text-xs text-muted-foreground">
-                        Show
+                    <label className="grid w-52">
+                        <span className="sr-only">Show</span>
                         <Select
                             value={status}
                             onChange={(e) => setStatus(e.target.value)}
-                            className="w-52"
+                            className="w-40"
                         >
                             <option value="pending,approved,completed">
                                 Confirmed and pending
@@ -263,13 +256,13 @@ export default function CalendarPage({
                             </option>
                         </Select>
                     </label>
-                    <label className="grid gap-0.5 text-xs text-muted-foreground">
-                        Search
+                    <label className="grid w-40">
+                        <span className="sr-only">Search</span>
                         <TextInput
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
-                            placeholder="Booking title"
-                            className="w-48"
+                            placeholder="Search titles"
+                            className="w-40"
                         />
                     </label>
                     <div
@@ -311,19 +304,10 @@ export default function CalendarPage({
                     <div className="booking-calendar p-3">
                         <FullCalendar
                             ref={calendar}
-                            plugins={[
-                                dayGridPlugin,
-                                timeGridPlugin,
-                                listPlugin,
-                                interactionPlugin,
-                            ]}
+                            plugins={PLUGINS}
                             initialView={view}
                             initialDate={date}
-                            headerToolbar={{
-                                left: 'prev,next today',
-                                center: 'title',
-                                right: '',
-                            }}
+                            headerToolbar={TOOLBAR}
                             firstDay={1}
                             height="auto"
                             slotMinTime="06:00:00"
@@ -332,16 +316,8 @@ export default function CalendarPage({
                             allDaySlot={false}
                             nowIndicator
                             timeZone={organization.timezone}
-                            eventTimeFormat={{
-                                hour: '2-digit',
-                                minute: '2-digit',
-                                hour12: false,
-                            }}
-                            slotLabelFormat={{
-                                hour: '2-digit',
-                                minute: '2-digit',
-                                hour12: false,
-                            }}
+                            eventTimeFormat={TIME_FORMAT}
+                            slotLabelFormat={TIME_FORMAT}
                             selectable={canBook}
                             selectMirror
                             select={onSelect}
@@ -500,13 +476,12 @@ function EventDetail({
                     Close
                 </Button>
                 {b.visibility === 'full' && (
-                    <Link
+                    <ButtonLink
                         href={appUrl(`/bookings/${b.id}`)}
                         onClick={close}
-                        className="inline-flex h-8 items-center bg-primary px-3 text-sm font-medium text-white hover:bg-blue-700"
                     >
                         Open booking
-                    </Link>
+                    </ButtonLink>
                 )}
             </div>
         </div>

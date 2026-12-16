@@ -9,10 +9,10 @@ import {
     Wallet,
 } from 'lucide-react';
 import { EmptyState } from '@miles/ui/components/empty-state';
-import { PageHeader } from '@miles/ui/components/page-header';
+import { PageHeader } from '@/components/page-header';
 import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
-import { StatCard } from '@miles/ui/components/stat-card';
-import { StatusBadge } from '@miles/ui/components/status-badge';
+import { StatCard } from '@/components/stat-card';
+import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@miles/ui/components/ui/button';
 import { Input } from '@miles/ui/components/ui/input';
 import type { HandIn } from '@/lib/attendant-cash';
@@ -248,30 +248,16 @@ export default function CashRecords({
                     </PanelBody>
                 ) : (
                     <div className="overflow-x-auto">
-                        <table className="w-full text-left text-sm">
-                            <thead className="border-b bg-slate-50 text-xs tracking-wide text-slate-600 uppercase">
+                        <table className="data-table">
+                            <thead>
                                 <tr>
-                                    <th className="px-4 py-2.5 font-semibold">
-                                        Attendant
-                                    </th>
-                                    <th className="px-4 py-2.5 text-right font-semibold">
-                                        Hand-ins
-                                    </th>
-                                    <th className="px-4 py-2.5 text-right font-semibold">
-                                        Cash taken
-                                    </th>
-                                    <th className="px-4 py-2.5 text-right font-semibold">
-                                        Handed in
-                                    </th>
-                                    <th className="px-4 py-2.5 text-right font-semibold">
-                                        At closing
-                                    </th>
-                                    <th className="px-4 py-2.5 text-right font-semibold">
-                                        Short
-                                    </th>
-                                    <th className="px-4 py-2.5 text-right font-semibold">
-                                        Still held
-                                    </th>
+                                    <th>Attendant</th>
+                                    <th className="text-right">Hand-ins</th>
+                                    <th className="text-right">Cash taken</th>
+                                    <th className="text-right">Handed in</th>
+                                    <th className="text-right">At closing</th>
+                                    <th className="text-right">Short</th>
+                                    <th className="text-right">Still held</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y">
@@ -284,7 +270,7 @@ export default function CashRecords({
                                             key={`${row.attendantId}-${line?.currency ?? 'none'}`}
                                             className="align-top"
                                         >
-                                            <td className="px-4 py-3">
+                                            <td>
                                                 {index === 0 && (
                                                     <>
                                                         <p className="font-medium">
@@ -301,28 +287,28 @@ export default function CashRecords({
                                             {line === null ? (
                                                 <td
                                                     colSpan={6}
-                                                    className="px-4 py-3 text-right text-muted-foreground"
+                                                    className="text-right text-muted-foreground"
                                                 >
                                                     No cash
                                                 </td>
                                             ) : (
                                                 <>
-                                                    <td className="px-4 py-3 text-right tabular-nums">
+                                                    <td className="text-right tabular-nums">
                                                         {line.handIns}
                                                     </td>
-                                                    <td className="px-4 py-3 text-right tabular-nums">
+                                                    <td className="text-right tabular-nums">
                                                         {money(
                                                             line.cashSoldMinor,
                                                             line.currency,
                                                         )}
                                                     </td>
-                                                    <td className="px-4 py-3 text-right font-semibold text-emerald-700 tabular-nums">
+                                                    <td className="text-right font-semibold text-emerald-700 tabular-nums">
                                                         {money(
                                                             line.handedInMinor,
                                                             line.currency,
                                                         )}
                                                     </td>
-                                                    <td className="px-4 py-3 text-right tabular-nums">
+                                                    <td className="text-right tabular-nums">
                                                         {money(
                                                             line.countedAtCloseMinor,
                                                             line.currency,
@@ -357,37 +343,35 @@ export default function CashRecords({
                                 <tfoot className="border-t-2 bg-slate-50 font-semibold">
                                     {lines.map((line) => (
                                         <tr key={line.currency}>
-                                            <td className="px-4 py-2.5">
-                                                Total {line.currency}
-                                            </td>
-                                            <td className="px-4 py-2.5 text-right tabular-nums">
+                                            <td>Total {line.currency}</td>
+                                            <td className="text-right tabular-nums">
                                                 {line.handIns}
                                             </td>
-                                            <td className="px-4 py-2.5 text-right tabular-nums">
+                                            <td className="text-right tabular-nums">
                                                 {money(
                                                     line.cashSoldMinor,
                                                     line.currency,
                                                 )}
                                             </td>
-                                            <td className="px-4 py-2.5 text-right text-emerald-700 tabular-nums">
+                                            <td className="text-right text-emerald-700 tabular-nums">
                                                 {money(
                                                     line.handedInMinor,
                                                     line.currency,
                                                 )}
                                             </td>
-                                            <td className="px-4 py-2.5 text-right tabular-nums">
+                                            <td className="text-right tabular-nums">
                                                 {money(
                                                     line.countedAtCloseMinor,
                                                     line.currency,
                                                 )}
                                             </td>
-                                            <td className="px-4 py-2.5 text-right tabular-nums">
+                                            <td className="text-right tabular-nums">
                                                 {money(
                                                     line.shortMinor,
                                                     line.currency,
                                                 )}
                                             </td>
-                                            <td className="px-4 py-2.5 text-right tabular-nums">
+                                            <td className="text-right tabular-nums">
                                                 {money(
                                                     Math.max(0, line.heldMinor),
                                                     line.currency,
@@ -416,27 +400,15 @@ export default function CashRecords({
                     </PanelBody>
                 ) : (
                     <div className="overflow-x-auto">
-                        <table className="w-full text-left text-sm">
-                            <thead className="border-b bg-slate-50 text-xs tracking-wide text-slate-600 uppercase">
+                        <table className="data-table">
+                            <thead>
                                 <tr>
-                                    <th className="px-4 py-2.5 font-semibold">
-                                        Time
-                                    </th>
-                                    <th className="px-4 py-2.5 font-semibold">
-                                        Attendant
-                                    </th>
-                                    <th className="px-4 py-2.5 font-semibold">
-                                        Received by
-                                    </th>
-                                    <th className="px-4 py-2.5 text-right font-semibold">
-                                        Brought
-                                    </th>
-                                    <th className="px-4 py-2.5 text-right font-semibold">
-                                        Counted
-                                    </th>
-                                    <th className="px-4 py-2.5 font-semibold">
-                                        Status
-                                    </th>
+                                    <th>Time</th>
+                                    <th>Attendant</th>
+                                    <th>Received by</th>
+                                    <th className="text-right">Brought</th>
+                                    <th className="text-right">Counted</th>
+                                    <th>Status</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y">
@@ -450,7 +422,7 @@ export default function CashRecords({
                                         row.countedMinor !== row.declaredMinor;
                                     return (
                                         <tr key={row.id}>
-                                            <td className="px-4 py-3 whitespace-nowrap tabular-nums">
+                                            <td className="whitespace-nowrap tabular-nums">
                                                 {time(row.at)}
                                                 <p className="text-xs text-muted-foreground">
                                                     Shift {row.shift}
@@ -459,10 +431,10 @@ export default function CashRecords({
                                                         : ''}
                                                 </p>
                                             </td>
-                                            <td className="px-4 py-3 font-medium">
+                                            <td className="font-medium">
                                                 {row.attendant}
                                             </td>
-                                            <td className="px-4 py-3">
+                                            <td>
                                                 {row.cashier ?? '—'}
                                                 {row.countedAt && (
                                                     <p className="text-xs text-muted-foreground">
@@ -471,7 +443,7 @@ export default function CashRecords({
                                                     </p>
                                                 )}
                                             </td>
-                                            <td className="px-4 py-3 text-right tabular-nums">
+                                            <td className="text-right tabular-nums">
                                                 {money(
                                                     row.declaredMinor,
                                                     row.currency,
@@ -487,7 +459,7 @@ export default function CashRecords({
                                                           row.currency,
                                                       )}
                                             </td>
-                                            <td className="px-4 py-3">
+                                            <td>
                                                 <StatusBadge tone={status.tone}>
                                                     {status.label}
                                                 </StatusBadge>

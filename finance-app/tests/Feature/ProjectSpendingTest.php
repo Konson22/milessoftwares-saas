@@ -336,3 +336,14 @@ it('tells Projects when the payment journal is reversed', function () {
         ->and($last['payload'])->toMatchArray(['amount_minor' => 120_000, 'currency' => 'SSP', 'sequence' => 4, 'status' => 'reversed', 'reason' => 'Paid to the wrong supplier'])
         ->and(psRow($sent['request_id'])->status)->toBe(ProjectSpending::REVERSED);
 });
+
+it('rejects rather than returns a request Projects raised, so Projects hears the outcome', function () {
+    $sent = psSubmit();
+    psTakeIn($sent['request_id'])->assertSessionHasNoErrors();
+    $payment = psPayment($sent['request_id']);
+
+    psAs('manager', ['finance.payments.view', 'finance.payments.approve']);
+    $this->get($this->workspaceUrl('acme', 'payment-requests'))->assertInertia(fn ($page) => $page->where('open.0.canReturn', false));
+    $this->post($this->workspaceUrl('acme', "payment-requests/{$payment->id}/return"), ['reason' => 'Wrong supplier'])->assertSessionHasErrors('request');
+    expect(psPayment($sent['request_id'])->status)->toBe(PaymentRequest::PENDING_APPROVAL);
+});

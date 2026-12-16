@@ -3,7 +3,10 @@
 namespace App\Console\Commands;
 
 use App\Jobs\RunInWorkspace;
+use App\Procurement\Auctions;
+use App\Procurement\Frameworks;
 use App\Procurement\Notices;
+use App\Procurement\SupplierPortal;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -23,6 +26,11 @@ class SendReminders extends Command
         $organizations = DB::table('workspaces')->distinct()->pluck('organization_id');
         foreach ($organizations as $organizationId) {
             RunInWorkspace::dispatch((string) $organizationId, Notices::class, 'documentReminders', []);
+            // ADR-0044: qualifications ending or ended.
+            RunInWorkspace::dispatch((string) $organizationId, SupplierPortal::class, 'expireQualifications', []);
+            RunInWorkspace::dispatch((string) $organizationId, Frameworks::class, 'expire', []);
+            // Auctions are also finished on the first page read after they end.
+            RunInWorkspace::dispatch((string) $organizationId, Auctions::class, 'finishDue', []);
         }
         $this->info("Reminders queued for {$organizations->count()} organizations.");
 

@@ -166,7 +166,7 @@ class Dashboards
      */
     private function budgetUse(CarbonImmutable $today): ?array
     {
-        $budget = Budget::query()->with(['year.periods', 'costCentre'])->orderBy('name')->get()
+        $budget = Budget::query()->with(['year.periods', 'costCentre'])->controlling()->orderBy('name')->get()
             ->first(fn (Budget $budget) => $today->between($budget->year->starts_on, $budget->year->ends_on));
         if ($budget === null) {
             return null;

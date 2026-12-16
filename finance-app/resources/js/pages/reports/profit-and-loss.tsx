@@ -47,11 +47,10 @@ export default function ProfitAndLoss({
     expensesMinor,
     profitMinor,
     compare,
-    costCentre,
-    project,
+    dimensionFilter,
     dimensionOptions,
 }: Props) {
-    const filter = { costCentre, project, dimensionOptions };
+    const filter = { dimensionFilter, dimensionOptions };
     const filtered = dimensionFilterLabel(filter);
 
     return (
@@ -89,8 +88,7 @@ export default function ProfitAndLoss({
                             from,
                             to,
                             compare: compareWith,
-                            cost_centre: costCentre,
-                            project,
+                            ...dimensionFilter,
                         }}
                         exports={[{ key: 'statement', title: 'Statement' }]}
                     />

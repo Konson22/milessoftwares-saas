@@ -28,6 +28,8 @@ import {
     TextArea,
     TextField,
 } from '@/components/fields';
+import { SourcingRounds } from '@/components/sourcing-rounds';
+import type { Rounds } from '@/components/sourcing-rounds';
 import type { Approval, Documents, Option } from '@/lib/procurement';
 import { formatDate, formatDateTime, money, quantity } from '@/lib/procurement';
 import { fromAward, show as order } from '@/routes/orders';
@@ -206,6 +208,7 @@ type Props = {
     suppliers: Option[];
     categories?: Option[];
     currencies: string[];
+    rounds: Rounds;
     can: {
         manage: boolean;
         evaluate: boolean;
@@ -394,6 +397,19 @@ export default function ShowSourcing(props: Props) {
                 )}
 
                 <Comparison {...props} />
+
+                <SourcingRounds
+                    event={event}
+                    rounds={props.rounds}
+                    offers={quotations
+                        .filter((q) => q.eligible)
+                        .map((q) => ({
+                            value: q.supplierId,
+                            label: q.supplier,
+                        }))}
+                    award={award}
+                    canManage={can.manage}
+                />
 
                 {can.manage &&
                     event.status === 'evaluation' &&

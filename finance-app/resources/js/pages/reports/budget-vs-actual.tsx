@@ -21,13 +21,40 @@ import { index as budgetsIndex } from '@/routes/budgets';
 import { budgetVsActual, profitAndLoss } from '@/routes/reports';
 
 type Compared = {
+    /** The original budget's figure, for a revision. */
+    originalMinor: number | null;
     budgetMinor: number;
     actualMinor: number;
     varianceMinor: number;
     favourable: boolean;
 };
 
-type Row = Compared & { id: string; code: string; name: string };
+/** Expenses: payment requests waiting and bills held for approval; available is budget less actual less committed. */
+type Committed = { committedMinor: number; availableMinor: number | null };
+
+type Row = Compared & Committed & { id: string; code: string; name: string };
+
+/** Committed and available cells; blank for revenue. */
+function CommitCells({
+    row,
+    className,
+}: {
+    row: Committed;
+    className?: string;
+}) {
+    return (
+        <>
+            <TableCell className={cn('text-right', className)}>
+                <Amount minor={row.committedMinor} blankZero />
+            </TableCell>
+            <TableCell className={cn('text-right', className)}>
+                {row.availableMinor !== null && (
+                    <Amount minor={row.availableMinor} />
+                )}
+            </TableCell>
+        </>
+    );
+}
 
 type Props = {
     budgets: { id: string; label: string }[];
@@ -36,7 +63,7 @@ type Props = {
         name: string;
         year: string;
         costCentre: string | null;
-        costCentreId: string | null;
+        scope: { kind: string; id: string } | null;
     } | null;
     periods?: { number: number; label: string }[];
     from?: number;
@@ -45,9 +72,11 @@ type Props = {
     toDate?: string;
     revenue?: Row[];
     expenses?: Row[];
-    revenue_total?: Compared;
-    expenses_total?: Compared;
+    revenue_total?: Compared & Committed;
+    expenses_total?: Compared & Committed;
     profit?: Compared;
+    /** For a revision: the original budget's name, shown in its own column. */
+    original?: string | null;
 };
 
 /** The variance, green when it helps the result and red when it hurts. */
@@ -94,7 +123,9 @@ export default function BudgetVsActual({
     revenue_total,
     expenses_total,
     profit,
+    original = null,
 }: Props) {
+    const columns = original ? 7 : 6;
     if (budget === null) {
         return (
             <>
@@ -115,10 +146,10 @@ export default function BudgetVsActual({
         );
     }
 
-    const rows = (title: string, list: Row[], total?: Compared) => (
+    const rows = (title: string, list: Row[], total?: Compared & Committed) => (
         <>
             <TableRow className="hover:bg-transparent">
-                <TableCell colSpan={4} className="pt-4 font-semibold">
+                <TableCell colSpan={columns} className="pt-4 font-semibold">
                     {title}
                 </TableCell>
             </TableRow>
@@ -130,6 +161,11 @@ export default function BudgetVsActual({
                         </span>{' '}
                         {row.name}
                     </TableCell>
+                    {original && (
+                        <TableCell className="text-right text-muted-foreground">
+                            <Amount minor={row.originalMinor ?? 0} blankZero />
+                        </TableCell>
+                    )}
                     <TableCell className="text-right">
                         <Amount minor={row.budgetMinor} blankZero />
                     </TableCell>
@@ -139,6 +175,7 @@ export default function BudgetVsActual({
                     <TableCell className="text-right">
                         <Variance row={row} />
                     </TableCell>
+                    <CommitCells row={row} />
                 </TableRow>
             ))}
             {total && (
@@ -146,6 +183,11 @@ export default function BudgetVsActual({
                     <TableCell className="font-medium">
                         Total {title.toLowerCase()}
                     </TableCell>
+                    {original && (
+                        <TableCell className="text-right font-medium">
+                            <Amount minor={total.originalMinor ?? 0} />
+                        </TableCell>
+                    )}
                     <TableCell className="text-right font-medium">
                         <Amount minor={total.budgetMinor} />
                     </TableCell>
@@ -155,6 +197,7 @@ export default function BudgetVsActual({
                     <TableCell className="text-right font-medium">
                         <Variance row={total} />
                     </TableCell>
+                    <CommitCells row={total} className="font-medium" />
                 </TableRow>
             )}
         </>
@@ -252,6 +295,11 @@ export default function BudgetVsActual({
                     <TableHeader>
                         <TableRow>
                             <TableHead>Account</TableHead>
+                            {original && (
+                                <TableHead className="text-right">
+                                    Original ({original})
+                                </TableHead>
+                            )}
                             <TableHead className="text-right">Budget</TableHead>
                             <TableHead className="text-right">
                                 <Link
@@ -260,9 +308,12 @@ export default function BudgetVsActual({
                                             query: {
                                                 from: fromDate,
                                                 to: toDate,
-                                                cost_centre:
-                                                    budget.costCentreId ??
-                                                    undefined,
+                                                ...(budget.scope
+                                                    ? {
+                                                          [budget.scope.kind]:
+                                                              budget.scope.id,
+                                                      }
+                                                    : {}),
                                             },
                                         }).url
                                     }
@@ -274,11 +325,17 @@ export default function BudgetVsActual({
                             <TableHead className="text-right">
                                 Variance
                             </TableHead>
+                            <TableHead className="text-right">
+                                Committed
+                            </TableHead>
+                            <TableHead className="text-right">
+                                Available
+                            </TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
                         {revenue.length === 0 && expenses.length === 0 ? (
-                            <TableEmpty colSpan={4}>
+                            <TableEmpty colSpan={columns}>
                                 Nothing budgeted or recorded in these months.
                             </TableEmpty>
                         ) : (
@@ -290,6 +347,16 @@ export default function BudgetVsActual({
                                         <TableCell className="font-semibold">
                                             Profit
                                         </TableCell>
+                                        {original && (
+                                            <TableCell className="text-right font-semibold">
+                                                <Amount
+                                                    minor={
+                                                        profit.originalMinor ??
+                                                        0
+                                                    }
+                                                />
+                                            </TableCell>
+                                        )}
                                         <TableCell className="text-right font-semibold">
                                             <Amount
                                                 minor={profit.budgetMinor}
@@ -303,6 +370,7 @@ export default function BudgetVsActual({
                                         <TableCell className="text-right font-semibold">
                                             <Variance row={profit} />
                                         </TableCell>
+                                        <TableCell colSpan={2} />
                                     </TableRow>
                                 )}
                             </>

@@ -23,6 +23,9 @@ class AuditController extends Controller
         'period' => 'Periods',
         'account' => 'Accounts',
         'petty_cash' => 'Petty cash',
+        'attachment' => 'Supporting documents',
+        'budget' => 'Budget overrides',
+        'delegation' => 'Delegations',
     ];
 
     public function index(Request $request): Response

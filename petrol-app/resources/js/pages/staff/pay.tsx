@@ -13,9 +13,9 @@ import {
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { EmptyState } from '@miles/ui/components/empty-state';
-import { PageHeader } from '@miles/ui/components/page-header';
+import { PageHeader } from '@/components/page-header';
 import { Panel, PanelHeader } from '@miles/ui/components/panel';
-import { StatCard } from '@miles/ui/components/stat-card';
+import { StatCard } from '@/components/stat-card';
 import { Button } from '@miles/ui/components/ui/button';
 import { Input } from '@miles/ui/components/ui/input';
 import { cn } from '@miles/ui/lib/utils';
@@ -429,19 +429,13 @@ export default function StaffPay({
                     </div>
                 ) : (
                     <div className="overflow-x-auto">
-                        <table className="w-full text-left text-sm">
-                            <thead className="border-b bg-slate-50 text-xs tracking-wide text-slate-600 uppercase">
+                        <table className="data-table">
+                            <thead>
                                 <tr>
-                                    <th className="px-4 py-2.5 font-semibold">
-                                        Person
-                                    </th>
-                                    <th className="px-4 py-2.5 font-semibold">
-                                        Pay terms
-                                    </th>
-                                    <th className="px-4 py-2.5 font-semibold">
-                                        Advance owed
-                                    </th>
-                                    <th className="px-4 py-2.5 text-right font-semibold">
+                                    <th>Person</th>
+                                    <th>Pay terms</th>
+                                    <th>Advance owed</th>
+                                    <th className="text-right">
                                         <span className="sr-only">Actions</span>
                                     </th>
                                 </tr>
@@ -451,11 +445,8 @@ export default function StaffPay({
                                     const rate = termsOf(person);
                                     const actions = actionsFor(person);
                                     return (
-                                        <tr
-                                            key={person.id}
-                                            className="hover:bg-slate-50"
-                                        >
-                                            <td className="px-4 py-3">
+                                        <tr key={person.id}>
+                                            <td>
                                                 <div className="flex items-center gap-3">
                                                     <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-semibold text-blue-800">
                                                         {initials(person.name)}
@@ -473,7 +464,7 @@ export default function StaffPay({
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td className="px-4 py-3">
+                                            <td>
                                                 {rate ? (
                                                     <span className="font-medium tabular-nums">
                                                         {rate}
@@ -484,7 +475,7 @@ export default function StaffPay({
                                                     </Pill>
                                                 )}
                                             </td>
-                                            <td className="px-4 py-3">
+                                            <td>
                                                 {person.owed.length === 0 ? (
                                                     <span className="text-muted-foreground">
                                                         —
@@ -509,7 +500,7 @@ export default function StaffPay({
                                                     </div>
                                                 )}
                                             </td>
-                                            <td className="px-4 py-3">
+                                            <td>
                                                 {actions.length > 0 && (
                                                     <div className="flex justify-end">
                                                         <RowActions
@@ -564,27 +555,15 @@ export default function StaffPay({
                         </p>
                     ) : (
                         <div className="overflow-x-auto">
-                            <table className="w-full text-left text-sm">
-                                <thead className="border-b bg-slate-50 text-xs tracking-wide text-slate-600 uppercase">
+                            <table className="data-table">
+                                <thead>
                                     <tr>
-                                        <th className="px-4 py-2.5 font-semibold">
-                                            Person
-                                        </th>
-                                        <th className="px-4 py-2.5 font-semibold">
-                                            Period
-                                        </th>
-                                        <th className="px-4 py-2.5 text-right font-semibold">
-                                            Gross
-                                        </th>
-                                        <th className="px-4 py-2.5 text-right font-semibold">
-                                            Deducted
-                                        </th>
-                                        <th className="px-4 py-2.5 text-right font-semibold">
-                                            Net
-                                        </th>
-                                        <th className="px-4 py-2.5 font-semibold">
-                                            Status
-                                        </th>
+                                        <th>Person</th>
+                                        <th>Period</th>
+                                        <th className="text-right">Gross</th>
+                                        <th className="text-right">Deducted</th>
+                                        <th className="text-right">Net</th>
+                                        <th>Status</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y">
@@ -592,7 +571,7 @@ export default function StaffPay({
                                         const status = statusOf(row.status);
                                         return (
                                             <tr key={row.id}>
-                                                <td className="px-4 py-3">
+                                                <td>
                                                     <p className="font-medium">
                                                         {row.person}
                                                     </p>
@@ -600,7 +579,7 @@ export default function StaffPay({
                                                         paidFrom={row.paidFrom}
                                                     />
                                                 </td>
-                                                <td className="px-4 py-3 text-xs tabular-nums">
+                                                <td className="text-xs tabular-nums">
                                                     {row.from} → {row.to}
                                                     <p className="text-muted-foreground">
                                                         {row.days} days
@@ -609,13 +588,13 @@ export default function StaffPay({
                                                             : ''}
                                                     </p>
                                                 </td>
-                                                <td className="px-4 py-3 text-right tabular-nums">
+                                                <td className="text-right tabular-nums">
                                                     {formatMoney(
                                                         row.grossMinor,
                                                         row.currency,
                                                     )}
                                                 </td>
-                                                <td className="px-4 py-3 text-right text-xs tabular-nums">
+                                                <td className="text-right text-xs tabular-nums">
                                                     {row.advanceMinor > 0 && (
                                                         <p>
                                                             advance{' '}
@@ -642,13 +621,13 @@ export default function StaffPay({
                                                             </span>
                                                         )}
                                                 </td>
-                                                <td className="px-4 py-3 text-right font-semibold tabular-nums">
+                                                <td className="text-right font-semibold tabular-nums">
                                                     {formatMoney(
                                                         row.netMinor,
                                                         row.currency,
                                                     )}
                                                 </td>
-                                                <td className="px-4 py-3">
+                                                <td>
                                                     <Pill tone={status.tone}>
                                                         {status.label}
                                                     </Pill>
@@ -670,24 +649,14 @@ export default function StaffPay({
                     </p>
                 ) : (
                     <div className="overflow-x-auto">
-                        <table className="w-full text-left text-sm">
-                            <thead className="border-b bg-slate-50 text-xs tracking-wide text-slate-600 uppercase">
+                        <table className="data-table">
+                            <thead>
                                 <tr>
-                                    <th className="px-4 py-2.5 font-semibold">
-                                        Person
-                                    </th>
-                                    <th className="px-4 py-2.5 font-semibold">
-                                        Reason
-                                    </th>
-                                    <th className="px-4 py-2.5 text-right font-semibold">
-                                        Amount
-                                    </th>
-                                    <th className="px-4 py-2.5 font-semibold">
-                                        Recovered
-                                    </th>
-                                    <th className="px-4 py-2.5 font-semibold">
-                                        Status
-                                    </th>
+                                    <th>Person</th>
+                                    <th>Reason</th>
+                                    <th className="text-right">Amount</th>
+                                    <th>Recovered</th>
+                                    <th>Status</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y">
@@ -706,7 +675,7 @@ export default function StaffPay({
                                             : 0;
                                     return (
                                         <tr key={row.id}>
-                                            <td className="px-4 py-3">
+                                            <td>
                                                 <p className="font-medium">
                                                     {row.person}
                                                 </p>
@@ -714,7 +683,7 @@ export default function StaffPay({
                                                     paidFrom={row.paidFrom}
                                                 />
                                             </td>
-                                            <td className="px-4 py-3">
+                                            <td>
                                                 {row.reason}
                                                 {row.at && (
                                                     <p className="text-xs text-muted-foreground">
@@ -722,13 +691,13 @@ export default function StaffPay({
                                                     </p>
                                                 )}
                                             </td>
-                                            <td className="px-4 py-3 text-right font-semibold tabular-nums">
+                                            <td className="text-right font-semibold tabular-nums">
                                                 {formatMoney(
                                                     row.amountMinor,
                                                     row.currency,
                                                 )}
                                             </td>
-                                            <td className="px-4 py-3">
+                                            <td>
                                                 {row.status === 'approved' ? (
                                                     <div className="w-36">
                                                         <div className="h-1.5 overflow-hidden rounded-full bg-slate-200">
@@ -753,7 +722,7 @@ export default function StaffPay({
                                                     </span>
                                                 )}
                                             </td>
-                                            <td className="px-4 py-3">
+                                            <td>
                                                 <Pill tone={status.tone}>
                                                     {status.label}
                                                 </Pill>

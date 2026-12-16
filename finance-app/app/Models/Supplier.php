@@ -18,6 +18,7 @@ use Miles\PlatformClient\Tenancy\BelongsToTenant;
  * @property string|null $source_supplier_id
  * @property string|null $email
  * @property string|null $phone
+ * @property int|null $payment_terms_days a bill without a due date is due this many days after its date
  */
 class Supplier extends Model
 {
@@ -25,6 +26,11 @@ class Supplier extends Model
     use HasUuids;
 
     protected $guarded = ['organization_id'];
+
+    protected function casts(): array
+    {
+        return ['payment_terms_days' => 'integer'];
+    }
 
     /**
      * @return HasMany<Bill, $this>

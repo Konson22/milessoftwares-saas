@@ -3,10 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Enums\AccountType;
+use App\Finance\BudgetApprovals;
+use App\Finance\BudgetControl;
 use App\Finance\Budgets;
+use App\Finance\BudgetTransfers;
 use App\Models\Account;
 use App\Models\Budget;
 use App\Models\BudgetLine;
+use App\Models\BudgetTransfer;
 use App\Models\DimensionValue;
 use App\Models\FiscalPeriod;
 use App\Models\FiscalYear;
@@ -38,7 +42,7 @@ class BudgetController extends Controller
         $total = fn (string $budget, AccountType $type) => (int) ($totals->first(fn ($row) => $row->budget_id === $budget && $row->type === $type->value)->total ?? 0);
 
         return Inertia::render('budgets/index', [
-            'budgets' => Budget::query()->with(['year', 'costCentre'])
+            'budgets' => Budget::query()->with(['year', 'costCentre', 'dimension'])
                 ->join('fiscal_years', 'fiscal_years.id', '=', 'budgets.fiscal_year_id')
                 ->orderByDesc('fiscal_years.starts_on')->orderBy('budgets.name')
                 ->select('budgets.*')
@@ -47,14 +51,28 @@ class BudgetController extends Controller
                     'id' => $budget->id,
                     'name' => $budget->name,
                     'year' => $budget->year->name,
-                    'costCentre' => $budget->costCentre?->label(),
+                    'costCentre' => $budget->budgetedFor()?->label(),
+                    'version' => $budget->version,
+                    'status' => $budget->status,
                     'revenueMinor' => $total($budget->id, AccountType::Revenue),
                     'expensesMinor' => $total($budget->id, AccountType::Expense),
                     'updatedAt' => $budget->updated_at->toIso8601String(),
                 ]),
             'years' => FiscalYear::query()->orderByDesc('starts_on')->get()->map(fn (FiscalYear $year) => ['id' => $year->id, 'label' => $year->name]),
-            'costCentres' => $this->dimensionOptions()['costCentres'],
+            // For the organization, or one value of any kind in use.
+            'scopes' => $this->dimensionOptions(),
         ]);
+    }
+
+    /**
+     * Budget control on or off (Approval rules, finance.approvals.configure).
+     */
+    public function control(Request $request, BudgetControl $control): RedirectResponse
+    {
+        $data = $request->validate(['budget_control' => ['required', 'boolean']]);
+        $control->configure((bool) $data['budget_control']);
+
+        return back()->with('success', 'Budget control saved.');
     }
 
     public function store(Request $request, Budgets $budgets): RedirectResponse
@@ -63,6 +81,8 @@ class BudgetController extends Controller
             'fiscal_year_id' => ['required', 'uuid', $this->ours('fiscal_years')],
             'name' => ['required', 'string', 'max:100'],
             'cost_centre_id' => ['nullable', 'uuid', $this->ours('dimension_values')->where('kind', DimensionValue::COST_CENTRE)],
+            // A cost centre, project, activity, fund or grant in use.
+            'scope_id' => ['nullable', 'uuid', 'prohibits:cost_centre_id', $this->ours('dimension_values')->whereIn('kind', DimensionValue::enabledKinds())],
             'copy' => ['nullable', Rule::in(['none', 'actuals'])],
             'uplift' => ['nullable', 'string', 'regex:/^-?\d{1,3}(\.\d{1,2})?$/'],
         ]);
@@ -70,7 +90,7 @@ class BudgetController extends Controller
         $budget = $budgets->create(
             FiscalYear::query()->findOrFail((string) $data['fiscal_year_id']),
             trim((string) $data['name']),
-            isset($data['cost_centre_id']) ? DimensionValue::query()->findOrFail((string) $data['cost_centre_id']) : null,
+            ($id = $data['cost_centre_id'] ?? $data['scope_id'] ?? null) === null ? null : DimensionValue::query()->findOrFail((string) $id),
             ($data['copy'] ?? 'none') === 'actuals',
             ($data['uplift'] ?? '') === '' ? '0' : (string) $data['uplift'],
             $this->user($request),
@@ -82,20 +102,38 @@ class BudgetController extends Controller
     /**
      * The budget as a grid: revenue and expense accounts by month.
      */
-    public function show(Budget $budget): Response
+    public function show(Request $request, Budget $budget, BudgetApprovals $approvals): Response
     {
-        $budget->load(['year.periods', 'costCentre']);
+        $budget->load(['year.periods', 'costCentre', 'dimension', 'revises', 'submitter', 'approver']);
         $amounts = [];
         foreach ($budget->lines as $line) {
             $amounts[$line->account_id][$line->period] = $line->amount_minor;
         }
+        $user = $this->user($request);
 
         return Inertia::render('budgets/show', [
             'budget' => [
                 'id' => $budget->id,
                 'name' => $budget->name,
                 'year' => $budget->year->name,
-                'costCentre' => $budget->costCentre?->label(),
+                'costCentre' => $budget->budgetedFor()?->label(),
+                'version' => $budget->version,
+                'revises' => $budget->revises === null ? null : ['id' => $budget->revises->id, 'name' => $budget->revises->name],
+                // Revisions and forecasts made from it.
+                'later' => Budget::query()->where('revises_id', $budget->id)->orderBy('created_at')->get()
+                    ->map(fn (Budget $later) => ['id' => $later->id, 'name' => $later->name, 'version' => $later->version, 'status' => $later->status]),
+                'status' => $budget->status,
+                'submittedBy' => $budget->submitter?->name,
+                'submittedAt' => $budget->submitted_at?->toIso8601String(),
+                'approvedBy' => $budget->approver?->name,
+                'approvedAt' => $budget->approved_at?->toIso8601String(),
+                'statusNote' => $budget->status_note,
+            ],
+            'approval' => [
+                'enabled' => $approvals->enabled(),
+                'editable' => $budget->status === Budget::DRAFT || ($budget->status === Budget::APPROVED && ! $approvals->enabled()),
+                // Someone else's submitted budget, and the right to decide it.
+                'canDecide' => $budget->status === Budget::SUBMITTED && $budget->submitted_by !== $user->id && $user->can(BudgetApprovals::PERMISSION),
             ],
             'periods' => $budget->year->periods->map(fn (FiscalPeriod $period) => ['number' => $period->number, 'label' => $period->label()]),
             'accounts' => $this->budgetAccounts(array_keys($amounts))->map(fn (Account $account) => [
@@ -104,11 +142,73 @@ class BudgetController extends Controller
                 'type' => $account->type->value,
             ]),
             'amounts' => (object) $amounts,
+            'transfers' => BudgetTransfer::query()->with(['fromAccount', 'toAccount', 'requester', 'decider'])->where('budget_id', $budget->id)->orderByDesc('created_at')->get()
+                ->map(fn (BudgetTransfer $transfer) => [
+                    'id' => $transfer->id,
+                    'from' => $transfer->fromAccount->label(),
+                    'fromPeriod' => $transfer->from_period,
+                    'to' => $transfer->toAccount->label(),
+                    'toPeriod' => $transfer->to_period,
+                    'amountMinor' => $transfer->amount_minor,
+                    'reason' => $transfer->reason,
+                    'status' => $transfer->status,
+                    'requestedBy' => $transfer->requester->name,
+                    'own' => $transfer->requested_by === $user->id,
+                    'decidedBy' => $transfer->decider?->name,
+                    'decisionNote' => $transfer->decision_note,
+                    'createdAt' => $transfer->created_at->toIso8601String(),
+                ]),
+            // Budget moves within an approved budget in use (BudgetTransfers).
+            'inUse' => Budget::query()->controlling()->whereKey($budget->id)->exists(),
         ]);
     }
 
-    public function update(Request $request, Budget $budget, Budgets $budgets): RedirectResponse
+    /**
+     * Moves budget between expense accounts or months (BudgetTransfers).
+     */
+    public function transfer(Request $request, Budget $budget, BudgetTransfers $transfers): RedirectResponse
     {
+        $data = $request->validate([
+            'from_account_id' => ['required', 'uuid', $this->ours('accounts')],
+            'from_period' => ['required', 'integer', 'min:1', 'max:24'],
+            'to_account_id' => ['required', 'uuid', $this->ours('accounts')],
+            'to_period' => ['required', 'integer', 'min:1', 'max:24'],
+            'amount' => ['required', 'string'],
+            'reason' => ['required', 'string', 'max:500'],
+        ]);
+        $transfer = $transfers->request(
+            $budget,
+            Account::query()->findOrFail((string) $data['from_account_id']),
+            (int) $data['from_period'],
+            Account::query()->findOrFail((string) $data['to_account_id']),
+            (int) $data['to_period'],
+            $this->amountIn((string) $data['amount'], null),
+            trim((string) $data['reason']),
+            $this->user($request),
+        );
+
+        return back()->with('success', $transfer->status === BudgetTransfer::APPLIED ? 'Budget moved.' : 'Transfer asked for: someone else approves it.');
+    }
+
+    public function approveTransfer(Request $request, BudgetTransfer $transfer, BudgetTransfers $transfers): RedirectResponse
+    {
+        $data = $request->validate(['note' => ['nullable', 'string', 'max:500']]);
+        $transfers->approve($transfer, $this->user($request), $data['note'] ?? null);
+
+        return back()->with('success', 'Transfer approved: the budget is moved.');
+    }
+
+    public function rejectTransfer(Request $request, BudgetTransfer $transfer, BudgetTransfers $transfers): RedirectResponse
+    {
+        $data = $request->validate(['note' => ['required', 'string', 'max:500']]);
+        $transfers->reject($transfer, $data['note'], $this->user($request));
+
+        return back()->with('success', 'Transfer rejected.');
+    }
+
+    public function update(Request $request, Budget $budget, Budgets $budgets, BudgetApprovals $approvals): RedirectResponse
+    {
+        $approvals->assertEditable($budget);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:100', Rule::unique('budgets', 'name')->where('organization_id', $this->organizationId())->where('fiscal_year_id', $budget->fiscal_year_id)->ignore($budget->id)],
             'amounts' => ['nullable', 'array', 'max:500'],
@@ -137,11 +237,75 @@ class BudgetController extends Controller
         return back()->with('success', "Budget {$budget->name} saved.");
     }
 
-    public function destroy(Budget $budget): RedirectResponse
+    /**
+     * A revision of an approved budget, to change and approve.
+     */
+    public function revision(Request $request, Budget $budget, Budgets $budgets): RedirectResponse
     {
+        $data = $request->validate(['name' => ['required', 'string', 'max:100']]);
+        $revision = $budgets->revise($budget, trim((string) $data['name']), $this->user($request));
+
+        return redirect()->route('budgets.show', $revision)->with('success', "{$revision->name} made: it replaces {$budget->name} once approved.");
+    }
+
+    /**
+     * A forecast: actuals for months gone, this budget for the rest.
+     */
+    public function forecast(Request $request, Budget $budget, Budgets $budgets): RedirectResponse
+    {
+        $data = $request->validate(['name' => ['required', 'string', 'max:100']]);
+        $forecast = $budgets->forecast($budget, trim((string) $data['name']), CarbonImmutable::today(), $this->user($request));
+
+        return redirect()->route('budgets.show', $forecast)->with('success', "Forecast {$forecast->name} made.");
+    }
+
+    public function destroy(Budget $budget, BudgetApprovals $approvals): RedirectResponse
+    {
+        $approvals->assertEditable($budget);
         $budget->delete();
 
         return redirect()->route('budgets.index')->with('success', "Budget {$budget->name} deleted.");
+    }
+
+    public function submit(Request $request, Budget $budget, BudgetApprovals $approvals): RedirectResponse
+    {
+        $approvals->submit($budget, $this->user($request));
+
+        return back()->with('success', "{$budget->name} submitted: someone else approves it.");
+    }
+
+    public function approve(Request $request, Budget $budget, BudgetApprovals $approvals): RedirectResponse
+    {
+        $approvals->approve($budget, $this->user($request));
+
+        return back()->with('success', "{$budget->name} approved: it now counts for budget control.");
+    }
+
+    public function returnToDraft(Request $request, Budget $budget, BudgetApprovals $approvals): RedirectResponse
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'max:500']]);
+        $approvals->returnToDraft($budget, $data['reason'], $this->user($request));
+
+        return back()->with('success', "{$budget->name} returned to draft.");
+    }
+
+    public function revise(Request $request, Budget $budget, BudgetApprovals $approvals): RedirectResponse
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'max:500']]);
+        $approvals->revise($budget, $data['reason'], $this->user($request));
+
+        return back()->with('success', "{$budget->name} is a draft again; it counts once approved again.");
+    }
+
+    /**
+     * Budget approval on or off (Approval rules, finance.approvals.configure).
+     */
+    public function approval(Request $request, BudgetApprovals $approvals): RedirectResponse
+    {
+        $data = $request->validate(['budget_approval' => ['required', 'boolean']]);
+        $approvals->configure((bool) $data['budget_approval']);
+
+        return back()->with('success', 'Budget approval saved.');
     }
 
     /**
@@ -156,18 +320,21 @@ class BudgetController extends Controller
             'export' => ['nullable', Rule::in(['report'])],
         ]);
 
-        $all = Budget::query()->with(['year', 'costCentre'])
+        $all = Budget::query()->with(['year', 'costCentre', 'dimension'])
             ->join('fiscal_years', 'fiscal_years.id', '=', 'budgets.fiscal_year_id')
             ->orderByDesc('fiscal_years.starts_on')->orderBy('budgets.name')
             ->select('budgets.*')->get();
         $budget = isset($data['budget'])
             ? $all->firstWhere('id', $data['budget']) ?? abort(404)
-            // The current year's first budget, else the latest.
-            : $all->first(fn (Budget $budget) => CarbonImmutable::today()->between($budget->year->starts_on, $budget->year->ends_on)) ?? $all->first();
+            // The current year's first approved budget, else the latest approved, else any.
+            : $all->first(fn (Budget $budget) => $budget->status === Budget::APPROVED && CarbonImmutable::today()->between($budget->year->starts_on, $budget->year->ends_on))
+                ?? $all->firstWhere('status', Budget::APPROVED) ?? $all->first();
 
         $options = $all->map(fn (Budget $budget) => [
             'id' => $budget->id,
-            'label' => "{$budget->year->name} · {$budget->name}".($budget->costCentre === null ? '' : " ({$budget->costCentre->label()})"),
+            'label' => "{$budget->year->name} · {$budget->name}".($budget->budgetedFor() === null ? '' : " ({$budget->budgetedFor()->label()})")
+                .($budget->version === Budget::ORIGINAL ? '' : " · {$budget->version}")
+                .($budget->status === Budget::APPROVED ? '' : ' · not approved'),
         ]);
 
         if ($budget === null) {
@@ -194,7 +361,8 @@ class BudgetController extends Controller
 
             return XlsxExport::download("budget-vs-actual-{$budget->year->name}-{$budget->name}", [
                 'Section' => 'section', 'Code' => 'code', 'Account' => 'name',
-                'Budget' => 'budgetMinor', 'Actual' => 'actualMinor', 'Variance' => 'varianceMinor',
+            ] + ($report['original'] === null ? [] : ['Original budget' => 'originalMinor']) + [
+                'Budget' => 'budgetMinor', 'Actual' => 'actualMinor', 'Variance' => 'varianceMinor', 'Committed' => 'committedMinor', 'Available' => 'availableMinor',
             ], [...$rows('Revenue', $report['revenue']), ...$rows('Expenses', $report['expenses'])]);
         }
 
@@ -204,8 +372,10 @@ class BudgetController extends Controller
                 'id' => $budget->id,
                 'name' => $budget->name,
                 'year' => $budget->year->name,
-                'costCentre' => $budget->costCentre?->label(),
-                'costCentreId' => $budget->cost_centre_id,
+                'costCentre' => $budget->budgetedFor()?->label(),
+                // Its value, to filter the profit and loss by.
+                'scope' => ($value = $budget->budgetedFor()) === null ? null : ['kind' => $value->kind, 'id' => $value->id],
+                'version' => $budget->version,
             ],
             'periods' => $periods->map(fn (FiscalPeriod $period) => ['number' => $period->number, 'label' => $period->label()]),
             'from' => $from->number,

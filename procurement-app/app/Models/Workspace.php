@@ -30,6 +30,11 @@ use Miles\PlatformClient\Tenancy\CurrentTenant;
  * @property list<string>|null $committee_methods methods that need an evaluation committee (ADR-0041 D6)
  * @property list<string>|null $sealed_methods methods sealed besides RFP and tender (ADR-0041 D10)
  * @property bool $require_conflict_declaration evaluators declare conflicts of interest before scoring (ADR-0041 D6)
+ * @property bool $supplier_portal suppliers sign in to the portal (ADR-0044)
+ * @property bool $supplier_self_registration companies may register themselves in the portal
+ * @property bool $require_qualification only qualified suppliers are invited or compete
+ * @property int $qualification_months how long a qualification lasts
+ * @property bool $dps_enabled dynamic supplier pools are approved for use (ADR-0044 Phase 5)
  */
 class Workspace extends Model
 {
@@ -41,6 +46,7 @@ class Workspace extends Model
         'allow_self_approval', 'require_plan', 'min_quotations', 'method_limits', 'invoice_tolerance_percent', 'late_policy',
         'committee_methods', 'require_conflict_declaration', 'sealed_methods',
         'delivery_address', 'order_terms', 'finance_bills_enabled', 'finance_expense_account',
+        'supplier_portal', 'supplier_self_registration', 'require_qualification', 'qualification_months', 'dps_enabled',
     ];
 
     protected $attributes = [
@@ -50,6 +56,11 @@ class Workspace extends Model
         'invoice_tolerance_percent' => 0,
         'finance_bills_enabled' => false,
         'require_conflict_declaration' => false,
+        'supplier_portal' => false,
+        'supplier_self_registration' => false,
+        'require_qualification' => false,
+        'qualification_months' => 12,
+        'dps_enabled' => false,
     ];
 
     protected function casts(): array
@@ -64,6 +75,11 @@ class Workspace extends Model
             'committee_methods' => 'array',
             'sealed_methods' => 'array',
             'require_conflict_declaration' => 'boolean',
+            'supplier_portal' => 'boolean',
+            'supplier_self_registration' => 'boolean',
+            'require_qualification' => 'boolean',
+            'qualification_months' => 'integer',
+            'dps_enabled' => 'boolean',
         ];
     }
 

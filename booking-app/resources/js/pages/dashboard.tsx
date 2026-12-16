@@ -3,7 +3,6 @@ import {
     Building2,
     CalendarCheck,
     CalendarClock,
-    CalendarPlus,
     CheckCircle2,
     DoorOpen,
     Gauge,
@@ -29,6 +28,8 @@ import {
     AvailabilityBadge,
     BookingFlags,
     BookingStatusBadge,
+    ButtonLink,
+    DataTable,
 } from '@/components/ui';
 import { humanAction } from '@/lib/format';
 import type { Availability, BookingRow, ResourceSummary } from '@/types';
@@ -124,22 +125,9 @@ export default function Dashboard(props: Props) {
                         {props.today}
                     </span>
                 }
-                actions={
-                    props.canBook && (
-                        <Link
-                            href={appUrl('/bookings/create')}
-                            className="inline-flex h-8 items-center gap-1.5 bg-primary px-3 text-sm font-medium text-white hover:bg-blue-700"
-                        >
-                            <CalendarPlus className="size-4" aria-hidden /> New
-                            booking
-                        </Link>
-                    )
-                }
             />
 
-            <div
-                className={`grid gap-3 ${isOps ? 'grid-cols-2 lg:grid-cols-4' : 'grid-cols-2 lg:grid-cols-4'}`}
-            >
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 {props.stats.map((s) => (
                     <StatCard
                         key={s.key}
@@ -147,13 +135,11 @@ export default function Dashboard(props: Props) {
                         value={s.value}
                         icon={ICONS[s.key] ?? CalendarCheck}
                         accent={
-                            s.key === 'pending'
+                            s.key === 'pending' && Number(s.value) > 0
                                 ? 'amber'
                                 : s.key === 'completed'
                                   ? 'emerald'
-                                  : s.key === 'occupied'
-                                    ? 'violet'
-                                    : 'blue'
+                                  : 'blue'
                         }
                         href={
                             isOps
@@ -182,18 +168,15 @@ function AvailabilityPanel({
 }) {
     return (
         <Panel>
-            <PanelHeader
-                title="Availability now"
-                description="Calculated from bookings, opening hours and blocks"
-            />
+            <PanelHeader title="Availability now" />
             {resources.length === 0 ? (
                 <EmptyState icon={Building2} title="No resources yet" />
             ) : (
-                <ul className="max-h-[32rem] divide-y overflow-y-auto">
+                <ul className="max-h-[26rem] divide-y overflow-y-auto">
                     {resources.map((h) => (
                         <li
                             key={h.id}
-                            className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+                            className="flex items-center justify-between gap-2 px-3 py-2"
                         >
                             <div className="min-w-0">
                                 <Link
@@ -202,7 +185,7 @@ function AvailabilityPanel({
                                 >
                                     {h.name}
                                 </Link>
-                                <p className="text-xs text-muted-foreground">
+                                <p className="truncate text-xs text-muted-foreground">
                                     {h.type}
                                     {h.pooled
                                         ? ` · ${h.availability.free ?? h.quantity} of ${h.quantity} free`
@@ -212,7 +195,7 @@ function AvailabilityPanel({
                                     · {h.availability.detail}
                                 </p>
                             </div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex shrink-0 items-center gap-2">
                                 <AvailabilityBadge
                                     availability={h.availability}
                                 />
@@ -260,7 +243,10 @@ function BookingList({
                         <p className="font-medium">
                             {b.start}–{b.end}
                         </p>
-                        <p className="text-muted-foreground">{b.dateLabel}</p>
+                        <p className="text-muted-foreground">
+                            {b.dateLabel}
+                            {b.multiDay && ` → ${b.endDateLabel}`}
+                        </p>
                     </div>
                     <div className="min-w-0 flex-1">
                         {b.visibility === 'full' ? (
@@ -287,35 +273,208 @@ function BookingList({
     );
 }
 
+/** Requests waiting for a decision, one row each, with the way to review it. */
+function PendingTable({ items }: { items: BookingRow[] }) {
+    return (
+        <DataTable>
+            <thead>
+                <tr>
+                    <th>When</th>
+                    <th>Booking</th>
+                    <th>Resources</th>
+                    <th>Organizer</th>
+                    <th className="text-right">People</th>
+                    <th>
+                        <span className="sr-only">Action</span>
+                    </th>
+                </tr>
+            </thead>
+            <tbody>
+                {items.map((b) => (
+                    <tr key={b.id}>
+                        <td className="whitespace-nowrap tabular-nums">
+                            {b.dateLabel}
+                            {b.multiDay && ` → ${b.endDateLabel}`}
+                            <p className="text-xs text-muted-foreground">
+                                {b.start}–{b.end}
+                            </p>
+                        </td>
+                        <td>
+                            <Link
+                                href={appUrl(`/bookings/${b.id}`)}
+                                className="font-medium hover:text-primary hover:underline"
+                            >
+                                {b.title}
+                            </Link>{' '}
+                            <BookingFlags booking={b} />
+                            <p className="text-xs text-muted-foreground tabular-nums">
+                                {b.reference}
+                                {b.department && ` · ${b.department.name}`}
+                            </p>
+                        </td>
+                        <td>{b.resourceLabel}</td>
+                        <td className="whitespace-nowrap">
+                            {b.organizer?.name ?? '—'}
+                        </td>
+                        <td className="text-right tabular-nums">
+                            {b.participants ?? '—'}
+                        </td>
+                        <td className="text-right">
+                            <ButtonLink
+                                href={appUrl(`/bookings/${b.id}`)}
+                                variant="outline"
+                                size="sm"
+                            >
+                                Review
+                            </ButtonLink>
+                        </td>
+                    </tr>
+                ))}
+            </tbody>
+        </DataTable>
+    );
+}
+
 function Operations(props: Props) {
     const [period, setPeriod] = useState<'weekly' | 'monthly'>('weekly');
     const trend = (period === 'weekly' ? props.weekly : props.monthly) ?? [];
+    const pending = props.pending ?? [];
 
     return (
-        <div className="mt-3 grid gap-3 xl:grid-cols-3">
-            <div className="grid gap-3 xl:col-span-2">
-                <Panel>
+        <>
+            {pending.length > 0 && (
+                <Panel className="mt-3">
                     <PanelHeader
-                        title="Today's meeting schedule"
+                        title="Waiting for your decision"
+                        description="Requests not yet approved; the slot is not held until they are"
                         actions={
                             <Link
-                                href={appUrl('/calendar?view=timeGridDay')}
+                                href={appUrl('/approvals')}
                                 className="text-xs text-primary hover:underline"
                             >
-                                Open calendar
+                                Open approvals
                             </Link>
                         }
                     />
-                    <BookingList
-                        items={props.schedule ?? []}
-                        empty="No approved meetings today."
-                    />
+                    <PendingTable items={pending} />
                 </Panel>
+            )}
+            <div className="mt-3 grid items-start gap-3 xl:grid-cols-3">
+                <div className="grid content-start gap-3 xl:col-span-2">
+                    <Panel>
+                        <PanelHeader
+                            title="Today"
+                            actions={
+                                <Link
+                                    href={appUrl('/calendar?view=timeGridDay')}
+                                    className="text-xs text-primary hover:underline"
+                                >
+                                    Day view
+                                </Link>
+                            }
+                        />
+                        <BookingList
+                            items={props.schedule ?? []}
+                            empty="Nothing booked for today."
+                        />
+                    </Panel>
 
-                <Panel>
+                    <Panel>
+                        <PanelHeader
+                            title="Coming up"
+                            actions={
+                                <Link
+                                    href={appUrl('/calendar')}
+                                    className="text-xs text-primary hover:underline"
+                                >
+                                    Calendar
+                                </Link>
+                            }
+                        />
+                        <BookingList
+                            items={props.upcoming ?? []}
+                            empty="No approved bookings coming up."
+                        />
+                    </Panel>
+                </div>
+
+                <div className="grid content-start gap-3">
+                    <AvailabilityPanel
+                        resources={props.resources}
+                        canBook={props.canBook}
+                    />
+
+                    {(props.blocks ?? []).length > 0 && (
+                        <Panel>
+                            <PanelHeader title="Out of use" />
+                            <ul className="divide-y text-sm">
+                                {props.blocks!.map((b) => (
+                                    <li key={b.id} className="px-3 py-2">
+                                        <Link
+                                            href={appUrl(
+                                                `/resources/${b.resourceId}`,
+                                            )}
+                                            className="font-medium hover:underline"
+                                        >
+                                            {b.resource}
+                                        </Link>
+                                        <p className="text-xs text-muted-foreground">
+                                            {b.reason}: {b.title}
+                                        </p>
+                                        <p className="text-xs tabular-nums">
+                                            {b.from} → {b.to}
+                                        </p>
+                                    </li>
+                                ))}
+                            </ul>
+                        </Panel>
+                    )}
+
+                    <Panel>
+                        <PanelHeader title="Recent activity" />
+                        {(props.activity ?? []).length === 0 ? (
+                            <p className="px-3 py-4 text-sm text-muted-foreground">
+                                No activity yet.
+                            </p>
+                        ) : (
+                            <ul className="divide-y text-sm">
+                                {props.activity!.map((a) => (
+                                    <li
+                                        key={a.id}
+                                        className="flex items-baseline justify-between gap-2 px-3 py-1.5"
+                                    >
+                                        <span className="min-w-0 truncate">
+                                            <Link
+                                                href={appUrl(
+                                                    `/bookings/${a.bookingId}`,
+                                                )}
+                                                className="font-medium tabular-nums hover:underline"
+                                            >
+                                                {a.label}
+                                            </Link>{' '}
+                                            {humanAction(a.action)
+                                                .replace('Booking: ', '')
+                                                .toLowerCase()}
+                                        </span>
+                                        <span
+                                            className="shrink-0 text-xs text-muted-foreground"
+                                            title={`${a.by}, ${a.at}`}
+                                        >
+                                            {a.ago}
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </Panel>
+                </div>
+            </div>
+
+            <div className="mt-3 grid items-start gap-3 xl:grid-cols-3">
+                <Panel className="xl:col-span-2">
                     <PanelHeader
-                        title="Booking trends"
-                        description="Bookings by meeting date"
+                        title="Bookings over time"
+                        description="By the date of the booking"
                         actions={
                             <div
                                 className="flex border text-xs"
@@ -337,7 +496,7 @@ function Operations(props: Props) {
                         }
                     />
                     <PanelBody>
-                        <div className="h-64">
+                        <div className="h-52">
                             <ResponsiveContainer width="100%" height="100%">
                                 <BarChart
                                     data={trend}
@@ -376,7 +535,7 @@ function Operations(props: Props) {
                                     />
                                     <Bar
                                         dataKey="cancelled"
-                                        name="Not held (cancelled, rejected, expired)"
+                                        name="Not held"
                                         stackId="a"
                                         fill="#9aa5b4"
                                     />
@@ -386,70 +545,46 @@ function Operations(props: Props) {
                     </PanelBody>
                 </Panel>
 
-                <div className="grid gap-3 lg:grid-cols-2">
-                    <Panel>
-                        <PanelHeader
-                            title="Pending approval requests"
-                            actions={
-                                <Link
-                                    href={appUrl('/approvals')}
-                                    className="text-xs text-primary hover:underline"
-                                >
-                                    Review all
-                                </Link>
-                            }
-                        />
-                        <BookingList
-                            items={props.pending ?? []}
-                            empty="Nothing waiting for approval."
-                        />
-                    </Panel>
-                    <Panel>
-                        <PanelHeader title="Upcoming reservations" />
-                        <BookingList
-                            items={props.upcoming ?? []}
-                            empty="No upcoming approved reservations."
-                        />
-                    </Panel>
-                </div>
-            </div>
-
-            <div className="grid content-start gap-3">
-                <AvailabilityPanel
-                    resources={props.resources}
-                    canBook={props.canBook}
-                />
-
                 <Panel>
                     <PanelHeader
-                        title="Utilization this month"
-                        description="Reserved unit-hours ÷ available unit-hours"
+                        title="Use this month"
+                        description="Hours booked out of hours open"
+                        actions={
+                            <Link
+                                href={appUrl('/reports?type=utilization')}
+                                className="text-xs text-primary hover:underline"
+                            >
+                                Report
+                            </Link>
+                        }
                     />
                     <PanelBody>
                         {(props.utilization ?? []).length === 0 ? (
                             <p className="text-sm text-muted-foreground">
-                                No data.
+                                No bookings this month yet.
                             </p>
                         ) : (
-                            <div className="grid gap-3">
+                            <div className="grid gap-2.5">
                                 {(props.utilization ?? []).map((u) => (
                                     <div key={u.resource}>
-                                        <div className="flex justify-between text-xs">
-                                            <span className="font-medium">
+                                        <div className="flex justify-between gap-2 text-xs">
+                                            <span className="truncate font-medium">
                                                 {u.resource}
                                             </span>
-                                            <span className="tabular-nums">
-                                                {u.utilization}% · {u.reserved}{' '}
-                                                of {u.available} h
+                                            <span
+                                                className="shrink-0 tabular-nums"
+                                                title={`${u.reserved} of ${u.available} h`}
+                                            >
+                                                {u.utilization}%
                                             </span>
                                         </div>
                                         <div
-                                            className="mt-1 h-2.5 bg-muted"
+                                            className="mt-1 h-1.5 bg-muted"
                                             role="meter"
                                             aria-valuenow={u.utilization}
                                             aria-valuemin={0}
                                             aria-valuemax={100}
-                                            aria-label={`${u.resource} utilization`}
+                                            aria-label={`${u.resource} use`}
                                         >
                                             <div
                                                 className="h-full bg-primary"
@@ -464,68 +599,8 @@ function Operations(props: Props) {
                         )}
                     </PanelBody>
                 </Panel>
-
-                {(props.blocks ?? []).length > 0 && (
-                    <Panel>
-                        <PanelHeader title="Upcoming unavailability" />
-                        <ul className="divide-y text-sm">
-                            {props.blocks!.map((b) => (
-                                <li key={b.id} className="px-3 py-2">
-                                    <Link
-                                        href={appUrl(
-                                            `/resources/${b.resourceId}`,
-                                        )}
-                                        className="font-medium hover:underline"
-                                    >
-                                        {b.resource}
-                                    </Link>
-                                    <p className="text-xs text-muted-foreground">
-                                        {b.reason}: {b.title}
-                                    </p>
-                                    <p className="text-xs">
-                                        {b.from} → {b.to}
-                                    </p>
-                                </li>
-                            ))}
-                        </ul>
-                    </Panel>
-                )}
-
-                <Panel>
-                    <PanelHeader title="Recent booking activity" />
-                    {(props.activity ?? []).length === 0 ? (
-                        <p className="px-3 py-6 text-center text-sm text-muted-foreground">
-                            No activity yet.
-                        </p>
-                    ) : (
-                        <ul className="divide-y text-sm">
-                            {props.activity!.map((a) => (
-                                <li key={a.id} className="px-3 py-2">
-                                    <Link
-                                        href={appUrl(
-                                            `/bookings/${a.bookingId}`,
-                                        )}
-                                        className="font-medium hover:underline"
-                                    >
-                                        {a.label}
-                                    </Link>{' '}
-                                    <span className="text-muted-foreground">
-                                        {humanAction(a.action).replace(
-                                            'Booking: ',
-                                            '',
-                                        )}
-                                    </span>
-                                    <p className="text-xs text-muted-foreground">
-                                        {a.by} ·{' '}
-                                        <span title={a.at}>{a.ago}</span>
-                                    </p>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                </Panel>
             </div>
-        </div>
+        </>
     );
 }
 
@@ -561,18 +636,15 @@ function Staff(props: Props) {
                                 </p>
                             </div>
                             <div className="flex gap-2">
-                                <Link
+                                <ButtonLink
                                     href={appUrl('/calendar')}
-                                    className="inline-flex h-8 items-center border bg-white px-3 text-sm hover:bg-accent"
+                                    variant="outline"
                                 >
                                     Calendar
-                                </Link>
-                                <Link
-                                    href={appUrl('/bookings/create')}
-                                    className="inline-flex h-8 items-center bg-primary px-3 text-sm font-medium text-white hover:bg-blue-700"
-                                >
+                                </ButtonLink>
+                                <ButtonLink href={appUrl('/bookings/create')}>
                                     Quick booking
-                                </Link>
+                                </ButtonLink>
                             </div>
                         </PanelBody>
                     </Panel>

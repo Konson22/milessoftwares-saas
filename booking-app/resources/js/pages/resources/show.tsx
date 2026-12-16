@@ -16,6 +16,7 @@ import {
     Select,
     TextArea,
     TextInput,
+    ButtonLink,
 } from '@/components/ui';
 import { WEEKDAYS, minutesLabel } from '@/lib/format';
 import { postJson } from '@/lib/http';
@@ -148,12 +149,12 @@ export default function ResourceShow({
                 }
                 actions={
                     <>
-                        <Link
+                        <ButtonLink
                             href={appUrl(`/calendar?resource=${resource.id}`)}
-                            className="inline-flex h-8 items-center gap-1.5 border bg-white px-3 text-sm hover:bg-accent"
+                            variant="outline"
                         >
                             <CalendarDays className="size-4" /> Calendar
-                        </Link>
+                        </ButtonLink>
                         {can.block && (
                             <ModalButton
                                 label="Block period"
@@ -172,22 +173,21 @@ export default function ResourceShow({
                             </ModalButton>
                         )}
                         {can.update && (
-                            <Link
+                            <ButtonLink
                                 href={appUrl(`/resources/${resource.id}/edit`)}
-                                className="inline-flex h-8 items-center gap-1.5 border bg-white px-3 text-sm hover:bg-accent"
+                                variant="outline"
                             >
                                 <Pencil className="size-4" /> Edit
-                            </Link>
+                            </ButtonLink>
                         )}
                         {can.book && (
-                            <Link
+                            <ButtonLink
                                 href={appUrl(
                                     `/bookings/create?resource=${resource.id}`,
                                 )}
-                                className="inline-flex h-8 items-center bg-primary px-3 text-sm font-medium text-white hover:bg-blue-700"
                             >
                                 Book
-                            </Link>
+                            </ButtonLink>
                         )}
                     </>
                 }

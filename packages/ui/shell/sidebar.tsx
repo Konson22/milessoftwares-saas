@@ -171,10 +171,14 @@ function SidebarItem({
 }) {
     const Icon = item.icon;
 
-    if (item.external) {
+    if (item.external || item.newTab) {
         return (
             <a
                 href={hrefOf(item.href)}
+                {...(item.newTab && {
+                    target: '_blank',
+                    rel: 'noopener noreferrer',
+                })}
                 className={cn(
                     itemClass,
                     'text-sidebar-foreground hover:bg-white/5 hover:text-white',
@@ -194,6 +198,9 @@ function SidebarItem({
                     )}
                     aria-hidden
                 />
+                {item.newTab && (
+                    <span className="sr-only">(opens in a new tab)</span>
+                )}
             </a>
         );
     }

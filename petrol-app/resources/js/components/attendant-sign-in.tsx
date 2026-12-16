@@ -1,9 +1,9 @@
-import { Copy, Eye, EyeOff, Wand2 } from "lucide-react";
-import { useState } from "react";
-import { Button } from "@miles/ui/components/ui/button";
-import { Input } from "@miles/ui/components/ui/input";
-import { cn } from "@miles/ui/lib/utils";
-import { Field, Select } from "@/components/field";
+import { Copy, Eye, EyeOff, Wand2 } from 'lucide-react';
+import { useState } from 'react';
+import { Button } from '@miles/ui/components/ui/button';
+import { Input } from '@miles/ui/components/ui/input';
+import { cn } from '@miles/ui/lib/utils';
+import { Field, Select } from '@/components/field';
 
 /**
  * Giving a pump attendant a sign-in for the mobile app: the choice on the
@@ -12,18 +12,18 @@ import { Field, Select } from "@/components/field";
 
 export type UserOption = { id: string; name: string; email: string };
 
-type SignInMode = "none" | "create" | "link";
+type SignInMode = 'none' | 'create' | 'link';
 
 /** Twelve characters without look-alikes (0/O, 1/l/I): read out at the pump. */
 function generatePassword(): string {
-    const alphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const alphabet = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     const values = crypto.getRandomValues(new Uint32Array(12));
     const chars = Array.from(
         values,
         (value) => alphabet[value % alphabet.length],
     );
 
-    return `${chars.slice(0, 4).join("")}-${chars.slice(4, 8).join("")}-${chars.slice(8).join("")}`;
+    return `${chars.slice(0, 4).join('')}-${chars.slice(4, 8).join('')}-${chars.slice(8).join('')}`;
 }
 
 /**
@@ -41,15 +41,15 @@ export function SignInChoice({
     errors: Record<string, string>;
     allowLink: boolean;
 }) {
-    const [mode, setMode] = useState<SignInMode>("none");
-    const [password, setPassword] = useState("");
+    const [mode, setMode] = useState<SignInMode>('none');
+    const [password, setPassword] = useState('');
     const [visible, setVisible] = useState(false);
 
     const options: [SignInMode, string][] = [
-        ["none", "No sign-in"],
-        ["create", "Create a sign-in"],
+        ['none', 'No sign-in'],
+        ['create', 'Create a sign-in'],
         ...(allowLink && users.length > 0
-            ? ([["link", "Use an existing account"]] as [SignInMode, string][])
+            ? ([['link', 'Use an existing account']] as [SignInMode, string][])
             : []),
     ];
 
@@ -63,8 +63,8 @@ export function SignInChoice({
                     <label
                         key={value}
                         className={cn(
-                            "flex cursor-pointer items-center gap-2 border px-3 py-1.5 text-sm",
-                            mode === value && "border-primary bg-primary/5",
+                            'flex cursor-pointer items-center gap-2 border px-3 py-1.5 text-sm',
+                            mode === value && 'border-primary bg-secondary',
                         )}
                     >
                         <input
@@ -81,11 +81,11 @@ export function SignInChoice({
             <input
                 type="hidden"
                 name="create_sign_in"
-                value={mode === "create" ? "1" : "0"}
+                value={mode === 'create' ? '1' : '0'}
             />
 
-            {mode === "create" && (
-                <div className="grid gap-3 border-l-2 border-primary/30 pl-3 sm:grid-cols-2">
+            {mode === 'create' && (
+                <div className="grid gap-3 border-l-2 border-primary pl-3 sm:grid-cols-2">
                     <Field
                         id={`${idPrefix}-username`}
                         label="Username"
@@ -113,7 +113,7 @@ export function SignInChoice({
                             <Input
                                 id={`${idPrefix}-password`}
                                 name="password"
-                                type={visible ? "text" : "password"}
+                                type={visible ? 'text' : 'password'}
                                 value={password}
                                 onChange={(event) =>
                                     setPassword(event.target.value)
@@ -129,7 +129,7 @@ export function SignInChoice({
                                 size="icon"
                                 onClick={() => setVisible(!visible)}
                                 aria-label={
-                                    visible ? "Hide password" : "Show password"
+                                    visible ? 'Hide password' : 'Show password'
                                 }
                             >
                                 {visible ? (
@@ -161,8 +161,8 @@ export function SignInChoice({
                 </div>
             )}
 
-            {mode === "link" && (
-                <div className="border-l-2 border-primary/30 pl-3 sm:max-w-sm">
+            {mode === 'link' && (
+                <div className="border-l-2 border-primary pl-3 sm:max-w-sm">
                     <Field
                         id={`${idPrefix}-user`}
                         label="Account"
@@ -241,7 +241,7 @@ export function HandOver({
                     }
                 >
                     <Copy aria-hidden />
-                    {copied ? "Copied" : "Copy instructions"}
+                    {copied ? 'Copied' : 'Copy instructions'}
                 </Button>
             </div>
         </section>

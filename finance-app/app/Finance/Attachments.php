@@ -1,0 +1,172 @@
+<?php
+
+namespace App\Finance;
+
+use App\Models\Attachment;
+use App\Models\Bill;
+use App\Models\Invoice;
+use App\Models\Journal;
+use App\Models\PaymentRequest;
+use App\Models\User;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Throwable;
+
+/**
+ * Supporting documents on the records that move money: journals, bills,
+ * invoices and payment requests. Who may see a document is who may see its
+ * record; who may add one is who may prepare that kind of record. Documents
+ * are evidence: they are added (and audited), never replaced or removed.
+ */
+class Attachments
+{
+    public const DISK = 'local';
+
+    /** What a document may be: PDF, Office files or a photo, up to 10 MB. */
+    public const RULES = ['required', 'file', 'max:10240', 'mimes:pdf,jpg,jpeg,png,webp,heic,doc,docx,xls,xlsx,csv'];
+
+    /**
+     * The route word for each kind of record, its model, and the catalog
+     * permissions that see it and add to it (any one of each list).
+     *
+     * @var array<string, array{type: string, model: class-string<Model>, view: list<string>, add: list<string>}>
+     */
+    public const SUBJECTS = [
+        'journals' => [
+            'type' => 'journal', 'model' => Journal::class,
+            'view' => ['finance.journals.view'],
+            'add' => ['finance.journals.prepare', 'finance.journals.post'],
+        ],
+        'bills' => [
+            'type' => 'bill', 'model' => Bill::class,
+            'view' => ['finance.payables.view'],
+            'add' => ['finance.bills.manage'],
+        ],
+        'invoices' => [
+            'type' => 'invoice', 'model' => Invoice::class,
+            'view' => ['finance.receivables.view'],
+            'add' => ['finance.receivables.manage'],
+        ],
+        'payment-requests' => [
+            'type' => 'payment_request', 'model' => PaymentRequest::class,
+            'view' => ['finance.payments.view', 'finance.payments.prepare', 'finance.payments.review', 'finance.payments.approve', 'finance.payments.disburse'],
+            'add' => ['finance.payments.prepare'],
+        ],
+    ];
+
+    public function __construct(private readonly Audit $audit) {}
+
+    /**
+     * Stores the file first, then the row and the audit entry together; a
+     * failed row removes the file again.
+     */
+    public function add(Model $subject, UploadedFile $file, User $by): Attachment
+    {
+        $type = self::typeOf($subject);
+        $path = 'attachments/'.$subject->getAttribute('organization_id').'/'.Str::uuid7().'.'.($file->guessExtension() ?? 'bin');
+        if (Storage::disk(self::DISK)->putFileAs(dirname($path), $file, basename($path)) === false) {
+            throw ValidationException::withMessages(['file' => 'The document could not be stored.']);
+        }
+
+        try {
+            return DB::transaction(function () use ($subject, $type, $file, $path, $by) {
+                $attachment = Attachment::query()->create([
+                    'subject_type' => $type,
+                    'subject_id' => $subject->getKey(),
+                    'name' => mb_substr($file->getClientOriginalName(), 0, 255),
+                    'path' => $path,
+                    'mime' => mb_substr($file->getMimeType() ?? 'application/octet-stream', 0, 100),
+                    'size' => (int) $file->getSize(),
+                    'sha256' => hash_file('sha256', (string) $file->getRealPath()),
+                    'uploaded_by' => $by->id,
+                ]);
+                $this->audit->record('attachment.added', $subject, null, ['document' => $attachment->name, 'attachment_id' => $attachment->id], $by);
+
+                return $attachment;
+            });
+        } catch (Throwable $e) {
+            Storage::disk(self::DISK)->delete($path);
+
+            throw $e;
+        }
+    }
+
+    /**
+     * The record's documents, oldest first, as the pages show them.
+     *
+     * @return list<array{id: string, name: string, size: int, uploadedBy: string, uploadedAt: string}>
+     */
+    public function listFor(Model $subject): array
+    {
+        $key = $subject->getKey();
+
+        return $this->listForMany(self::typeOf($subject), [is_string($key) ? $key : ''])[$key] ?? [];
+    }
+
+    /**
+     * Documents of many records of one kind at once (lists), by record id.
+     *
+     * @param  list<string>  $ids
+     * @return array<string, list<array{id: string, name: string, size: int, uploadedBy: string, uploadedAt: string}>>
+     */
+    public function listForMany(string $type, array $ids): array
+    {
+        $byRecord = [];
+        if ($ids === []) {
+            return $byRecord;
+        }
+
+        $attachments = Attachment::query()
+            ->with('uploader:id,name')
+            ->where('subject_type', $type)
+            ->whereIn('subject_id', $ids)
+            ->orderBy('created_at')
+            ->get();
+        foreach ($attachments as $attachment) {
+            $byRecord[$attachment->subject_id][] = [
+                'id' => $attachment->id,
+                'name' => $attachment->name,
+                'size' => $attachment->size,
+                'uploadedBy' => $attachment->uploader->name,
+                'uploadedAt' => $attachment->created_at->toDateTimeString(),
+            ];
+        }
+
+        return $byRecord;
+    }
+
+    /** Whether the member may add documents to this kind of record ('bills'). */
+    public static function canAdd(?Authenticatable $user, string $subjects): bool
+    {
+        return Gate::forUser($user)->any(self::SUBJECTS[$subjects]['add']);
+    }
+
+    /** Whether the member may see documents on records of this type ('bill'). */
+    public static function canView(?Authenticatable $user, string $type): bool
+    {
+        foreach (self::SUBJECTS as $subject) {
+            if ($subject['type'] === $type) {
+                return Gate::forUser($user)->any($subject['view']);
+            }
+        }
+
+        return false;
+    }
+
+    private static function typeOf(Model $subject): string
+    {
+        foreach (self::SUBJECTS as $entry) {
+            if ($subject instanceof $entry['model']) {
+                return $entry['type'];
+            }
+        }
+
+        throw new \LogicException('Documents cannot be attached to a '.class_basename($subject).'.');
+    }
+}

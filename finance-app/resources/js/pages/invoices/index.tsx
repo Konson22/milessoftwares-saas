@@ -7,6 +7,7 @@ import { SearchField } from '@miles/ui/components/search-field';
 import { Button } from '@miles/ui/components/ui/button';
 import { useCan } from '@/lib/access';
 import { useMoney } from '@/lib/format';
+import { customerStatement } from '@/routes';
 import { create, index, show } from '@/routes/invoices';
 
 type Invoice = {
@@ -55,14 +56,21 @@ export default function Invoices({
                 title="Invoices"
                 description={`Customers owe: ${money(outstandingMinor)}. Sales in your products arrive here already paid.`}
                 actions={
-                    can('finance.receivables.manage') && (
-                        <Button asChild>
-                            <Link href={create()}>
-                                <Plus className="size-4" aria-hidden />
-                                New invoice
+                    <>
+                        <Button variant="outline" asChild>
+                            <Link href={customerStatement()}>
+                                Customer statement
                             </Link>
                         </Button>
-                    )
+                        {can('finance.receivables.manage') && (
+                            <Button asChild>
+                                <Link href={create()}>
+                                    <Plus className="size-4" aria-hidden />
+                                    New invoice
+                                </Link>
+                            </Button>
+                        )}
+                    </>
                 }
             />
             <Panel>

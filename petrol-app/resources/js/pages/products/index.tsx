@@ -10,9 +10,9 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { EmptyState } from '@miles/ui/components/empty-state';
-import { PageHeader } from '@miles/ui/components/page-header';
+import { PageHeader } from '@/components/page-header';
 import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
-import { StatusBadge } from '@miles/ui/components/status-badge';
+import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@miles/ui/components/ui/button';
 import { Input } from '@miles/ui/components/ui/input';
 import { cn } from '@miles/ui/lib/utils';
@@ -175,7 +175,7 @@ function CodeMark({ code, active }: { code: string; active: boolean }) {
             className={cn(
                 'grid h-10 min-w-12 shrink-0 place-items-center px-2 font-mono text-xs font-semibold tracking-wide',
                 active
-                    ? 'bg-primary/10 text-primary'
+                    ? 'bg-secondary text-primary'
                     : 'bg-muted text-muted-foreground',
             )}
             aria-hidden
@@ -345,7 +345,7 @@ function AddGrade({
                                         className={cn(
                                             'flex items-center gap-2 border px-3 py-1.5 text-left text-sm transition-colors hover:bg-accent',
                                             chosen &&
-                                                'border-primary bg-primary/5',
+                                                'border-primary bg-secondary',
                                         )}
                                     >
                                         <span className="font-mono text-xs font-semibold text-primary">
@@ -432,7 +432,7 @@ function EditGrade({
     const [active, setActive] = useState(product.active);
 
     return (
-        <li className="bg-muted/40 px-3 py-3">
+        <li className="bg-muted px-3 py-3">
             <Form
                 {...update.form(product.id)}
                 options={{ preserveScroll: true }}

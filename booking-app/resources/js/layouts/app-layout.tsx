@@ -1,4 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
+import { ButtonLink } from '@/components/ui';
 import { ModalRoot, ModalStackProvider } from '@inertiaui/modal-react';
 import {
     ArrowLeft,
@@ -43,13 +44,16 @@ export default function AppLayout({ children }: PropsWithChildren) {
                     <>
                         <QuickSearch groups={groups} />
                         {canBook && (
-                            <Link
+                            <ButtonLink
                                 href={appUrl('/bookings/create')}
-                                className="hidden h-8 items-center gap-1.5 bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-blue-700 sm:inline-flex"
+                                aria-label="New booking"
+                                className="px-2 sm:px-3"
                             >
                                 <CalendarPlus className="size-4" aria-hidden />
-                                New booking
-                            </Link>
+                                <span className="hidden sm:inline">
+                                    New booking
+                                </span>
+                            </ButtonLink>
                         )}
                         <Link
                             href={appUrl('/notifications')}

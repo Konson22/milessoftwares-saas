@@ -3,9 +3,11 @@
 namespace App\Models;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Miles\PlatformClient\Tenancy\BelongsToTenant;
 
 /**
@@ -24,11 +26,16 @@ use Miles\PlatformClient\Tenancy\BelongsToTenant;
  * @property string|null $supplier_id
  * @property string|null $cost_centre_id
  * @property string|null $project_id
+ * @property string|null $staff_member_id who an advance is for (App\Finance\Advances)
  * @property int $amount_minor in the payment's currency
  * @property string|null $currency null: the books'
  * @property int $books_minor in the books' currency, which the approval limit is compared with
+ * @property int $approvals_required different approvers it needs, fixed when prepared
+ * @property string|null $corrects_id the returned request this one corrects
+ * @property-read PaymentRequest|null $corrects
+ * @property-read Collection<int, ApprovalStep> $approvalSteps
  * @property CarbonImmutable $pay_on
- * @property array{allocations?: array<string, int>, reference?: string|null, rate?: string|null, received_minor?: int|null, tax_return_id?: string, lines?: list<array{account_id: string, debit_minor: int, credit_minor: int, description: string|null, cost_centre_id: string|null, project_id: string|null}>, draft?: string|null, journal_id?: string, memo?: string, petty_cash_fund_id?: string, voucher_ids?: list<string>}|null $details
+ * @property array{approved_for?: string, over_budget?: list<array{account: string, costCentreId: string|null, budgetMinor: int, usedMinor: int, addingMinor: int, overMinor: int}>, allocations?: array<string, int>, reference?: string|null, rate?: string|null, received_minor?: int|null, tax_return_id?: string, lines?: list<array{account_id: string, debit_minor: int, credit_minor: int, description: string|null, cost_centre_id: string|null, project_id: string|null}>, draft?: string|null, journal_id?: string, memo?: string, petty_cash_fund_id?: string, voucher_ids?: list<string>, liquidate_by?: string|null, withholding_rate_id?: string}|null $details
  * @property array<string, mixed>|null $policy the approval rules in force when it was raised (PaymentPolicy::snapshot)
  * @property string $prepared_by
  * @property string|null $reviewed_by
@@ -93,6 +100,9 @@ class PaymentRequest extends Model
     /** Taken back by the person who prepared it. */
     public const WITHDRAWN = 'withdrawn';
 
+    /** Sent back to its preparer to correct: they raise it again (corrects_id), it is never edited. */
+    public const RETURNED = 'returned';
+
     /** Waiting for someone to decide or to pay. */
     public const OPEN = [self::PENDING_REVIEW, self::PENDING_APPROVAL, self::APPROVED];
 
@@ -111,6 +121,7 @@ class PaymentRequest extends Model
             'policy' => 'array',
             'amount_minor' => 'integer',
             'books_minor' => 'integer',
+            'approvals_required' => 'integer',
         ];
     }
 
@@ -144,6 +155,24 @@ class PaymentRequest extends Model
     public function costCentre(): BelongsTo
     {
         return $this->belongsTo(DimensionValue::class, 'cost_centre_id');
+    }
+
+    /**
+     * Its approval decisions, oldest first (App\Finance\ApprovalLevels).
+     *
+     * @return HasMany<ApprovalStep, $this>
+     */
+    public function approvalSteps(): HasMany
+    {
+        return $this->hasMany(ApprovalStep::class, 'subject_id')->where('subject_type', 'payment_request')->orderBy('created_at');
+    }
+
+    /**
+     * @return BelongsTo<PaymentRequest, $this>
+     */
+    public function corrects(): BelongsTo
+    {
+        return $this->belongsTo(PaymentRequest::class, 'corrects_id');
     }
 
     /**

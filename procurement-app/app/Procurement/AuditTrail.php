@@ -8,6 +8,7 @@ use App\Procurement\Models\ApprovalRule;
 use App\Procurement\Models\AuditEvent;
 use App\Procurement\Models\Award;
 use App\Procurement\Models\Committee;
+use App\Procurement\Models\FrameworkAgreement;
 use App\Procurement\Models\Plan;
 use App\Procurement\Models\PolicyProfile;
 use App\Procurement\Models\ProcurementCategory;
@@ -19,6 +20,7 @@ use App\Procurement\Models\SourcingEvent;
 use App\Procurement\Models\Supplier;
 use App\Procurement\Models\SupplierDocumentType;
 use App\Procurement\Models\SupplierInvoice;
+use App\Procurement\Models\SupplierPool;
 use Illuminate\Database\Eloquent\Model;
 use InvalidArgumentException;
 
@@ -66,6 +68,8 @@ final class AuditTrail
             $subject instanceof Committee => ['committee', $subject->name],
             $subject instanceof PolicyProfile => ['policy_profile', $subject->name],
             $subject instanceof ApprovalRule => ['approval_rule', $subject->getAttribute('name')],
+            $subject instanceof SupplierPool => ['pool', $subject->name],
+            $subject instanceof FrameworkAgreement => ['framework', $subject->number.' · '.$subject->title],
             $subject instanceof Workspace => ['settings', 'Procurement settings'],
             default => throw new InvalidArgumentException('Procurement does not audit '.$subject::class),
         };

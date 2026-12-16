@@ -10,6 +10,7 @@ use App\Finance\Balances;
 use App\Finance\Currencies;
 use App\Finance\Money;
 use App\Models\Account;
+use App\Models\DimensionValue;
 use App\Models\JournalLine;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -31,6 +32,7 @@ class AccountController extends Controller
         $totals = $balances->totals();
 
         return Inertia::render('accounts/index', [
+            'dimensionKinds' => array_map(fn (string $kind) => ['kind' => $kind, 'label' => DimensionValue::kindLabel($kind)], DimensionValue::enabledKinds()),
             'accounts' => Account::query()->orderBy('code')->get()->map(fn (Account $account) => [
                 'id' => $account->id,
                 'code' => $account->code,
@@ -43,8 +45,7 @@ class AccountController extends Controller
                 'description' => $account->description,
                 'cashFlow' => $account->cash_flow?->value,
                 'cashFlowLabel' => $account->cashFlowActivity()?->label(),
-                'requiresCostCentre' => $account->requires_cost_centre,
-                'requiresProject' => $account->requires_project,
+                'requires' => array_values(array_filter(DimensionValue::KINDS, $account->requires(...))),
                 'system' => $account->system_key !== null,
                 'active' => $account->active,
                 'balanceMinor' => $account->type->balance($totals[$account->id]['debits'] ?? 0, $totals[$account->id]['credits'] ?? 0),
@@ -159,7 +160,7 @@ class AccountController extends Controller
     }
 
     /**
-     * @return array{code: string, name: string, type: string, bank_kind: string|null, currency: string|null, bank_name: string|null, bank_account_number: string|null, description: string|null, cash_flow: string|null, requires_cost_centre: bool, requires_project: bool, active: bool}
+     * @return array<string, mixed>
      */
     private function validated(Request $request, ?Account $account = null): array
     {
@@ -173,8 +174,7 @@ class AccountController extends Controller
             'currency' => ['nullable', 'string', 'size:3', 'alpha'],
             'description' => ['nullable', 'string', 'max:255'],
             'cash_flow' => ['nullable', Rule::enum(CashFlowActivity::class)],
-            'requires_cost_centre' => ['sometimes', 'boolean'],
-            'requires_project' => ['sometimes', 'boolean'],
+            ...array_fill_keys(array_map(fn (string $kind) => "requires_{$kind}", DimensionValue::KINDS), ['sometimes', 'boolean']),
             'active' => ['sometimes', 'boolean'],
         ]);
         $balanceSheet = ! in_array($data['type'], [AccountType::Revenue->value, AccountType::Expense->value], true) && ($data['bank_kind'] ?? null) === null;
@@ -196,6 +196,12 @@ class AccountController extends Controller
             }
         }
 
+        // Only the kinds in use are on the form: a kind switched off keeps what it had.
+        $requires = [];
+        foreach (DimensionValue::enabledKinds() as $kind) {
+            $requires["requires_{$kind}"] = (bool) ($data["requires_{$kind}"] ?? false);
+        }
+
         return [
             'code' => $data['code'],
             'name' => $data['name'],
@@ -207,9 +213,7 @@ class AccountController extends Controller
             'description' => $data['description'] ?? null,
             // Only balance sheet accounts other than banks are classified.
             'cash_flow' => $balanceSheet ? ($data['cash_flow'] ?? null) : null,
-            'requires_cost_centre' => (bool) ($data['requires_cost_centre'] ?? false),
-            'requires_project' => (bool) ($data['requires_project'] ?? false),
             'active' => (bool) ($data['active'] ?? true),
-        ];
+        ] + $requires;
     }
 }

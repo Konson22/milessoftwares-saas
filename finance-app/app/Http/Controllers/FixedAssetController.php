@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Finance\FixedAssets;
 use App\Finance\Money;
 use App\Models\Account;
+use App\Models\AssetAdjustment;
 use App\Models\AssetCategory;
 use App\Models\Bill;
+use App\Models\DimensionValue;
 use App\Models\FixedAsset;
 use App\Models\Journal;
 use App\Models\JournalLine;
@@ -19,15 +21,23 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * The fixed asset register: adding assets, their schedules and disposal.
+ * The fixed asset register: adding assets, their schedules, impairment,
+ * revaluation, transfer and disposal.
  */
 class FixedAssetController extends Controller
 {
+    /** The dimensions an asset's depreciation is charged to. */
+    private const DIMENSIONS = [DimensionValue::COST_CENTRE, DimensionValue::PROJECT, DimensionValue::GRANT];
+
+    private const ASSIGNMENT = ['tag', 'location', 'custodian', 'cost_centre_id', 'project_id', 'grant_id'];
+
     public function index(): Response
     {
-        $assets = FixedAsset::query()->with('category')->withSum('depreciation', 'amount_minor')->orderBy('number')->get();
+        $assets = FixedAsset::query()->with(['category', 'adjustments'])->withSum('depreciation', 'amount_minor')->orderBy('number')->get();
         $categories = AssetCategory::query()->with(['assetAccount', 'accumulatedAccount'])->orderBy('name')->get();
-        $accumulated = fn (FixedAsset $asset) => $asset->opening_depreciation_minor + (int) $asset->getAttribute('depreciation_sum_amount_minor');
+        $depreciation = fn (FixedAsset $asset) => $asset->opening_depreciation_minor + (int) $asset->getAttribute('depreciation_sum_amount_minor');
+        // Depreciation and impairment, as the accumulated account holds them.
+        $accumulated = fn (FixedAsset $asset) => $depreciation($asset) + $asset->impairedMinor();
 
         return Inertia::render('fixed-assets/index', [
             'assets' => $assets->map(fn (FixedAsset $asset) => [
@@ -36,9 +46,9 @@ class FixedAssetController extends Controller
                 'name' => $asset->name,
                 'category' => $asset->category->name,
                 'acquiredOn' => $asset->acquired_on->toDateString(),
-                'costMinor' => $asset->cost_minor,
+                'costMinor' => $asset->cost_minor + $asset->revaluedMinor(),
                 'accumulatedMinor' => $accumulated($asset),
-                'valueMinor' => $asset->cost_minor - $accumulated($asset),
+                'valueMinor' => $asset->carryingMinor($depreciation($asset)),
                 'disposedOn' => $asset->disposed_on?->toDateString(),
             ]),
             'reconciliation' => $this->reconciliation($categories, $assets->reject(fn (FixedAsset $asset) => $asset->disposed()), $accumulated),
@@ -94,8 +104,12 @@ class FixedAssetController extends Controller
 
     public function show(FixedAsset $asset, FixedAssets $assets): Response
     {
-        $asset->load(['category.assetAccount', 'category.accumulatedAccount', 'category.expenseAccount', 'acquisitionJournal', 'bill']);
+        $asset->load(['category.assetAccount', 'category.accumulatedAccount', 'category.expenseAccount', 'acquisitionJournal', 'bill', 'adjustments.journal', 'costCentre', 'project', 'grant']);
         $accumulated = $asset->accumulated();
+        $names = DimensionValue::query()->whereIn('id', $asset->adjustments->flatMap(fn (AssetAdjustment $adjustment) => [...array_values($adjustment->before ?? []), ...array_values($adjustment->after ?? [])])->filter()->all())
+            ->get()->mapWithKeys(fn (DimensionValue $value) => [$value->id => $value->label()]);
+        $assignment = fn (?array $values) => $values === null ? null : collect(self::ASSIGNMENT)
+            ->mapWithKeys(fn (string $field) => [$field => isset($values[$field]) ? ($names[$values[$field]] ?? $values[$field]) : null])->all();
 
         return Inertia::render('fixed-assets/show', [
             'asset' => [
@@ -112,8 +126,24 @@ class FixedAssetController extends Controller
                 'costMinor' => $asset->cost_minor,
                 'residualMinor' => $asset->residual_minor,
                 'openingDepreciationMinor' => $asset->opening_depreciation_minor,
+                'revaluedMinor' => $asset->revaluedMinor(),
+                'impairedMinor' => $asset->impairedMinor(),
+                'surplusMinor' => (int) $asset->adjustments->sum('surplus_minor'),
                 'accumulatedMinor' => $accumulated,
-                'valueMinor' => $asset->cost_minor - $accumulated,
+                'valueMinor' => $asset->carryingMinor($accumulated),
+                'assignment' => [
+                    'tag' => $asset->tag,
+                    'location' => $asset->location,
+                    'custodian' => $asset->custodian,
+                    'cost_centre_id' => $asset->cost_centre_id,
+                    'project_id' => $asset->project_id,
+                    'grant_id' => $asset->grant_id,
+                    'labels' => array_filter([
+                        'cost_centre' => $asset->costCentre?->label(),
+                        'project' => $asset->project?->label(),
+                        'grant' => $asset->grant?->label(),
+                    ]),
+                ],
                 'method' => AssetCategory::methodLabel($asset->method),
                 'lifeMonths' => $asset->life_months,
                 'rate' => $asset->rate_bp === null ? null : AssetCategoryController::percent($asset->rate_bp),
@@ -124,9 +154,75 @@ class FixedAssetController extends Controller
                 'disposalJournalId' => $asset->disposal_journal_id,
             ],
             'schedule' => $assets->schedule($asset),
+            'adjustments' => $asset->adjustments->reverse()->values()->map(fn (AssetAdjustment $adjustment) => [
+                'id' => $adjustment->id,
+                'kind' => $adjustment->kind,
+                'adjustedOn' => $adjustment->adjusted_on->toDateString(),
+                'changeMinor' => $adjustment->change_minor,
+                'surplusMinor' => $adjustment->surplus_minor,
+                'lossMinor' => $adjustment->loss_minor,
+                'valueAfterMinor' => $adjustment->value_after_minor,
+                'before' => $assignment($adjustment->before),
+                'after' => $assignment($adjustment->after),
+                'reason' => $adjustment->reason,
+                'journal' => $adjustment->journal === null ? null : ['id' => $adjustment->journal->id, 'number' => $adjustment->journal->number],
+            ]),
+            'dimensions' => array_values(array_filter($this->dimensionOptions(), fn (array $kind) => in_array($kind['kind'], self::DIMENSIONS, true))),
             'banks' => $this->accountOptions(bank: true),
             'today' => CarbonImmutable::today()->toDateString(),
         ]);
+    }
+
+    public function revalue(Request $request, FixedAsset $asset, FixedAssets $assets): RedirectResponse
+    {
+        $data = $request->validate([
+            'kind' => ['required', Rule::in(AssetAdjustment::VALUATIONS)],
+            'adjusted_on' => ['required', 'date_format:Y-m-d'],
+            'value' => ['required', 'string', Money::rule()],
+            'reason' => ['required', 'string', 'max:1000'],
+        ]);
+
+        $assets->revalue($asset, (string) $data['kind'], CarbonImmutable::parse($data['adjusted_on']), Money::toMinor($data['value']), trim((string) $data['reason']), $this->user($request));
+
+        return back()->with('success', $data['kind'] === AssetAdjustment::IMPAIRMENT ? "Asset {$asset->number} impaired." : "Asset {$asset->number} revalued.");
+    }
+
+    public function transfer(Request $request, FixedAsset $asset, FixedAssets $assets): RedirectResponse
+    {
+        $rules = [
+            'transferred_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'tag' => ['nullable', 'string', 'max:64'],
+            'location' => ['nullable', 'string', 'max:255'],
+            'custodian' => ['nullable', 'string', 'max:255'],
+            'reason' => ['required', 'string', 'max:1000'],
+        ];
+        $enabled = DimensionValue::enabledKinds();
+        foreach (self::DIMENSIONS as $kind) {
+            if (in_array($kind, $enabled, true)) {
+                $rules[DimensionValue::column($kind)] = ['nullable', 'uuid', $this->dimensionRule($kind)];
+            }
+        }
+        $data = $request->validate($rules);
+
+        $text = fn (string $field) => ($value = trim((string) ($data[$field] ?? ''))) === '' ? null : $value;
+        // A kind the organization has switched off keeps what it had.
+        $dimension = function (string $kind) use ($data, $enabled, $asset): ?string {
+            $value = in_array($kind, $enabled, true) ? ($data[DimensionValue::column($kind)] ?? null) : $asset->getAttribute(DimensionValue::column($kind));
+
+            return is_string($value) && $value !== '' ? $value : null;
+        };
+        $assignment = [
+            'tag' => $text('tag'),
+            'location' => $text('location'),
+            'custodian' => $text('custodian'),
+            'cost_centre_id' => $dimension(DimensionValue::COST_CENTRE),
+            'project_id' => $dimension(DimensionValue::PROJECT),
+            'grant_id' => $dimension(DimensionValue::GRANT),
+        ];
+
+        $assets->transfer($asset, $assignment, CarbonImmutable::parse($data['transferred_on']), trim((string) $data['reason']), $this->user($request));
+
+        return back()->with('success', "Asset {$asset->number} moved.");
     }
 
     public function dispose(Request $request, FixedAsset $asset, FixedAssets $assets): RedirectResponse
@@ -171,7 +267,7 @@ class FixedAssetController extends Controller
                     'kind' => $kind,
                     // Accumulated depreciation is a credit balance: shown positive.
                     'ledgerMinor' => $kind === 'asset' ? $balance : -$balance,
-                    'registerMinor' => $kind === 'asset' ? (int) $assets->sum('cost_minor') : (int) $assets->sum(fn (FixedAsset $asset) => $accumulated($asset)),
+                    'registerMinor' => $kind === 'asset' ? (int) $assets->sum(fn (FixedAsset $asset) => $asset->cost_minor + $asset->revaluedMinor()) : (int) $assets->sum(fn (FixedAsset $asset) => $accumulated($asset)),
                 ];
             }
         }

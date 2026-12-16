@@ -3,11 +3,14 @@
 namespace App\Finance;
 
 use App\Models\Account;
+use App\Models\BankClearedLine;
+use App\Models\BankMatchGroup;
 use App\Models\BankRule;
 use App\Models\BankStatement;
 use App\Models\BankStatementLine;
 use App\Models\JournalLine;
 use App\Models\User;
+use App\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -17,8 +20,15 @@ use Illuminate\Validation\ValidationException;
 /**
  * Bank reconciliation: statements imported per bank account, each line
  * matched to the one ledger line it clears (same account, same signed
- * amount), and the statement reconciled when every line is matched and its
- * lines add up from its opening to its closing balance.
+ * amount), or several statement and ledger lines matched together in a
+ * group when their totals agree, and the statement reconciled when every
+ * line is matched and its lines add up from its opening to its closing
+ * balance. A ledger line is cleared at most once, either way.
+ *
+ * A line nothing in the ledger matches is entered in the books (an
+ * adjustment: bank charges, interest). While the organization has
+ * adjustment approval on, that is first proposed, and someone else holding
+ * finance.journals.approve posts or rejects it; all of it audited.
  *
  * Statements follow each other: one opens with the previous one's closing
  * balance, and lines dated on or before the previous one's end are skipped
@@ -33,10 +43,35 @@ class Reconciliation
     /** Days either side within which a single candidate is matched automatically. */
     public const AUTO_DAYS = 3;
 
+    public const APPROVE_PERMISSION = 'finance.journals.approve';
+
     public function __construct(
         private readonly Banking $banking,
         private readonly PaymentPolicy $payments,
+        private readonly Audit $audit,
     ) {}
+
+    public function adjustmentApproval(): bool
+    {
+        return Workspace::current()->bank_adjustment_approval ?? false;
+    }
+
+    /**
+     * Adjustment approval on or off (finance.approvals.configure), audited.
+     *
+     * @throws ValidationException before the workspace is provisioned
+     */
+    public function configureAdjustmentApproval(bool $on): Workspace
+    {
+        return DB::transaction(function () use ($on) {
+            $workspace = Workspace::query()->lockForUpdate()->first() ?? throw ValidationException::withMessages(['bank_adjustment_approval' => 'This organization is not set up yet.']);
+            $before = ['bank_adjustment_approval' => $workspace->bank_adjustment_approval];
+            $workspace->forceFill(['bank_adjustment_approval' => $on])->save();
+            $this->audit->record('approval_rules.bank_adjustment_approval_changed', $workspace, $before, ['bank_adjustment_approval' => $on]);
+
+            return $workspace;
+        });
+    }
 
     /**
      * @param  list<array{date: CarbonImmutable, description: string, reference: string|null, amount: int}>  $rows
@@ -133,16 +168,17 @@ class Reconciliation
             $locked = $this->openLine($line);
             $journalLine = JournalLine::query()->whereKey($journalLine->id)->lockForUpdate()->firstOrFail();
 
-            if ($locked->journal_line_id !== null) {
+            if ($locked->matched()) {
                 throw ValidationException::withMessages(['line' => 'This line is already matched; unmatch it first.']);
             }
             if ($journalLine->account_id !== $locked->account_id || $journalLine->debit_minor - $journalLine->credit_minor !== $locked->amount_minor) {
                 throw ValidationException::withMessages(['line' => 'Match a ledger line on the same account for the same amount.']);
             }
-            if (BankStatementLine::query()->where('journal_line_id', $journalLine->id)->exists()) {
+            if ($this->cleared([$journalLine->id])) {
                 throw ValidationException::withMessages(['line' => 'That ledger line is already cleared by another statement line.']);
             }
 
+            $this->dropProposal($locked, $by);
             $locked->forceFill(['journal_line_id' => $journalLine->id, 'matched_at' => now(), 'matched_by' => $by->id])->save();
 
             return $locked;
@@ -150,12 +186,68 @@ class Reconciliation
     }
 
     /**
+     * Matches statement lines of one open statement and ledger lines of its
+     * bank account together, when their totals agree: one deposit for
+     * several receipts, one payment the bank split, or several of each.
+     *
+     * @param  list<string>  $lineIds  statement lines
+     * @param  list<string>  $journalLineIds  ledger lines
+     *
+     * @throws ValidationException
+     */
+    public function matchGroup(BankStatement $statement, array $lineIds, array $journalLineIds, User $by): BankMatchGroup
+    {
+        return DB::transaction(function () use ($statement, $lineIds, $journalLineIds, $by) {
+            $locked = $this->openStatement($statement);
+            $lines = BankStatementLine::query()->where('bank_statement_id', $locked->id)->whereIn('id', array_unique($lineIds))->lockForUpdate()->get();
+            $ledger = JournalLine::query()->where('account_id', $locked->account_id)->whereIn('id', array_unique($journalLineIds))->lockForUpdate()->get();
+            if ($lines->count() !== count(array_unique($lineIds)) || $ledger->count() !== count(array_unique($journalLineIds))) {
+                throw ValidationException::withMessages(['group' => 'Choose lines of this statement and ledger lines of its bank account.']);
+            }
+            if ($lines->isEmpty() || $ledger->isEmpty() || $lines->count() + $ledger->count() < 3) {
+                throw ValidationException::withMessages(['group' => 'Choose several lines on one side and at least one on the other; a single pair is matched on its own.']);
+            }
+            if ($lines->contains(fn (BankStatementLine $line) => $line->matched())) {
+                throw ValidationException::withMessages(['group' => 'A chosen statement line is already matched.']);
+            }
+            if ($this->cleared(array_values($ledger->pluck('id')->map(fn ($id) => (string) $id)->all()))) {
+                throw ValidationException::withMessages(['group' => 'A chosen ledger line is already cleared.']);
+            }
+            $bankSide = (int) $lines->sum('amount_minor');
+            $bookSide = (int) $ledger->sum(fn (JournalLine $line) => $line->debit_minor - $line->credit_minor);
+            if ($bankSide !== $bookSide) {
+                throw ValidationException::withMessages(['group' => 'The statement lines come to '.Money::toMajor($bankSide).' and the ledger lines to '.Money::toMajor($bookSide).': they must agree.']);
+            }
+
+            $group = BankMatchGroup::query()->create(['bank_statement_id' => $locked->id, 'account_id' => $locked->account_id, 'matched_by' => $by->id, 'matched_at' => now()]);
+            foreach ($ledger as $journalLine) {
+                BankClearedLine::query()->create(['bank_match_group_id' => $group->id, 'journal_line_id' => $journalLine->id]);
+            }
+            foreach ($lines as $line) {
+                $this->dropProposal($line, $by);
+                $line->forceFill(['bank_match_group_id' => $group->id, 'matched_at' => now(), 'matched_by' => $by->id])->save();
+            }
+
+            return $group;
+        });
+    }
+
+    /**
+     * Unmatches a line; a line in a group takes its whole group apart.
+     *
      * @throws ValidationException when the statement is reconciled
      */
     public function unmatch(BankStatementLine $line): BankStatementLine
     {
         return DB::transaction(function () use ($line) {
             $locked = $this->openLine($line);
+            if ($locked->bank_match_group_id !== null) {
+                $groupId = $locked->bank_match_group_id;
+                BankStatementLine::query()->where('bank_match_group_id', $groupId)->update(['bank_match_group_id' => null, 'matched_at' => null, 'matched_by' => null]);
+                BankMatchGroup::query()->whereKey($groupId)->delete();
+
+                return $locked->refresh();
+            }
             $locked->forceFill(['journal_line_id' => null, 'matched_at' => null, 'matched_by' => null])->save();
 
             return $locked;
@@ -172,7 +264,7 @@ class Reconciliation
     {
         return DB::transaction(function () use ($line, $other, $memo, $by) {
             $locked = $this->openLine($line);
-            if ($locked->journal_line_id !== null) {
+            if ($locked->matched()) {
                 throw ValidationException::withMessages(['line' => 'This line is already matched.']);
             }
 
@@ -180,13 +272,115 @@ class Reconciliation
             if ($this->held($locked, $bank)) {
                 throw ValidationException::withMessages(['line' => 'Payments of this size need approval: raise a payment request or a journal, then match this line to it.']);
             }
-            $description = $memo ?? $locked->description;
-            $journal = $locked->amount_minor > 0
-                ? $this->banking->moneyIn($bank, $other, $locked->amount_minor, $locked->line_date, $description, $by)
-                : $this->banking->moneyOut($bank, $other, -$locked->amount_minor, $locked->line_date, $description, $by);
+            if ($this->adjustmentApproval()) {
+                if ($locked->adjustment_account_id !== null) {
+                    throw ValidationException::withMessages(['line' => 'An entry for this line is already waiting for approval.']);
+                }
+                $locked->forceFill(['adjustment_account_id' => $other->id, 'adjustment_memo' => $memo, 'adjustment_by' => $by->id, 'adjustment_at' => now()])->save();
+                $this->audit->record('bank.adjustment_proposed', $locked, null, $this->adjustmentTerms($locked, $other), $by);
 
-            return $this->match($locked, $journal->lines()->where('account_id', $bank->id)->sole(), $by);
+                return $locked;
+            }
+
+            return $this->post($locked, $bank, $other, $memo, $by);
         });
+    }
+
+    /**
+     * Posts a proposed adjustment and matches the line to it. Not by whoever
+     * proposed it.
+     *
+     * @throws ValidationException
+     */
+    public function approveAdjustment(BankStatementLine $line, User $by): BankStatementLine
+    {
+        return DB::transaction(function () use ($line, $by) {
+            $locked = $this->proposed($line, $by);
+            $bank = Account::query()->findOrFail($locked->account_id);
+            if ($this->held($locked, $bank)) {
+                throw ValidationException::withMessages(['line' => 'Payments of this size need approval: raise a payment request or a journal, then match this line to it.']);
+            }
+            $other = Account::query()->findOrFail($locked->adjustment_account_id);
+            $terms = $this->adjustmentTerms($locked, $other) + ['proposed_by' => $locked->adjustment_by];
+            $memo = $locked->adjustment_memo;
+            $locked->forceFill(['adjustment_account_id' => null, 'adjustment_memo' => null, 'adjustment_by' => null, 'adjustment_at' => null])->save();
+            $matched = $this->post($locked, $bank, $other, $memo, $by);
+            $this->audit->record('bank.adjustment_approved', $matched, null, $terms + ['journal' => $matched->journalLine?->journal->number], $by);
+
+            return $matched;
+        });
+    }
+
+    /**
+     * @throws ValidationException
+     */
+    public function rejectAdjustment(BankStatementLine $line, string $note, User $by): BankStatementLine
+    {
+        return DB::transaction(function () use ($line, $note, $by) {
+            $locked = $this->proposed($line, $by);
+            $terms = $this->adjustmentTerms($locked, Account::query()->findOrFail($locked->adjustment_account_id)) + ['proposed_by' => $locked->adjustment_by, 'note' => $note];
+            $locked->forceFill(['adjustment_account_id' => null, 'adjustment_memo' => null, 'adjustment_by' => null, 'adjustment_at' => null])->save();
+            $this->audit->record('bank.adjustment_rejected', $locked, null, $terms, $by);
+
+            return $locked;
+        });
+    }
+
+    private function post(BankStatementLine $locked, Account $bank, Account $other, ?string $memo, User $by): BankStatementLine
+    {
+        $description = $memo ?? $locked->description;
+        $journal = $locked->amount_minor > 0
+            ? $this->banking->moneyIn($bank, $other, $locked->amount_minor, $locked->line_date, $description, $by)
+            : $this->banking->moneyOut($bank, $other, -$locked->amount_minor, $locked->line_date, $description, $by);
+
+        return $this->match($locked, $journal->lines()->where('account_id', $bank->id)->sole(), $by);
+    }
+
+    /**
+     * @throws ValidationException
+     */
+    private function proposed(BankStatementLine $line, User $by): BankStatementLine
+    {
+        $locked = $this->openLine($line);
+        if ($locked->adjustment_account_id === null || $locked->matched()) {
+            throw ValidationException::withMessages(['line' => 'No entry is waiting for approval on this line.']);
+        }
+        if ($locked->adjustment_by === $by->id) {
+            throw ValidationException::withMessages(['line' => 'You proposed this entry: someone else approves it.']);
+        }
+
+        return $locked;
+    }
+
+    /**
+     * A waiting proposal ends when the line is matched another way.
+     */
+    private function dropProposal(BankStatementLine $line, User $by): void
+    {
+        if ($line->adjustment_account_id === null) {
+            return;
+        }
+        $this->audit->record('bank.adjustment_withdrawn', $line, null, ['account_id' => $line->adjustment_account_id, 'amount_minor' => $line->amount_minor, 'proposed_by' => $line->adjustment_by], $by);
+        $line->forceFill(['adjustment_account_id' => null, 'adjustment_memo' => null, 'adjustment_by' => null, 'adjustment_at' => null]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function adjustmentTerms(BankStatementLine $line, Account $other): array
+    {
+        return ['date' => $line->line_date->toDateString(), 'description' => $line->description, 'amount_minor' => $line->amount_minor, 'account' => $other->label(), 'memo' => $line->adjustment_memo];
+    }
+
+    /**
+     * Whether any of these ledger lines is cleared already, alone or in a group.
+     *
+     * @param  list<string>  $journalLineIds
+     */
+    private function cleared(array $journalLineIds): bool
+    {
+        return BankStatementLine::query()->whereIn('journal_line_id', $journalLineIds)->exists()
+            || BankClearedLine::query()->whereIn('journal_line_id', $journalLineIds)->exists();
     }
 
     /**
@@ -204,7 +398,7 @@ class Reconciliation
             $matched = 0;
             $entered = 0;
 
-            foreach ($statement->lines()->whereNull('journal_line_id')->get() as $line) {
+            foreach ($statement->lines()->unmatched()->whereNull('adjustment_account_id')->get() as $line) {
                 $near = $this->candidates($line, self::AUTO_DAYS, 2);
                 if ($near->count() === 1) {
                     $this->match($line, $near->first(), $by);
@@ -236,7 +430,7 @@ class Reconciliation
         return DB::transaction(function () use ($statement, $by) {
             $locked = $this->openStatement($statement);
 
-            $unmatched = $locked->lines()->whereNull('journal_line_id')->count();
+            $unmatched = $locked->lines()->unmatched()->count();
             if ($unmatched > 0) {
                 throw ValidationException::withMessages(['statement' => "{$unmatched} ".($unmatched === 1 ? 'line is' : 'lines are').' not matched yet.']);
             }
@@ -324,6 +518,13 @@ class Reconciliation
             ->where('account_id', $statement->account_id)
             ->whereDate('line_date', '<=', $end)
             ->select('journal_line_id');
+        // Ledger lines cleared by groups of statements up to this one.
+        $groupedBy = BankClearedLine::query()
+            ->join('bank_match_groups', 'bank_match_groups.id', '=', 'bank_cleared_lines.bank_match_group_id')
+            ->join('bank_statements', 'bank_statements.id', '=', 'bank_match_groups.bank_statement_id')
+            ->where('bank_match_groups.account_id', $statement->account_id)
+            ->whereDate('bank_statements.ends_on', '<=', $end)
+            ->select('bank_cleared_lines.journal_line_id');
 
         $uncleared = JournalLine::query()
             ->join('journals', 'journals.id', '=', 'journal_lines.journal_id')
@@ -331,6 +532,7 @@ class Reconciliation
             ->whereDate('journals.entry_date', '>=', $firstStart)
             ->whereDate('journals.entry_date', '<=', $end)
             ->whereNotIn('journal_lines.id', $clearedBy)
+            ->whereNotIn('journal_lines.id', $groupedBy)
             ->orderBy('journals.entry_date')
             ->orderBy('journals.number')
             ->select('journal_lines.*', 'journals.number', 'journals.entry_date', 'journals.memo')
@@ -342,7 +544,13 @@ class Reconciliation
             ->where('bank_statement_lines.account_id', $statement->account_id)
             ->whereDate('bank_statement_lines.line_date', '<=', $end)
             ->whereDate('journals.entry_date', '>', $end)
-            ->sum('bank_statement_lines.amount_minor');
+            ->sum('bank_statement_lines.amount_minor')
+            // In a group: each ledger line dated later is in the bank, not yet in the books.
+            + (int) JournalLine::query()
+                ->join('journals', 'journals.id', '=', 'journal_lines.journal_id')
+                ->whereIn('journal_lines.id', $groupedBy)
+                ->whereDate('journals.entry_date', '>', $end)
+                ->sum(DB::raw('journal_lines.debit_minor - journal_lines.credit_minor'));
 
         $deposits = (int) $uncleared->sum('debit_minor');
         $payments = (int) $uncleared->sum('credit_minor');
@@ -379,6 +587,22 @@ class Reconciliation
             && $this->payments->holdsDirect($this->payments->booksAmount(-$line->amount_minor, $bank->currency, $line->line_date));
     }
 
+    /**
+     * Ledger lines of the statement's account not cleared yet, dated within
+     * SUGGEST_DAYS of the statement, earliest first.
+     *
+     * @return Collection<int, JournalLine>
+     */
+    public function unclearedAround(BankStatement $statement, int $limit = 300): Collection
+    {
+        return $this->uncleared($statement->account_id)
+            ->whereDate('journals.entry_date', '>=', $statement->starts_on->subDays(self::SUGGEST_DAYS))
+            ->whereDate('journals.entry_date', '<=', $statement->ends_on->addDays(self::SUGGEST_DAYS))
+            ->orderBy('journals.entry_date')->orderBy('journals.number')
+            ->limit($limit)
+            ->get();
+    }
+
     public function latest(Account $bank): ?BankStatement
     {
         return BankStatement::query()->where('account_id', $bank->id)->orderByDesc('ends_on')->first();
@@ -395,6 +619,7 @@ class Reconciliation
             ->join('journals', 'journals.id', '=', 'journal_lines.journal_id')
             ->where('journal_lines.account_id', $accountId)
             ->whereNotIn('journal_lines.id', BankStatementLine::query()->whereNotNull('journal_line_id')->select('journal_line_id'))
+            ->whereNotIn('journal_lines.id', BankClearedLine::query()->select('journal_line_id'))
             ->select('journal_lines.*', 'journals.number', 'journals.entry_date', 'journals.memo', 'journals.source_app');
     }
 

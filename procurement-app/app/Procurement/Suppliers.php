@@ -3,6 +3,7 @@
 namespace App\Procurement;
 
 use App\Models\User;
+use App\Models\Workspace;
 use App\Procurement\Models\Supplier;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -93,6 +94,20 @@ final class Suppliers
         }
         if (! $supplier->isActive()) {
             throw ValidationException::withMessages([$field => "{$supplier->name} is {$supplier->status}: nothing new can be placed with them."]);
+        }
+
+        return $supplier;
+    }
+
+    /**
+     * An active supplier that may compete (ADR-0044): when the organization
+     * requires qualification, also qualified and in date.
+     */
+    public static function competing(string $id, string $field = 'supplier_id'): Supplier
+    {
+        $supplier = self::active($id, $field);
+        if (Workspace::settings()->require_qualification && ! $supplier->isQualified()) {
+            throw ValidationException::withMessages([$field => "{$supplier->name} is not qualified ({$supplier->qualification}): only qualified suppliers compete here."]);
         }
 
         return $supplier;

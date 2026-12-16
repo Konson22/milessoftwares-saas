@@ -1,7 +1,7 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { ReceiptText, Search } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { PageHeader } from '@miles/ui/components/page-header';
+import { PageHeader } from '@/components/page-header';
 import { Panel, PanelBody } from '@miles/ui/components/panel';
 import { Button } from '@miles/ui/components/ui/button';
 import { Input } from '@miles/ui/components/ui/input';
@@ -68,43 +68,31 @@ export default function Receipts({
                         </div>
                     ) : (
                         <div className="overflow-x-auto">
-                            <table className="w-full text-sm">
-                                <thead className="border-b bg-muted text-xs text-muted-foreground">
+                            <table className="data-table">
+                                <thead>
                                     <tr>
-                                        <th className="px-3 py-2 text-left font-medium">
-                                            Receipt
-                                        </th>
-                                        <th className="px-3 py-2 text-left font-medium">
-                                            Date
-                                        </th>
-                                        <th className="px-3 py-2 text-left font-medium">
-                                            Customer
-                                        </th>
-                                        <th className="px-3 py-2 text-left font-medium">
-                                            For
-                                        </th>
-                                        <th className="px-3 py-2 text-left font-medium">
-                                            Method
-                                        </th>
-                                        <th className="px-3 py-2 text-right font-medium">
-                                            Amount
-                                        </th>
-                                        <th className="px-3 py-2" />
+                                        <th className="text-left">Receipt</th>
+                                        <th className="text-left">Date</th>
+                                        <th className="text-left">Customer</th>
+                                        <th className="text-left">For</th>
+                                        <th className="text-left">Method</th>
+                                        <th className="text-right">Amount</th>
+                                        <th />
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {receipts.data.map((row) => (
                                         <tr
                                             key={row.id}
-                                            className="border-b last:border-0 hover:bg-muted"
+                                            className="hover:bg-muted"
                                         >
-                                            <td className="px-3 py-2 font-medium">
+                                            <td className="font-medium">
                                                 {row.number ?? '—'}
                                             </td>
-                                            <td className="px-3 py-2 whitespace-nowrap">
+                                            <td className="whitespace-nowrap">
                                                 {shortDate(row.at)}
                                             </td>
-                                            <td className="px-3 py-2">
+                                            <td>
                                                 <Link
                                                     href={customerPage(
                                                         row.customerId,
@@ -114,7 +102,7 @@ export default function Receipts({
                                                     {row.customerName}
                                                 </Link>
                                             </td>
-                                            <td className="px-3 py-2">
+                                            <td>
                                                 {row.invoice ? (
                                                     <Link
                                                         href={show(
@@ -130,16 +118,16 @@ export default function Receipts({
                                                     </span>
                                                 )}
                                             </td>
-                                            <td className="px-3 py-2 capitalize">
+                                            <td className="capitalize">
                                                 {methodLabel(row.method)}
                                             </td>
-                                            <td className="px-3 py-2 text-right tabular-nums">
+                                            <td className="text-right tabular-nums">
                                                 {formatMoney(
                                                     row.amountMinor,
                                                     row.currency,
                                                 )}
                                             </td>
-                                            <td className="px-3 py-2 text-right whitespace-nowrap">
+                                            <td className="text-right whitespace-nowrap">
                                                 <a
                                                     href={print.url(row.id)}
                                                     target="_blank"

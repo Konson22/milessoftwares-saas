@@ -1,4 +1,4 @@
-import { Head, Link, router } from "@inertiajs/react";
+import { Head, Link, router } from '@inertiajs/react';
 import {
     AlertTriangle,
     ArrowRight,
@@ -9,8 +9,8 @@ import {
     PencilLine,
     Receipt,
     RefreshCw,
-} from "lucide-react";
-import { useState, type ReactNode } from "react";
+} from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import {
     Bar,
     BarChart,
@@ -19,22 +19,22 @@ import {
     Tooltip,
     XAxis,
     YAxis,
-} from "recharts";
-import { PageHeader } from "@miles/ui/components/page-header";
-import { Panel, PanelBody, PanelHeader } from "@miles/ui/components/panel";
-import { StatusBadge } from "@miles/ui/components/status-badge";
-import { Button } from "@miles/ui/components/ui/button";
-import { Input } from "@miles/ui/components/ui/input";
-import { cn } from "@miles/ui/lib/utils";
-import { index } from "@/routes/readings";
-import { show } from "@/routes/shifts";
+} from 'recharts';
+import { PageHeader } from '@/components/page-header';
+import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
+import { StatusBadge } from '@/components/status-badge';
+import { Button } from '@miles/ui/components/ui/button';
+import { Input } from '@miles/ui/components/ui/input';
+import { cn } from '@miles/ui/lib/utils';
+import { index } from '@/routes/readings';
+import { show } from '@/routes/shifts';
 import {
     Empty,
     gradeColors,
     Legend,
     shortDate,
     ViewToggle,
-} from "../overview/charts";
+} from '../overview/charts';
 
 type Meter = {
     id: string;
@@ -92,13 +92,13 @@ type Page<T> = {
 
 const STATUS: Record<
     string,
-    { label: string; tone: "info" | "warning" | "success" | "danger" }
+    { label: string; tone: 'info' | 'warning' | 'success' | 'danger' }
 > = {
-    open: { label: "Open", tone: "info" },
-    closing_submitted: { label: "Submitted", tone: "warning" },
-    under_review: { label: "Under review", tone: "warning" },
-    approved: { label: "Approved", tone: "success" },
-    rejected: { label: "Rejected", tone: "danger" },
+    open: { label: 'Open', tone: 'info' },
+    closing_submitted: { label: 'Submitted', tone: 'warning' },
+    under_review: { label: 'Under review', tone: 'warning' },
+    approved: { label: 'Approved', tone: 'success' },
+    rejected: { label: 'Rejected', tone: 'danger' },
 };
 
 export default function Readings({
@@ -130,7 +130,7 @@ export default function Readings({
     days: Day[];
     shifts: Page<ShiftRow>;
 }) {
-    const colors = gradeColors(meters.map((meter) => meter.product ?? ""));
+    const colors = gradeColors(meters.map((meter) => meter.product ?? ''));
 
     const go = (change: { from?: string; to?: string; nozzle?: string }) => {
         const query = { from, to, nozzle, ...change };
@@ -143,7 +143,7 @@ export default function Readings({
         );
     };
     const back = (count: number) => {
-        const [y, m, d] = today.split("-").map(Number);
+        const [y, m, d] = today.split('-').map(Number);
         go({
             from: new Date(Date.UTC(y, m - 1, d - count + 1))
                 .toISOString()
@@ -169,7 +169,7 @@ export default function Readings({
                     description={
                         openShift
                             ? `Last reading per nozzle. Shift ${openShift.number} is open: litres sold on it so far are shown under each meter.`
-                            : "Last reading per nozzle. No shift is open."
+                            : 'Last reading per nozzle. No shift is open.'
                     }
                     actions={
                         openShift ? (
@@ -194,7 +194,7 @@ export default function Readings({
                                 <MeterCard
                                     key={meter.id}
                                     meter={meter}
-                                    color={colors[meter.product ?? ""]}
+                                    color={colors[meter.product ?? '']}
                                 />
                             ))}
                         </div>
@@ -250,8 +250,8 @@ export default function Readings({
                     value={nozzle}
                     onChange={(event) => go({ nozzle: event.target.value })}
                     className={cn(
-                        "h-8 border bg-background px-2 text-sm",
-                        nozzle && "border-primary text-primary",
+                        'h-8 border bg-background px-2 text-sm',
+                        nozzle && 'border-primary text-primary',
                     )}
                 >
                     <option value="">All nozzles</option>
@@ -292,10 +292,10 @@ export default function Readings({
                     value={signedLitres(summary.varianceMilli)}
                     note={
                         summary.varianceMilli === 0
-                            ? "Every litre accounted for"
+                            ? 'Every litre accounted for'
                             : summary.varianceMilli > 0
-                              ? "Moved but not sold"
-                              : "Sold more than metered"
+                              ? 'Moved but not sold'
+                              : 'Sold more than metered'
                     }
                     bad={summary.varianceMilli !== 0}
                     good={summary.varianceMilli === 0}
@@ -305,7 +305,7 @@ export default function Readings({
                     label="Closing missing"
                     value={String(summary.missing)}
                     note={
-                        summary.missing > 0 ? "Open or unsubmitted" : "All read"
+                        summary.missing > 0 ? 'Open or unsubmitted' : 'All read'
                     }
                     warn={summary.missing > 0}
                 />
@@ -351,7 +351,7 @@ export default function Readings({
                 <div className="mt-3 flex items-center justify-end gap-2 text-xs text-muted-foreground">
                     <PageLink href={shifts.prev_page_url}>Newer</PageLink>
                     <span className="tabular-nums">
-                        Page {shifts.current_page} of {shifts.last_page} ·{" "}
+                        Page {shifts.current_page} of {shifts.last_page} ·{' '}
                         {shifts.total} shifts
                     </span>
                     <PageLink href={shifts.next_page_url}>Older</PageLink>
@@ -363,23 +363,23 @@ export default function Readings({
 
 /** One nozzle's meter: the totalizer as a counter, its grade and pump. */
 function MeterCard({ meter, color }: { meter: Meter; color?: string }) {
-    const off = meter.status !== "active";
+    const off = meter.status !== 'active';
 
     return (
-        <div className={cn("border p-3", off && "opacity-60")}>
+        <div className={cn('border p-3', off && 'opacity-60')}>
             <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                     <p className="flex items-center gap-2 text-sm font-semibold">
                         <span
                             className="size-2.5 shrink-0 rounded-sm"
-                            style={{ background: color ?? "var(--viz-axis)" }}
+                            style={{ background: color ?? 'var(--viz-axis)' }}
                             aria-hidden
                         />
                         {meter.code}
                     </p>
                     <p className="truncate text-xs text-muted-foreground">
                         {meter.product}
-                        {meter.pump ? ` · ${meter.pump}` : ""}
+                        {meter.pump ? ` · ${meter.pump}` : ''}
                     </p>
                 </div>
                 {off && (
@@ -388,7 +388,7 @@ function MeterCard({ meter, color }: { meter: Meter; color?: string }) {
             </div>
             <p className="mt-3 rounded-sm bg-foreground px-2 py-1.5 text-right font-mono text-lg tracking-wider text-background tabular-nums">
                 {meter.reading === null
-                    ? "—"
+                    ? '—'
                     : Number(meter.reading).toLocaleString(undefined, {
                           minimumFractionDigits: 3,
                       })}
@@ -396,8 +396,8 @@ function MeterCard({ meter, color }: { meter: Meter; color?: string }) {
             <p className="mt-1.5 flex justify-between gap-2 text-xs text-muted-foreground">
                 <span>
                     {meter.readAt
-                        ? `${meter.kind === "closing" ? "Closed" : "Opened"} ${when(meter.readAt)}`
-                        : "Never read"}
+                        ? `${meter.kind === 'closing' ? 'Closed' : 'Opened'} ${when(meter.readAt)}`
+                        : 'Never read'}
                 </span>
                 {meter.soldThisShift !== null && (
                     <span className="font-medium text-foreground tabular-nums">
@@ -425,40 +425,32 @@ function DayChart({ days }: { days: Day[] }) {
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <Legend
                     items={[
-                        { name: "Recorded as sales", color: "var(--viz-1)" },
-                        { name: "Not explained", color: "var(--viz-bad)" },
+                        { name: 'Recorded as sales', color: 'var(--viz-1)' },
+                        { name: 'Not explained', color: 'var(--viz-bad)' },
                     ]}
                 />
                 <ViewToggle table={table} onChange={setTable} />
             </div>
             {table ? (
                 <div className="max-h-64 overflow-auto">
-                    <table className="w-full text-right text-sm tabular-nums">
-                        <thead className="sticky top-0 bg-card text-xs text-muted-foreground">
+                    <table className="data-table text-right tabular-nums">
+                        <thead className="sticky top-0">
                             <tr>
-                                <th className="py-1.5 text-left font-medium">
-                                    Day
-                                </th>
-                                <th className="py-1.5 font-medium">Metered</th>
-                                <th className="py-1.5 font-medium">Sold</th>
-                                <th className="py-1.5 font-medium">
-                                    Not explained
-                                </th>
+                                <th className="text-left">Day</th>
+                                <th>Metered</th>
+                                <th>Sold</th>
+                                <th>Not explained</th>
                             </tr>
                         </thead>
                         <tbody>
                             {[...days].reverse().map((day) => (
-                                <tr key={day.date} className="border-t">
-                                    <td className="py-1.5 text-left">
+                                <tr key={day.date}>
+                                    <td className="text-left">
                                         {shortDate(day.date)}
                                     </td>
-                                    <td className="py-1.5">
-                                        {litres(day.meteredMilli / 1000)} L
-                                    </td>
-                                    <td className="py-1.5">
-                                        {litres(day.soldMilli / 1000)} L
-                                    </td>
-                                    <td className="py-1.5">
+                                    <td>{litres(day.meteredMilli / 1000)} L</td>
+                                    <td>{litres(day.soldMilli / 1000)} L</td>
+                                    <td>
                                         <Variance milli={day.varianceMilli} />
                                     </td>
                                 </tr>
@@ -487,23 +479,23 @@ function DayChart({ days }: { days: Day[] }) {
                                 tickFormatter={shortDate}
                                 minTickGap={24}
                                 stroke="var(--viz-grid)"
-                                tick={{ fill: "var(--viz-axis)", fontSize: 11 }}
+                                tick={{ fill: 'var(--viz-axis)', fontSize: 11 }}
                                 tickLine={false}
                             />
                             <YAxis
                                 tickFormatter={(value: number) =>
                                     new Intl.NumberFormat(undefined, {
-                                        notation: "compact",
+                                        notation: 'compact',
                                         maximumFractionDigits: 1,
                                     }).format(value)
                                 }
                                 width={44}
                                 axisLine={false}
                                 tickLine={false}
-                                tick={{ fill: "var(--viz-axis)", fontSize: 11 }}
+                                tick={{ fill: 'var(--viz-axis)', fontSize: 11 }}
                             />
                             <Tooltip
-                                cursor={{ fill: "var(--muted)", opacity: 0.6 }}
+                                cursor={{ fill: 'var(--muted)', opacity: 0.6 }}
                                 content={({ active, payload }) => {
                                     const day = payload?.[0]?.payload as
                                         Day | undefined;
@@ -570,7 +562,7 @@ function ShiftBlock({
 }) {
     const status = STATUS[shift.status] ?? {
         label: shift.status,
-        tone: "info" as const,
+        tone: 'info' as const,
     };
     const off = shift.lines.filter(
         (line) => line.varianceMilli !== null && line.varianceMilli !== 0,
@@ -588,14 +580,14 @@ function ShiftBlock({
                     </Link>
                     <span className="text-sm text-muted-foreground">
                         {longDate(shift.businessDate)}
-                        {shift.schedule ? ` · ${shift.schedule}` : ""}
+                        {shift.schedule ? ` · ${shift.schedule}` : ''}
                     </span>
                     <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
                 </div>
                 <span
                     className={cn(
-                        "flex items-center gap-1 text-xs",
-                        off > 0 ? "text-red-700" : "text-emerald-700",
+                        'flex items-center gap-1 text-xs',
+                        off > 0 ? 'text-red-700' : 'text-emerald-700',
                     )}
                 >
                     {off > 0 ? (
@@ -604,13 +596,13 @@ function ShiftBlock({
                         <CircleCheck className="size-3.5" aria-hidden />
                     )}
                     {off > 0
-                        ? `${off} nozzle${off === 1 ? "" : "s"} not balanced`
-                        : "Balanced"}
+                        ? `${off} nozzle${off === 1 ? '' : 's'} not balanced`
+                        : 'Balanced'}
                 </span>
             </div>
             <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                    <thead className="bg-muted/40 text-xs text-muted-foreground">
+                <table className="data-table">
+                    <thead>
                         <tr>
                             <Th>Nozzle</Th>
                             <Th right>Opening</Th>
@@ -623,7 +615,7 @@ function ShiftBlock({
                     </thead>
                     <tbody>
                         {shift.lines.map((line) => (
-                            <tr key={line.nozzleId} className="border-t">
+                            <tr key={line.nozzleId}>
                                 <Td>
                                     <span className="flex items-center gap-2">
                                         <span
@@ -631,8 +623,8 @@ function ShiftBlock({
                                             style={{
                                                 background:
                                                     colors[
-                                                        line.product ?? ""
-                                                    ] ?? "var(--viz-axis)",
+                                                        line.product ?? ''
+                                                    ] ?? 'var(--viz-axis)',
                                             }}
                                             aria-hidden
                                         />
@@ -682,14 +674,14 @@ function ShiftBlock({
                                 </Td>
                                 <Td right>
                                     {line.metered === null
-                                        ? "—"
+                                        ? '—'
                                         : `${litres(line.metered)} L`}
                                 </Td>
                                 <Td right>{litres(line.sold)} L</Td>
                                 <Td right>
                                     {Number(line.tested) > 0
                                         ? `${litres(line.tested)} L`
-                                        : "—"}
+                                        : '—'}
                                 </Td>
                                 <Td right>
                                     <Variance milli={line.varianceMilli} />
@@ -743,19 +735,19 @@ function Pulse({
     good?: boolean;
 }) {
     const tone = bad
-        ? "text-red-700"
+        ? 'text-red-700'
         : warn
-          ? "text-amber-700"
+          ? 'text-amber-700'
           : good
-            ? "text-emerald-700"
-            : "text-muted-foreground";
+            ? 'text-emerald-700'
+            : 'text-muted-foreground';
 
     return (
         <div className="min-w-0 px-3 py-2.5">
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <Icon
                     className={cn(
-                        "size-3.5 shrink-0",
+                        'size-3.5 shrink-0',
                         (bad || warn || good) && tone,
                     )}
                     aria-hidden
@@ -765,7 +757,7 @@ function Pulse({
             <p className="mt-0.5 truncate text-lg font-semibold tabular-nums">
                 {value}
             </p>
-            {note && <p className={cn("truncate text-xs", tone)}>{note}</p>}
+            {note && <p className={cn('truncate text-xs', tone)}>{note}</p>}
         </div>
     );
 }
@@ -784,8 +776,8 @@ function TipRow({
     return (
         <p
             className={cn(
-                "flex items-center justify-between gap-4 tabular-nums",
-                strong && "mt-1 border-t pt-1 font-semibold",
+                'flex items-center justify-between gap-4 tabular-nums',
+                strong && 'mt-1 border-t pt-1 font-semibold',
             )}
         >
             <span className="flex items-center gap-1.5 font-normal text-muted-foreground">
@@ -814,7 +806,7 @@ function RangeButton({
 }) {
     return (
         <Button
-            variant={on ? "default" : "ghost"}
+            variant={on ? 'default' : 'ghost'}
             size="sm"
             aria-pressed={on}
             onClick={onClick}
@@ -848,8 +840,8 @@ function Th({ children, right }: { children: ReactNode; right?: boolean }) {
     return (
         <th
             className={cn(
-                "px-3 py-2 font-medium whitespace-nowrap",
-                right ? "text-right" : "text-left",
+                'whitespace-nowrap',
+                right ? 'text-right' : 'text-left',
             )}
         >
             {children}
@@ -869,9 +861,9 @@ function Td({
     return (
         <td
             className={cn(
-                "px-3 py-2 whitespace-nowrap",
-                right && "text-right tabular-nums",
-                mono && "font-mono text-xs",
+                'whitespace-nowrap',
+                right && 'text-right tabular-nums',
+                mono && 'font-mono text-xs',
             )}
         >
             {children}
@@ -887,7 +879,7 @@ function litres(value: string | number): string {
 }
 
 function signedLitres(milli: number): string {
-    return `${milli > 0 ? "+" : ""}${litres(milli / 1000)} L`;
+    return `${milli > 0 ? '+' : ''}${litres(milli / 1000)} L`;
 }
 
 /** A totalizer value with its three decimals. */
@@ -899,12 +891,12 @@ function reading(value: string): string {
 }
 
 function longDate(date: string): string {
-    const [y, m, d] = date.split("-").map(Number);
+    const [y, m, d] = date.split('-').map(Number);
 
     return new Date(y, m - 1, d).toLocaleDateString([], {
-        weekday: "short",
-        day: "numeric",
-        month: "short",
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
     });
 }
 
@@ -912,11 +904,11 @@ function longDate(date: string): string {
 function when(iso: string): string {
     const at = new Date(iso);
     const time = at.toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
+        hour: '2-digit',
+        minute: '2-digit',
     });
 
     return at.toDateString() === new Date().toDateString()
         ? time
-        : `${at.toLocaleDateString([], { day: "numeric", month: "short" })} ${time}`;
+        : `${at.toLocaleDateString([], { day: 'numeric', month: 'short' })} ${time}`;
 }

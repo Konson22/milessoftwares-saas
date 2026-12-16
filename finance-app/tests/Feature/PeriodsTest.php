@@ -94,8 +94,8 @@ it('locks months in order and refuses manual entries on or before the locked day
     journal('2026-03-01', '6000', '1000', '100')->assertSessionHasNoErrors();
 
     // Unlocked from the latest only.
-    $this->post(books('periods/'.month('2026-01-01')->id.'/unlock'))->assertSessionHasErrors('period');
-    $this->post(books('periods/'.month('2026-02-01')->id.'/unlock'))->assertSessionHasNoErrors();
+    $this->post(books('periods/'.month('2026-01-01')->id.'/unlock'), ['reason' => 'Correction'])->assertSessionHasErrors('period');
+    $this->post(books('periods/'.month('2026-02-01')->id.'/unlock'), ['reason' => 'Correction'])->assertSessionHasNoErrors();
     journal('2026-02-28', '6000', '1000', '100')->assertSessionHasNoErrors();
 
     $this->get(books('periods'))->assertOk();
@@ -163,10 +163,10 @@ it('closes a year into retained earnings without changing its profit and loss, a
     });
 
     // A closed year's months cannot be unlocked or posted into.
-    $this->post(books('periods/'.month('2026-12-01')->id.'/unlock'))->assertSessionHasErrors('period');
+    $this->post(books('periods/'.month('2026-12-01')->id.'/unlock'), ['reason' => 'Correction'])->assertSessionHasErrors('period');
     journal('2026-12-31', '6000', '1010', '10')->assertSessionHasErrors('entry_date');
 
-    $this->post(books('periods/years/'.fiscalYear('FY 2026')->id.'/reopen'))->assertSessionHasNoErrors();
+    $this->post(books('periods/years/'.fiscalYear('FY 2026')->id.'/reopen'), ['reason' => 'Correction'])->assertSessionHasNoErrors();
 
     $this->asTenant('acme', function () {
         $sheet = app(Statements::class)->balanceSheet(CarbonImmutable::parse('2027-01-31'));
@@ -178,7 +178,7 @@ it('closes a year into retained earnings without changing its profit and loss, a
     });
 
     // Its months stay locked until unlocked.
-    $this->post(books('periods/'.month('2026-12-01')->id.'/unlock'))->assertSessionHasNoErrors();
+    $this->post(books('periods/'.month('2026-12-01')->id.'/unlock'), ['reason' => 'Correction'])->assertSessionHasNoErrors();
 });
 
 it('closes a year that had no revenue or expenses without a journal', function () {

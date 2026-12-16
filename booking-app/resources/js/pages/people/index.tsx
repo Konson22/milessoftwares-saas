@@ -1,4 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
+import { Button } from '@miles/ui/components/ui/button';
 import { ExternalLink, Users } from 'lucide-react';
 import { EmptyState } from '@miles/ui/components/empty-state';
 import { PageHeader } from '@miles/ui/components/page-header';
@@ -27,13 +28,12 @@ type Props = {
 
 export function AccessLink({ href }: { href: string }) {
     return (
-        <a
-            href={href}
-            className="inline-flex h-8 items-center gap-1.5 border bg-white px-3 text-sm hover:bg-accent"
-        >
-            <ExternalLink className="size-4" aria-hidden /> Manage access in the
-            workspace
-        </a>
+        <Button asChild variant="outline">
+            <a href={href}>
+                <ExternalLink className="size-4" aria-hidden /> Manage access in
+                the workspace
+            </a>
+        </Button>
     );
 }
 

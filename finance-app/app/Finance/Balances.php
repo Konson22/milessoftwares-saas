@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Builder;
 /**
  * Debit and credit totals per account, straight from the posted lines.
  *
- * Totals can be limited to lines of one cost centre and/or project
+ * Totals can be limited to lines of one value per dimension
  * ($dimensions: kind => value id, or NONE for lines without one).
  */
 class Balances
@@ -21,7 +21,7 @@ class Balances
 
     /**
      * @param  bool  $withClosing  false leaves out year-end closing journals (and their reopening), for profit and loss
-     * @param  array<string, string>  $dimensions  cost_centre / project => value id or NONE
+     * @param  array<string, string>  $dimensions  kind => value id or NONE
      * @return array<string, array{debits: int, credits: int}> keyed by account id
      */
     public function totals(?CarbonImmutable $from = null, ?CarbonImmutable $to = null, bool $withClosing = true, array $dimensions = []): array
@@ -47,10 +47,11 @@ class Balances
      */
     public function totalsBy(string $kind, CarbonImmutable $from, CarbonImmutable $to, bool $withClosing = true): array
     {
-        $column = $kind === DimensionValue::PROJECT ? 'journal_lines.project_id' : 'journal_lines.cost_centre_id';
+        $column = 'journal_lines.'.DimensionValue::column($kind);
         $rows = $this->lines($from, $to, $withClosing, [])
             ->groupBy('journal_lines.account_id', $column)
-            ->selectRaw("journal_lines.account_id, {$column} AS value_id, SUM(journal_lines.debit_minor) AS debits, SUM(journal_lines.credit_minor) AS credits")
+            ->select(['journal_lines.account_id', "{$column} as value_id"])
+            ->selectRaw('SUM(journal_lines.debit_minor) AS debits, SUM(journal_lines.credit_minor) AS credits')
             ->toBase()
             ->get();
 
@@ -76,7 +77,8 @@ class Balances
 
         foreach ($dimensions as $kind => $value) {
             $column = 'journal_lines.'.DimensionValue::column($kind);
-            $value === self::NONE ? $query->whereNull($column) : $query->where($column, $value);
+            // A value counts with every value under it.
+            $value === self::NONE ? $query->whereNull($column) : $query->whereIn($column, DimensionValue::withDescendants($value));
         }
 
         return $query;

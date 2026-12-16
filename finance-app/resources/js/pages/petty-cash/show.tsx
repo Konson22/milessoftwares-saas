@@ -73,12 +73,19 @@ type Props = {
     }[];
     banks: Option[];
     accounts: (Option & { requires: string[] })[];
-    dimensions: { costCentres: Option[]; projects: Option[] };
+    dimensions: { kind: string; label: string; options: Option[] }[];
     can: { pay: boolean; replenish: boolean; count: boolean; manage: boolean };
     isCustodian: boolean;
     limit: string | null;
     today: string;
 };
+
+/** The values of one dimension kind (empty when it is not in use). */
+function optionsOf(dimensions: Props['dimensions'], kind: string): Option[] {
+    return (
+        dimensions.find((dimension) => dimension.kind === kind)?.options ?? []
+    );
+}
 
 const VOUCHER_STATUS = {
     recorded: { label: 'To check', tone: 'warning' },
@@ -308,11 +315,16 @@ function PayPanel({
                                     required={requires.includes('cost_centre')}
                                 >
                                     <option value="">None</option>
-                                    {dimensions.costCentres.map((value) => (
-                                        <option key={value.id} value={value.id}>
-                                            {value.label}
-                                        </option>
-                                    ))}
+                                    {optionsOf(dimensions, 'cost_centre').map(
+                                        (value) => (
+                                            <option
+                                                key={value.id}
+                                                value={value.id}
+                                            >
+                                                {value.label}
+                                            </option>
+                                        ),
+                                    )}
                                 </Select>
                             </Field>
                             <Field
@@ -326,11 +338,16 @@ function PayPanel({
                                     required={requires.includes('project')}
                                 >
                                     <option value="">None</option>
-                                    {dimensions.projects.map((value) => (
-                                        <option key={value.id} value={value.id}>
-                                            {value.label}
-                                        </option>
-                                    ))}
+                                    {optionsOf(dimensions, 'project').map(
+                                        (value) => (
+                                            <option
+                                                key={value.id}
+                                                value={value.id}
+                                            >
+                                                {value.label}
+                                            </option>
+                                        ),
+                                    )}
                                 </Select>
                             </Field>
                             <Field

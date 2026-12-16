@@ -1,6 +1,6 @@
 import { router } from '@inertiajs/react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { StatusBadge, type Tone } from '@miles/ui/components/status-badge';
+import { StatusBadge, type Tone } from '@/components/status-badge';
 import { Button } from '@miles/ui/components/ui/button';
 
 export type Paginated<T> = {

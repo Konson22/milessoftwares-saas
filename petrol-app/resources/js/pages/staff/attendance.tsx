@@ -1,5 +1,5 @@
 import { Form, Head, router } from '@inertiajs/react';
-import { PageHeader } from '@miles/ui/components/page-header';
+import { PageHeader } from '@/components/page-header';
 import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
 import { Button } from '@miles/ui/components/ui/button';
 import { Input } from '@miles/ui/components/ui/input';
@@ -137,27 +137,25 @@ export default function StaffAttendance({
                 <PanelHeader title={`${month.from} to ${month.to}`} />
                 <PanelBody>
                     <div className="overflow-x-auto">
-                        <table className="w-full text-sm">
-                            <thead className="text-left text-muted-foreground">
+                        <table className="data-table">
+                            <thead>
                                 <tr>
-                                    <th className="py-1 pr-3">Person</th>
+                                    <th>Person</th>
                                     {COUNTS.map((key) => (
                                         <th
                                             key={key}
-                                            className="py-1 pr-3 text-right capitalize"
+                                            className="text-right capitalize"
                                         >
                                             {key}
                                         </th>
                                     ))}
-                                    <th className="py-1 pr-3 text-right">
-                                        Pump days
-                                    </th>
+                                    <th className="text-right">Pump days</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {month.rows.map((row) => (
-                                    <tr key={row.id} className="border-t">
-                                        <td className="py-1 pr-3">
+                                    <tr key={row.id}>
+                                        <td>
                                             {row.name}
                                             <span className="block text-xs text-muted-foreground">
                                                 {row.position}
@@ -166,12 +164,12 @@ export default function StaffAttendance({
                                         {COUNTS.map((key) => (
                                             <td
                                                 key={key}
-                                                className="py-1 pr-3 text-right"
+                                                className="text-right"
                                             >
                                                 {row[key]}
                                             </td>
                                         ))}
-                                        <td className="py-1 pr-3 text-right">
+                                        <td className="text-right">
                                             {row.pumpDays}
                                         </td>
                                     </tr>
