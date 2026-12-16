@@ -3,6 +3,7 @@
 namespace App\Modules\Identity\Http\Controllers;
 
 use App\Models\User;
+use App\Modules\Administration\Models\PlatformStaff;
 use App\Modules\Identity\Models\SocialAccount;
 use App\Modules\Identity\Support\AuthenticationEventRecorder;
 use App\Modules\Identity\Support\Avatars;
@@ -15,6 +16,7 @@ use App\Support\Hosts\PlatformHosts;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -46,15 +48,26 @@ class GoogleSignInController
     /** The invitation token a "Join with Google" started from. */
     public const JOIN_SESSION_KEY = 'google.join_invitation';
 
+    /** Set on the auth host's session when the admin sign-in page started this Google sign-in. */
+    public const ADMIN_SESSION_KEY = 'google.admin_login';
+
+    /** Cache key prefix of the one-time hand-off from the auth host to the admin host. */
+    public const ADMIN_HANDOFF_PREFIX = 'admin.google.handoff.';
+
+    private const ADMIN_HANDOFF_SECONDS = 120;
+
     public function __construct(
         private readonly AuthenticationEventRecorder $recorder,
         private readonly SessionTracker $sessions,
         private readonly Invitations $invitations,
     ) {}
 
-    public function redirect(): Response
+    public function redirect(Request $request): Response
     {
         abort_unless(self::configured(), 404);
+
+        // ?for=admin: the staff sign-in on the admin host, whose callback is this one.
+        $request->session()->put(self::ADMIN_SESSION_KEY, $request->query('for') === 'admin');
 
         return self::provider()
             ->with(['prompt' => 'select_account'])
@@ -76,9 +89,11 @@ class GoogleSignInController
     {
         abort_unless(self::configured(), 404);
 
+        $forAdmin = (bool) $request->session()->pull(self::ADMIN_SESSION_KEY, false);
+
         // Cancelled on Google's screen.
         if ($request->query('error') !== null) {
-            return $this->failed(__('Google sign-in was cancelled.'));
+            return $forAdmin ? $this->adminFailed() : $this->failed(__('Google sign-in was cancelled.'));
         }
 
         try {
@@ -90,12 +105,16 @@ class GoogleSignInController
         } catch (Throwable $e) {
             Log::warning('Google sign-in failed', ['exception' => $e->getMessage()]);
 
-            return $this->failed(__('Google sign-in failed. Please try again.'));
+            return $forAdmin ? $this->adminFailed() : $this->failed(__('Google sign-in failed. Please try again.'));
         }
 
         $subject = (string) $google->getId();
         $email = Str::lower(trim((string) $google->getEmail()));
         $emailVerified = filter_var($google->user['email_verified'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+        if ($forAdmin) {
+            return $this->adminHandoff($subject, $email, $emailVerified, (string) ($google->getName() ?: $email), $google->getAvatar());
+        }
 
         $joinToken = $request->session()->pull(self::JOIN_SESSION_KEY);
         $invitation = is_string($joinToken) ? $this->pendingInvitationFor($joinToken, $email) : null;
@@ -148,6 +167,38 @@ class GoogleSignInController
         }
 
         return redirect()->intended(Fortify::redirects('login'));
+    }
+
+    /**
+     * Admin sign-in: only an existing, active staff account is taken further, and
+     * nothing is created here. The auth host signs nobody in; the person is sent to
+     * the admin host with a one-time token, where the authenticator code is still
+     * asked for, as after a password.
+     */
+    private function adminHandoff(string $subject, string $email, bool $emailVerified, string $name, ?string $avatar): RedirectResponse
+    {
+        $existing = SocialAccount::query()->where('provider', self::PROVIDER)->where('provider_user_id', $subject)->first()?->user
+            ?? ($emailVerified && $email !== '' ? User::query()->whereRaw('lower(email) = ?', [$email])->first() : null);
+
+        $staff = $existing === null ? null : PlatformStaff::query()->where('user_id', $existing->getKey())->first();
+
+        $user = $existing !== null && $existing->status === 'active' && $staff?->isActive() ? $this->resolveUser($subject, $email, $emailVerified, $name, $avatar) : null;
+
+        if ($user === null || $user->status !== 'active') {
+            $this->recorder->record('login_failed', $existing, $email ?: null, ['provider' => self::PROVIDER, 'site' => 'admin']);
+
+            return $this->adminFailed();
+        }
+
+        $token = Str::random(48);
+        Cache::put(self::ADMIN_HANDOFF_PREFIX.hash('sha256', $token), $user->getKey(), self::ADMIN_HANDOFF_SECONDS);
+
+        return redirect()->away(PlatformHosts::url(PlatformHosts::admin(), 'login/google').'?'.http_build_query(['token' => $token]));
+    }
+
+    private function adminFailed(): RedirectResponse
+    {
+        return redirect()->away(PlatformHosts::url(PlatformHosts::admin(), 'login').'?google=failed');
     }
 
     /**

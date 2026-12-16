@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Route;
 Route::domain(PlatformHosts::admin())->name('admin.')->group(function () {
     Route::get('login', [Admin\AdminLoginController::class, 'create'])->name('login');
     Route::post('login', [Admin\AdminLoginController::class, 'store'])->middleware('throttle:login')->name('login.store');
+    Route::get('login/google', [Admin\AdminLoginController::class, 'google'])->middleware('throttle:10,1')->name('login.google');
     Route::get('two-factor', [Admin\AdminLoginController::class, 'challenge'])->name('two-factor');
     Route::post('two-factor', [Admin\AdminLoginController::class, 'verify'])->middleware('throttle:5,1')->name('two-factor.store');
     Route::post('logout', [Admin\AdminLoginController::class, 'destroy'])->middleware('auth')->name('logout');

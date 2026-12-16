@@ -1,4 +1,5 @@
 import { Form, Head } from '@inertiajs/react';
+import GoogleSignInButton from '@/shared/components/google-sign-in-button';
 import InputError from '@/shared/components/input-error';
 import PasswordInput from '@/shared/components/password-input';
 import { Button } from '@/shared/components/ui/button';
@@ -7,10 +8,18 @@ import { Label } from '@/shared/components/ui/label';
 import { Spinner } from '@/shared/components/ui/spinner';
 
 /**
- * Staff sign-in on the admin host: email and password here, then the
- * two-factor code on the next page.
+ * Staff sign-in on the admin host: email and password here, or Google, then
+ * the two-factor code on the next page.
  */
-export default function AdminLogin({ status }: { status?: string }) {
+export default function AdminLogin({
+    status,
+    googleUrl,
+    googleError,
+}: {
+    status?: string;
+    googleUrl?: string | null;
+    googleError?: string | null;
+}) {
     return (
         <>
             <Head title="Admin sign-in" />
@@ -19,6 +28,28 @@ export default function AdminLogin({ status }: { status?: string }) {
                 <p className="mb-4 rounded-md border bg-muted px-3 py-2 text-center text-sm">
                     {status}
                 </p>
+            )}
+
+            {googleError && (
+                <p
+                    role="alert"
+                    className="mb-4 rounded-md border border-destructive px-3 py-2 text-center text-sm text-destructive"
+                >
+                    {googleError}
+                </p>
+            )}
+
+            {googleUrl && (
+                <div className="mb-5 grid gap-2">
+                    <GoogleSignInButton href={googleUrl} />
+                    <p className="text-center text-xs text-muted-foreground">
+                        Staff accounts only. The authenticator code is still
+                        asked for next.
+                    </p>
+                    <p className="text-center text-sm text-muted-foreground">
+                        or use your password
+                    </p>
+                </div>
             )}
 
             <Form

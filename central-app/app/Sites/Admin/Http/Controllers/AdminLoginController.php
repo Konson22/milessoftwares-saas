@@ -5,11 +5,13 @@ namespace App\Sites\Admin\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Administration\Models\PlatformStaff;
+use App\Modules\Identity\Http\Controllers\GoogleSignInController;
 use App\Support\Hosts\PlatformHosts;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -23,7 +25,8 @@ use Laravel\Fortify\Fortify;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 /**
- * The admin host's own sign-in: email and password, then the two-factor
+ * The admin host's own sign-in: email and password (or Google, which proves
+ * the same thing), then the two-factor
  * code, on admin.<root> itself. Only active staff with confirmed MFA get
  * past the password; the session is host-only, so signing in to the
  * customer apps never signs anyone in to admin, or the other way round.
@@ -43,7 +46,33 @@ class AdminLoginController extends Controller
 
         return Inertia::render('admin/auth/login', [
             'status' => $request->session()->get('status'),
+            'googleUrl' => GoogleSignInController::configured() ? PlatformHosts::url(PlatformHosts::auth(), 'auth/google').'?for=admin' : null,
+            'googleError' => $request->query('google') === 'failed' ? __('We could not sign you in with that Google account.') : null,
         ]);
+    }
+
+    /**
+     * Back from Google on the auth host with a one-time token (120 s): the same
+     * checks as after a password, then the authenticator code.
+     */
+    public function google(Request $request): RedirectResponse
+    {
+        $token = (string) $request->query('token');
+        $id = strlen($token) === 48 ? Cache::pull(GoogleSignInController::ADMIN_HANDOFF_PREFIX.hash('sha256', $token)) : null;
+        $user = is_string($id) ? User::query()->find($id) : null;
+
+        if ($user === null || $user->status !== 'active' || ! $this->isActiveStaff($user)) {
+            return redirect()->to(PlatformHosts::url(PlatformHosts::admin(), 'login').'?google=failed');
+        }
+
+        if ($user->two_factor_secret === null || $user->two_factor_confirmed_at === null) {
+            return redirect()->to(PlatformHosts::url(PlatformHosts::admin(), 'login'))
+                ->with('status', __('Administrators need two-factor authentication. Turn it on in your account security settings, then sign in here again.'));
+        }
+
+        $request->session()->put(self::PENDING, ['id' => $user->id, 'until' => now()->getTimestamp() + self::PENDING_SECONDS]);
+
+        return redirect()->to(PlatformHosts::url(PlatformHosts::admin(), 'two-factor'));
     }
 
     public function store(Request $request): RedirectResponse
