@@ -10,12 +10,12 @@ colors:
   app-panel: "oklch(1 0 0)"
   app-text: "oklch(0.21 0.03 264)"
   app-border: "oklch(0.912 0.006 264)"
-  site-navy: "#0C2961"
-  site-navy-hover: "#071A45"
-  site-royal: "#1A4491"
+  site-navy: "#062554"
+  site-navy-hover: "#041A3D"
+  site-royal: "#0666E6"
   site-royal-hover: "#12356F"
-  site-gold: "#FFC20E"
-  site-pale-gold: "#FFF4CF"
+  site-gold: "#00BDE6"
+  site-pale-gold: "#DDF6FC"
   site-silver: "#C3D0E6"
   site-muted: "#4A5A78"
   site-line: "#E3E6EC"
@@ -85,7 +85,7 @@ There are two looks. Find out which one a screen belongs to before changing it.
 | **Public site** | the marketing pages in `central-app/resources/js/sites/public` | `central-app/resources/css/app.css` (`site-*` tokens) and `components/styles.ts` |
 
 Applications are work tools: dense, square-cornered and quiet, with a navy sidebar, a light grey
-canvas and white panels. The public site is roomier, with navy bands and the logo's gold.
+canvas and white panels. The public site is roomier, with navy bands and the logo's cyan.
 
 Some products adjust the shared look in their own CSS. These are deliberate; keep to them in that app:
 
@@ -105,13 +105,13 @@ correct this file.
 raw colours, so an app's own theme still applies. Status always has words beside the colour; use
 `StatusBadge` tones: neutral, info, success, warning, danger.
 
-**Public site.** The navy + gold interlocking-M logo's colours (since 2026-12-16), each with a job:
+**Public site.** The navy + azure + cyan interlocking-M logo's colours (since 2026-12-18), each with a job:
 
 - navy: links, bands, the hero, the footer and primary buttons; ink (near-black navy) for text;
-- deep blue: accent buttons and badge ribbons, with white text;
-- gold: highlighted heading words, icons and outlines on navy; as a fill it carries navy text;
+- azure: accent buttons and badge ribbons, with white text;
+- cyan: highlighted heading words, icons and outlines on navy; as a fill it carries navy text;
   never on white;
-- pale gold: soft icon tiles; slate: secondary text; greys: lines and pale sections.
+- pale cyan: soft icon tiles; slate: secondary text; greys: lines and pale sections.
 
 Colours are solid everywhere: no gradients and no see-through tints.
 

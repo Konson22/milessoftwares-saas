@@ -1,6 +1,6 @@
 import type { ImgHTMLAttributes } from 'react';
 
-/** The Miles Global Softwares mark alone: the globe with its blue and green swooshes. */
+/** The Miles Global Softwares mark alone: the interlocking M. */
 export default function AppLogoIcon({
     className,
     alt = 'Miles Global Softwares',
@@ -9,13 +9,13 @@ export default function AppLogoIcon({
     return (
         <>
             <img
-                src="/images/logo-icon.png?v=20261217"
+                src="/images/logo-icon.png?v=20261218"
                 alt={alt}
                 className={`dark:hidden ${className ?? ''}`}
                 {...props}
             />
             <img
-                src="/images/logo-icon-light.png?v=20261217"
+                src="/images/logo-icon-light.png?v=20261218"
                 alt={alt}
                 className={`hidden dark:block ${className ?? ''}`}
                 {...props}

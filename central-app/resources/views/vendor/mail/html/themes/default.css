@@ -103,7 +103,7 @@ img {
 }
 
 .header a {
-    color: #0C2961;
+    color: #062554;
     font-size: 19px;
     font-weight: bold;
     text-decoration: none;
@@ -240,11 +240,11 @@ img {
 
 .button-blue,
 .button-primary {
-    background-color: #0C2961;
-    border-bottom: 8px solid #0C2961;
-    border-left: 18px solid #0C2961;
-    border-right: 18px solid #0C2961;
-    border-top: 8px solid #0C2961;
+    background-color: #062554;
+    border-bottom: 8px solid #062554;
+    border-left: 18px solid #062554;
+    border-right: 18px solid #062554;
+    border-top: 8px solid #062554;
 }
 
 .button-green,

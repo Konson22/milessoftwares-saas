@@ -80,14 +80,13 @@ Set by the owner. These are binding.
 
 - **Names:** the brand is Miles Global Softwares, a product of Miles Global Link Co. Ltd. Products are
   named "Miles <Product>".
-- **Logo:** the navy and gold interlocking "M" (since 2026-12-16, "Navy-gold interlocking M logo.png") set beside
-  the wordmark: navy "Miles Global" and deep-gold "Softwares" (`central-app/public/images/logo-original.png` is the
-  mark, `logo-wordmark.png` the name, recoloured by the script). On dark backgrounds "Miles Global" turns white,
-  "Softwares" gold and the mark's navy is lifted to a lighter blue. The square icon and favicons are the mark alone.
-  `central-app/scripts/cut-logo.php` cuts them all. Do not redraw it.
-- **Colour:** the logo's palette: navy `#0C2961`, deep blue `#1A4491` (buttons, white text), gold `#FFC20E`,
-  pale gold `#FFF4CF`, ink `#0A1A3C`, slate `#4A5A78`, white and cool greys. The tokens and their roles are in
-  `central-app/resources/css/app.css`; Central's signed-in brand tokens use the same navy and blues. Gold is for
+- **Logo:** the interlocking "M" of navy, azure and cyan (since 2026-12-18, the Miles-Global-Softwares-Logo-Kit) with
+  its own wordmark: navy "Miles Global", azure "Softwares" (`central-app/public/images/logo-with-text*.png`, `logo-site*`,
+  `logo-icon*.png` are cut from the kit; do not redraw it). On dark backgrounds "Miles Global" turns white and
+  "Softwares" cyan. The square icon and favicons are the mark alone.
+- **Colour:** the logo's palette: navy `#062554`, azure `#0666E6` (buttons, white text), cyan `#00BDE6`,
+  pale cyan `#DDF6FC`, ink `#061A3D`, slate `#4A5A78`, white and cool greys. The tokens and their roles are in
+  `central-app/resources/css/app.css`; Central's signed-in brand tokens use the same navy and blues. Cyan is for
   icons, outlines and highlighted words on navy only, never text on white; as a fill it carries navy text.
 - **Solid colours only:** no gradients, opacity or transparency effects.
 - **No eyebrows:** no small label above a heading.

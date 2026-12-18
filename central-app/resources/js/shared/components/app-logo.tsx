@@ -15,12 +15,12 @@ export default function AppLogo({
         <img
             src={
                 inverted
-                    ? '/images/logo-with-text-light.png?v=20261217'
-                    : '/images/logo-with-text.png?v=20261217'
+                    ? '/images/logo-with-text-light.png?v=20261218'
+                    : '/images/logo-with-text.png?v=20261218'
             }
             alt={alt}
-            width={650}
-            height={320}
+            width={1200}
+            height={276}
             className={className}
         />
     );

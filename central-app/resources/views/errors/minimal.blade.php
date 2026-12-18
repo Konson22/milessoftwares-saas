@@ -49,23 +49,23 @@
             :root {
                 --bg: #ffffff;
                 --card: #ffffff;
-                --ink: #0C2961;
+                --ink: #062554;
                 --muted: #45546d;
                 --line: #d3def3;
-                --accent: #0C2961;
-                --accent-hover: #071A45;
+                --accent: #062554;
+                --accent-hover: #041A3D;
                 color-scheme: light;
             }
 
             @media (prefers-color-scheme: dark) {
                 :root {
-                    --bg: #071A45;
-                    --card: #0C2961;
+                    --bg: #041A3D;
+                    --card: #062554;
                     --ink: #f4f6fa;
                     --muted: #afbdd2;
-                    --line: #16408A;
-                    --accent: #1A4491;
-                    --accent-hover: #12356F;
+                    --line: #0A3A7E;
+                    --accent: #0666E6;
+                    --accent-hover: #0553BD;
                     color-scheme: dark;
                 }
             }

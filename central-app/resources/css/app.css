@@ -17,68 +17,68 @@
  * public site's palette and font.
  */
 @theme {
-    /* Brand colours (signed-in hosts), from the navy + red MGS logo (2026-12-15):
-       navy #0C2961 ("MGS", ring, "Miles Global"), red #1A4491 (a deeper
-       "Softwares" red, so white text passes AA), light red #FFC20E (on navy).
+    /* Brand colours (signed-in hosts), from the navy + azure + cyan MGS logo (2026-12-18):
+       navy #062554 ("MGS", ring, "Miles Global"), red #0666E6 (a deeper
+       "Softwares" red, so white text passes AA), light red #00BDE6 (on navy).
        Token names are kept from earlier palettes: blue = navy, cyan = light
        red, green = red. */
-    --color-brand-ink: #071A45;
-    --color-brand-navy: #0C2961;
-    --color-brand-navy-light: #16408A;
-    --color-brand-blue: #0C2961;
-    --color-brand-blue-dark: #071A45;
-    --color-brand-cyan: #FFC20E;
-    --color-brand-teal: #0C2961;
-    --color-brand-green: #1A4491;
+    --color-brand-ink: #041A3D;
+    --color-brand-navy: #062554;
+    --color-brand-navy-light: #0A3A7E;
+    --color-brand-blue: #062554;
+    --color-brand-blue-dark: #041A3D;
+    --color-brand-cyan: #00BDE6;
+    --color-brand-teal: #062554;
+    --color-brand-green: #0666E6;
 
     /* Public site (marketing pages), in the navy + red MGS logo's colours
        (2026-12-15; replaces the Dynamic Green palette). All solid, no gradients.
 
-       navy #0C2961 (accent, navy-role): primary buttons, links, dark
+       navy #062554 (accent, navy-role): primary buttons, links, dark
          bands and heroes (bg-site-accent, class .site-dark), the footer;
-         white on it 16:1; hover/deep #071A45
-       ink #0A1A3C: headings and body text (near-black navy)
-       lighter navy #16408A (site-navy): icon tiles and hovers on the bands
-       red #1A4491 (lime, green): accent buttons and ribbons with white
-         text (5.3:1); hover #12356F, ribbon tails #12356F/#0C2961
-       light red #FFC20E (highlight, gold, leaf, navy-line): highlighted
+         white on it 16:1; hover/deep #041A3D
+       ink #061A3D: headings and body text (near-black navy)
+       lighter navy #0A3A7E (site-navy): icon tiles and hovers on the bands
+       red #0666E6 (lime, green): accent buttons and ribbons with white
+         text (5.3:1); hover #0553BD, ribbon tails #0553BD/#062554
+       light red #00BDE6 (highlight, gold, leaf, navy-line): highlighted
          words, icons and outlines on navy (5.3:1); as a fill it carries navy
          text; never on white
-       pale red #FFF4CF (leaf-tint): soft icon tiles
+       pale red #DDF6FC (leaf-tint): soft icon tiles
        slate #4A5A78 (muted): secondary text (8:1 on white)
        silver #C3D0E6: descriptions on navy (10:1); greys #F3F6FB/#E1E8F4:
          pale sections and lines; white. */
-    --color-site-ink: #0A1A3C;
-    --color-site-body: #0A1A3C;
+    --color-site-ink: #061A3D;
+    --color-site-body: #061A3D;
     --color-site-muted: #4A5A78;
     --color-site-wash: #F3F6FB;
     --color-site-tint: #F3F6FB;
     --color-site-tint-strong: #E1E8F4;
     --color-site-soft: #ffffff;
     --color-site-line: #E1E8F4;
-    --color-site-black: #0A1A3C;
-    --color-site-navy: #16408A;
-    --color-site-navy-light: #16408A;
-    --color-site-navy-line: #FFC20E;
-    --color-site-night: #0C2961;
-    --color-site-accent: #0C2961;
-    --color-site-accent-ink: #0C2961;
-    --color-site-accent-hover: #071A45;
-    --color-site-accent-deep: #0C2961;
-    --color-site-highlight: #FFC20E;
-    --color-site-lime: #1A4491;
-    --color-site-lime-hover: #12356F;
-    --color-site-leaf: #FFC20E;
-    --color-site-leaf-tint: #FFF4CF;
-    --color-site-green: #1A4491;
-    --color-site-green-hover: #12356F;
+    --color-site-black: #061A3D;
+    --color-site-navy: #0A3A7E;
+    --color-site-navy-light: #0A3A7E;
+    --color-site-navy-line: #00BDE6;
+    --color-site-night: #062554;
+    --color-site-accent: #062554;
+    --color-site-accent-ink: #062554;
+    --color-site-accent-hover: #041A3D;
+    --color-site-accent-deep: #062554;
+    --color-site-highlight: #00BDE6;
+    --color-site-lime: #0666E6;
+    --color-site-lime-hover: #0553BD;
+    --color-site-leaf: #00BDE6;
+    --color-site-leaf-tint: #DDF6FC;
+    --color-site-green: #0666E6;
+    --color-site-green-hover: #0553BD;
     --color-site-silver: #C3D0E6;
     --color-site-silver-light: #ffffff;
     --color-site-slate: #4A5A78;
     /* Lime: small accents and outlines on the forest. */
-    --color-site-gold: #FFC20E;
-    --color-site-lime-deep: #12356F;
-    --color-site-lime-fold: #0C2961;
+    --color-site-gold: #00BDE6;
+    --color-site-lime-deep: #0553BD;
+    --color-site-lime-fold: #062554;
     --font-public:
         'Inter Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
     --font-public-display:
@@ -92,31 +92,31 @@
  * the shared theme for this app only; the product apps keep their own.
  */
 :root {
-    --primary: #0C2961;
-    --ring: #0C2961;
-    --chart-1: #0C2961;
+    --primary: #062554;
+    --ring: #062554;
+    --chart-1: #062554;
     --chart-2: #46536A;
-    --chart-3: #1A4491;
-    --chart-4: #FFC20E;
+    --chart-3: #0666E6;
+    --chart-4: #00BDE6;
     --chart-5: #6B7280;
-    --sidebar: #0C2961;
-    --sidebar-primary: #0C2961;
+    --sidebar: #062554;
+    --sidebar-primary: #062554;
     --sidebar-primary-foreground: #ffffff;
-    --sidebar-ring: #FFC20E;
+    --sidebar-ring: #00BDE6;
 }
 
 .dark {
-    --primary: #FFC20E;
-    --ring: #FFC20E;
-    --chart-1: #FFC20E;
+    --primary: #00BDE6;
+    --ring: #00BDE6;
+    --chart-1: #00BDE6;
     --chart-2: #7FD0FA;
-    --chart-3: #1A4491;
+    --chart-3: #0666E6;
     --chart-4: #E5E7EB;
     --chart-5: #6B7280;
-    --sidebar: #071A45;
-    --sidebar-primary: #0C2961;
+    --sidebar: #041A3D;
+    --sidebar-primary: #062554;
     --sidebar-primary-foreground: #ffffff;
-    --sidebar-ring: #FFC20E;
+    --sidebar-ring: #00BDE6;
 }
 
 @layer utilities {
@@ -163,8 +163,8 @@
     --color-slate-500: #737373;
     --color-slate-600: #525252;
     --color-slate-700: #404040;
-    --color-slate-800: #16408A;
-    --color-slate-900: #0A1A3C;
+    --color-slate-800: #0A3A7E;
+    --color-slate-900: #061A3D;
 }
 
 /* One family; headings set tight. */

@@ -132,7 +132,7 @@ export default function HeroEcosystem() {
                                     d={`M ${r * Math.cos(a)} ${r * Math.sin(a)} L 0 0`}
                                     pathLength={1}
                                     vectorEffect="non-scaling-stroke"
-                                    stroke={on ? '#FFC20E' : '#FFC20E'}
+                                    stroke={on ? '#00BDE6' : '#00BDE6'}
                                     strokeWidth={on ? 2.5 : 1.5}
                                     strokeLinecap="round"
                                     className="eco-line"
@@ -166,7 +166,7 @@ export default function HeroEcosystem() {
                             >
                                 <span className="absolute top-1/2 left-1/2 -mt-[1.1667%] -ml-[1.1667%] w-[2.3333%]">
                                     <span
-                                        className={`grid aspect-square place-items-center rounded-full bg-[#FFC20E] opacity-0 ${flow.direction === 'in' ? 'eco-flow-in' : 'eco-flow-out'}`}
+                                        className={`grid aspect-square place-items-center rounded-full bg-[#00BDE6] opacity-0 ${flow.direction === 'in' ? 'eco-flow-in' : 'eco-flow-out'}`}
                                         style={
                                             {
                                                 '--r': `${(FLOW_FROM / (RX * 2)) * 100}cqw`,
@@ -174,7 +174,7 @@ export default function HeroEcosystem() {
                                             } as CSSProperties
                                         }
                                     >
-                                        <span className="aspect-square w-[43%] rounded-full bg-[#FFC20E]" />
+                                        <span className="aspect-square w-[43%] rounded-full bg-[#00BDE6]" />
                                     </span>
                                 </span>
                             </div>
