@@ -49,13 +49,6 @@ use Miles\SharedModuleKit\Envelope;
  *   finance.credit_note.received
  *                             Dr payable           Cr inventory (or the line's account) (+ tax),
  *                                                  set against its bill
- *   finance.payroll.posted    Dr salaries, employer social security
- *                             Cr PAYE, social security payable, other deductions
- *                             payable, salaries payable (run totals only)
- *   finance.payroll.paid      Dr salaries payable  Cr bank/cash/mobile money
- *                             (one per payment batch)
- *   finance.payroll.reversed  the run's journal mirrored (approved by
- *                             mistake, nothing paid yet)
  *   finance.project_expense.paid
  *                             Dr the cost category (project dimension)
  *                                                  Cr bank/cash/mobile money/employee advances
@@ -112,9 +105,6 @@ class PostEvent
             'finance.cash.moved.v1' => $this->cashMoved($event),
             'finance.bill.received.v1' => $this->billReceived($event),
             'finance.credit_note.received.v1' => $this->creditNoteReceived($event),
-            'finance.payroll.posted.v1' => $this->payrollPosted($event),
-            'finance.payroll.paid.v1' => $this->payrollPaid($event),
-            'finance.payroll.reversed.v1' => $this->payrollReversed($event),
             'finance.project_expense.paid.v1' => $this->projectExpensePaid($event),
             'finance.project_expense.voided.v1' => $this->projectExpenseVoided($event),
             'finance.grant.received.v1' => $this->grantReceived($event),
@@ -713,104 +703,6 @@ class PostEvent
     /**
      * Which account takes a payment made this way.
      */
-    /**
-     * One summarised journal for an approved payroll run: totals only, never
-     * one person's pay (the shared-module kit refuses pay keys).
-     */
-    private function payrollPosted(Envelope $event): void
-    {
-        $p = Validator::validate($event->payload, [
-            'run_reference' => ['required', 'string', 'max:64'],
-            'period_start' => ['required', 'date_format:Y-m-d'],
-            'period_end' => ['required', 'date_format:Y-m-d'],
-            'earnings_minor' => ['required', 'integer', 'min:0'],
-            'employer_contributions_minor' => ['required', 'integer', 'min:0'],
-            'income_tax_minor' => ['required', 'integer', 'min:0'],
-            'social_security_minor' => ['required', 'integer', 'min:0'],
-            'other_deductions_minor' => ['required', 'integer', 'min:0'],
-            'payable_minor' => ['required', 'integer', 'min:0'],
-        ]);
-
-        $debits = [
-            [Account::SALARIES, (int) $p['earnings_minor']],
-            [Account::EMPLOYER_CONTRIBUTIONS, (int) $p['employer_contributions_minor']],
-        ];
-        $credits = [
-            [Account::PAYE, (int) $p['income_tax_minor']],
-            [Account::SOCIAL_SECURITY_PAYABLE, (int) $p['social_security_minor']],
-            [Account::PAYROLL_DEDUCTIONS, (int) $p['other_deductions_minor']],
-            [Account::SALARIES_PAYABLE, (int) $p['payable_minor']],
-        ];
-        if (array_sum(array_column($debits, 1)) !== array_sum(array_column($credits, 1))) {
-            throw ValidationException::withMessages(['payable_minor' => 'Earnings and employer contributions must equal what is withheld plus what is payable.']);
-        }
-
-        $lines = [];
-        foreach ($debits as [$key, $amount]) {
-            if ($amount > 0) {
-                $lines[] = ['account' => $this->chart->payrollAccount($key), 'debit' => $amount];
-            }
-        }
-        foreach ($credits as [$key, $amount]) {
-            if ($amount > 0) {
-                $lines[] = ['account' => $this->chart->payrollAccount($key), 'credit' => $amount];
-            }
-        }
-        if ($lines === []) {
-            return;
-        }
-
-        $date = CarbonImmutable::parse($p['period_end']);
-        $this->ledger->post($date, "Payroll {$p['run_reference']} ({$date->format('F Y')})", $lines, $this->source($event, $p['run_reference']));
-    }
-
-    private function payrollPaid(Envelope $event): void
-    {
-        $p = Validator::validate($event->payload, [
-            'run_reference' => ['required', 'string', 'max:64'],
-            // One run can be paid in several batches, each with its own reference.
-            'payment_reference' => ['nullable', 'string', 'max:64'],
-            'amount_minor' => ['required', 'integer', 'min:0'],
-            'method' => ['required', Rule::enum(PaymentMethod::class)],
-        ]);
-        if ((int) $p['amount_minor'] === 0) {
-            return;
-        }
-
-        $reference = $p['payment_reference'] ?? "{$p['run_reference']}-PAID";
-        $this->ledger->post(CarbonImmutable::instance($event->occurredAt)->startOfDay(), "Net pay for payroll {$p['run_reference']}".($reference === "{$p['run_reference']}-PAID" ? '' : " ({$reference})"), [
-            ['account' => $this->chart->payrollAccount(Account::SALARIES_PAYABLE), 'debit' => (int) $p['amount_minor']],
-            ['account' => $this->moneyAccount(PaymentMethod::from($p['method'])), 'credit' => (int) $p['amount_minor']],
-        ], $this->source($event, $reference));
-    }
-
-    /**
-     * A payroll approved by mistake and taken back before any of it was
-     * paid: its journal mirrored. Arriving before the journal, it waits.
-     */
-    private function payrollReversed(Envelope $event): void
-    {
-        $p = Validator::validate($event->payload, [
-            'run_reference' => ['required', 'string', 'max:64'],
-            'reversed_on' => ['required', 'date_format:Y-m-d'],
-            'reason' => ['required', 'string', 'max:255'],
-        ]);
-
-        $journal = Journal::query()
-            ->where('source_app', $event->sourceApp)
-            ->where('source_type', 'finance.payroll.posted')
-            ->where('source_reference', $p['run_reference'])
-            ->first();
-        if ($journal === null) {
-            throw new NotYetPostable("Payroll {$p['run_reference']} has not reached Finance yet.");
-        }
-        if ($journal->reversed_by_id !== null) {
-            return;
-        }
-
-        $this->ledger->reverse($journal, CarbonImmutable::parse($p['reversed_on']), mb_substr("Reversal of payroll {$p['run_reference']}: {$p['reason']}", 0, 255), sourceType: $event->eventType, periods: Periods::MOVE);
-    }
-
     /**
      * Spending on a project paid (or any NGO spending: the project is
      * optional): Dr the category's account, tagged with the project, Cr where

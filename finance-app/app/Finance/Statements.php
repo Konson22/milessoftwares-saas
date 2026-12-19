@@ -164,6 +164,41 @@ class Statements
     }
 
     /**
+     * How equity moved over a period: opening, the period's surplus (profit before
+     * year-end closing), contributions and other movements (including a closed year's
+     * surplus moving into retained earnings, which nets to zero with the surplus), closing.
+     * Built from the balance sheet on both days, so it agrees with it.
+     *
+     * @return array{openingMinor: int, surplusMinor: int, otherMinor: int, closingMinor: int, rows: list<array{code: string, name: string, openingMinor: int, movementMinor: int, closingMinor: int}>}
+     */
+    public function changesInEquity(CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $open = $this->balanceSheet($from->subDay());
+        $close = $this->balanceSheet($to);
+        $surplus = $this->profitAndLoss($from, $to)['profitMinor'];
+
+        $byAccount = [];
+        foreach (['openingMinor' => $open, 'closingMinor' => $close] as $key => $sheet) {
+            foreach ($sheet['equity'] as $row) {
+                $byAccount[$row['code']] ??= ['code' => $row['code'], 'name' => $row['name'], 'openingMinor' => 0, 'closingMinor' => 0];
+                $byAccount[$row['code']][$key] = $row['amountMinor'];
+            }
+        }
+        $byAccount['~'] = ['code' => '', 'name' => 'Current earnings (profit not yet closed)', 'openingMinor' => $open['earningsMinor'], 'closingMinor' => $close['earningsMinor']];
+        ksort($byAccount);
+
+        $rows = array_values(array_map(fn (array $row) => $row + ['movementMinor' => $row['closingMinor'] - $row['openingMinor']], $byAccount));
+
+        return [
+            'openingMinor' => $open['equityMinor'],
+            'surplusMinor' => $surplus,
+            'otherMinor' => $close['equityMinor'] - $open['equityMinor'] - $surplus,
+            'closingMinor' => $close['equityMinor'],
+            'rows' => $rows,
+        ];
+    }
+
+    /**
      * A statement next to the same statement for another period: each
      * section's rows (every account in either) get compareMinor, and the
      * other period's totals are under "compare".

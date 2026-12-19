@@ -7,12 +7,12 @@ import { cn } from '../lib/utils';
 type Accent = 'blue' | 'emerald' | 'amber' | 'red' | 'violet' | 'slate';
 
 const ACCENTS: Record<Accent, string> = {
-    blue: 'bg-primary/10 text-primary',
+    blue: 'bg-blue-50 text-primary',
     emerald: 'bg-emerald-50 text-emerald-600',
     amber: 'bg-amber-50 text-amber-600',
     red: 'bg-red-50 text-red-600',
     // The logo's teal.
-    violet: 'bg-[#03d5cd]/15 text-[#006e69]',
+    violet: 'bg-teal-50 text-[#006e69]',
     slate: 'bg-slate-100 text-slate-600',
 };
 
@@ -69,7 +69,7 @@ export function StatCard({
             data-slot="stat-card"
             className={cn(
                 className,
-                'hover:border-primary/40 hover:bg-blue-50/30 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                'hover:border-primary hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
             )}
         >
             {body}

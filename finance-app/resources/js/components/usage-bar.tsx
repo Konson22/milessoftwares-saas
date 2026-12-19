@@ -38,9 +38,9 @@ export function UsageBar({
                     </span>
                 </span>
             </div>
-            <div className="h-2 rounded-sm bg-muted">
+            <div className="h-2 rounded-full bg-muted">
                 <div
-                    className={`h-2 rounded-sm ${over ? 'bg-destructive' : 'bg-primary'}`}
+                    className={`h-2 rounded-full ${over ? 'bg-destructive' : 'bg-primary'}`}
                     style={{
                         width: `${percent === null ? (over ? 100 : 0) : Math.min(percent, 100)}%`,
                     }}

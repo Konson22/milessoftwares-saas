@@ -69,6 +69,7 @@ class Dashboards
             'budget' => $reports ? $this->budgetUse($today) : null,
             'cashFlow' => $reports ? array_intersect_key($this->reports->cashFlow($monthStart, $today), array_flip(['operatingMinor', 'investingMinor', 'financingMinor', 'netChangeMinor', 'openingCashMinor', 'closingCashMinor'])) : null,
             'performance' => $reports ? $this->performance($today) : null,
+            'cashTrend' => $reports ? $this->cashTrend($today) : null,
             'departments' => $reports ? $this->departments($monthStart, $today) : null,
         ];
     }
@@ -197,6 +198,27 @@ class Dashboards
             'percent' => self::percent($report['expenses_total']['actualMinor'], $report['expenses_total']['budgetMinor']),
             'accounts' => array_slice($rows, 0, 5),
         ];
+    }
+
+    /**
+     * Cash at the end of each of the last six months (today's balance for this one).
+     *
+     * @return list<array{month: string, label: string, closingMinor: int}>
+     */
+    private function cashTrend(CarbonImmutable $today): array
+    {
+        $months = [];
+        for ($back = 5; $back >= 0; $back--) {
+            $start = $today->startOfMonth()->subMonthsNoOverflow($back);
+            $end = $back === 0 ? $today : $start->endOfMonth()->startOfDay();
+            $months[] = [
+                'month' => $start->format('Y-m'),
+                'label' => $start->format('M'),
+                'closingMinor' => $this->reports->cashFlow($start, $end)['closingCashMinor'],
+            ];
+        }
+
+        return $months;
     }
 
     /**

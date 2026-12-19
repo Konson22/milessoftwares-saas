@@ -22,10 +22,21 @@ import { logout } from '@/routes/platform';
  */
 export default function ProductLayout({ children }: PropsWithChildren) {
     const { url, props } = usePage();
-    const { flash, product, workspace, user, multicurrency, fixedAssets } =
-        props;
+    const {
+        flash,
+        product,
+        workspace,
+        user,
+        multicurrency,
+        fixedAssets,
+        payroll,
+    } = props;
     const can = useCan();
-    const groups = visibleNavigation(can, { multicurrency, fixedAssets });
+    const groups = visibleNavigation(can, {
+        multicurrency,
+        fixedAssets,
+        payroll,
+    });
     const active = activeItem(groups, url, home());
 
     const searches = useCallback(

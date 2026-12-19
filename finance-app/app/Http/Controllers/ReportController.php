@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Finance\Balances;
+use App\Finance\CashForecast;
+use App\Finance\Money;
 use App\Finance\Ratios;
 use App\Finance\Reports;
 use App\Finance\Statements;
@@ -134,6 +136,38 @@ class ReportController extends Controller
         ] + $report);
     }
 
+    public function changesInEquity(Request $request, Statements $statements): Response|StreamedResponse
+    {
+        [$from, $to] = $this->period($request, CarbonImmutable::today()->startOfYear());
+        $report = $statements->changesInEquity($from, $to);
+
+        if ($this->export($request, ['statement'])) {
+            return XlsxExport::download("changes-in-equity-{$from->toDateString()}-{$to->toDateString()}", [
+                'Code' => 'code', 'Account' => 'name', 'Opening' => 'openingMinor', 'Movement' => 'movementMinor', 'Closing' => 'closingMinor',
+            ], [
+                ...$report['rows'],
+                ['code' => '', 'name' => 'Total equity (of which surplus for the period: '.Money::toMajor($report['surplusMinor']).')', 'openingMinor' => $report['openingMinor'], 'movementMinor' => $report['closingMinor'] - $report['openingMinor'], 'closingMinor' => $report['closingMinor']],
+            ]);
+        }
+
+        return Inertia::render('reports/changes-in-equity', ['from' => $from->toDateString(), 'to' => $to->toDateString()] + $report);
+    }
+
+    public function cashForecast(Request $request, CashForecast $forecast): Response|StreamedResponse
+    {
+        $weeks = (int) ($request->validate(['weeks' => ['nullable', 'integer', 'between:4,26']])['weeks'] ?? CashForecast::DEFAULT_WEEKS);
+        $report = $forecast->forecast(CarbonImmutable::today(), $weeks);
+
+        if ($this->export($request, ['forecast'])) {
+            return XlsxExport::download('cash-forecast-'.CarbonImmutable::today()->toDateString(), [
+                'From' => 'from', 'To' => 'to', 'Invoices due' => 'invoicesMinor', 'Grant instalments' => 'grantsMinor',
+                'Bills due' => 'billsMinor', 'Payments waiting' => 'requestsMinor', 'Net' => 'netMinor', 'Forecast balance' => 'closingMinor',
+            ], $report['weeks']);
+        }
+
+        return Inertia::render('reports/cash-forecast', ['weeksAhead' => $weeks] + $report);
+    }
+
     public function cashFlow(Request $request, Reports $reports): Response|StreamedResponse
     {
         [$from, $to] = $this->period($request, CarbonImmutable::today()->startOfYear());
@@ -184,11 +218,16 @@ class ReportController extends Controller
         ]);
     }
 
-    public function generalLedger(Request $request, Reports $reports): Response|StreamedResponse
+    public function cashbook(Request $request, Reports $reports): Response|StreamedResponse
+    {
+        return $this->generalLedger($request, $reports, true);
+    }
+
+    public function generalLedger(Request $request, Reports $reports, bool $cashbook = false): Response|StreamedResponse
     {
         [$from, $to] = $this->period($request, CarbonImmutable::today()->startOfMonth());
         $accountId = $request->validate(['account' => ['nullable', 'uuid', $this->ours('accounts')]])['account'] ?? null;
-        $report = $reports->generalLedger($from, $to, $accountId);
+        $report = $reports->generalLedger($from, $to, $accountId, $cashbook);
 
         if ($this->export($request, ['lines'])) {
             $rows = [];
@@ -200,17 +239,18 @@ class ReportController extends Controller
                 $rows[] = ['code' => $account['code'], 'account' => $account['name'], 'date' => $to->toDateString(), 'memo' => 'Closing balance', 'debitMinor' => $account['debitMinor'], 'creditMinor' => $account['creditMinor'], 'balanceMinor' => $account['closingMinor']];
             }
 
-            return XlsxExport::download("general-ledger-{$from->toDateString()}-{$to->toDateString()}", [
+            return XlsxExport::download(($cashbook ? 'cashbook' : 'general-ledger')."-{$from->toDateString()}-{$to->toDateString()}", [
                 'Code' => 'code', 'Account' => 'account', 'Date' => 'date', 'Journal' => 'number', 'Memo' => 'memo',
                 'Line' => 'description', 'From' => 'source', 'Debit' => 'debitMinor', 'Credit' => 'creditMinor', 'Balance' => 'balanceMinor',
             ], $rows);
         }
 
         return Inertia::render('reports/general-ledger', [
+            'cashbook' => $cashbook,
             'from' => $from->toDateString(),
             'to' => $to->toDateString(),
             'account' => $accountId,
-            'accountOptions' => Account::query()->orderBy('code')->get()->map(fn (Account $account) => ['id' => $account->id, 'label' => $account->label()])->values(),
+            'accountOptions' => Account::query()->orderBy('code')->get()->filter(fn (Account $account) => ! $cashbook || $account->isBank())->map(fn (Account $account) => ['id' => $account->id, 'label' => $account->label()])->values(),
             'limit' => Reports::LEDGER_LINES,
         ] + $report);
     }

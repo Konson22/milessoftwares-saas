@@ -120,6 +120,7 @@ export default function Services({ canonical }: Props) {
             />
 
             <BrandHero
+                dark
                 title={
                     <>
                         Custom software{' '}
@@ -156,7 +157,7 @@ export default function Services({ canonical }: Props) {
                 </Link>
                 <Link
                     href={quoteUrl('Quote: Custom software')}
-                    className={button.outline}
+                    className={button.outlineDark}
                 >
                     Request a quotation
                 </Link>
@@ -165,7 +166,7 @@ export default function Services({ canonical }: Props) {
             <section
                 id="what-we-build"
                 aria-labelledby="build-heading"
-                className="scroll-mt-24 bg-site-wash"
+                className="scroll-mt-24 bg-white"
             >
                 <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
                     <SectionHeading
@@ -178,66 +179,78 @@ export default function Services({ canonical }: Props) {
                         lead="Six kinds of work, each scoped and quoted on its own or together as one project."
                         align="left"
                     />
-                    <ul className="mt-12 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+                    <ul className="mt-12 grid gap-5 md:grid-cols-2 lg:grid-cols-6">
                         {services.map((service, i) => {
                             const Icon = service.icon;
+                            const featured = i === 0;
+                            const span = featured
+                                ? 'md:col-span-2 lg:col-span-6 lg:grid lg:grid-cols-2 lg:gap-x-16'
+                                : i < 3
+                                  ? 'lg:col-span-3'
+                                  : 'lg:col-span-2';
 
                             return (
                                 <li
                                     key={service.id}
                                     id={service.id}
-                                    className="group flex scroll-mt-28 flex-col rounded-xl bg-white p-6 ring-1 ring-site-line transition-[box-shadow,transform] duration-300 target:ring-2 target:ring-site-accent hover:-translate-y-1 hover:shadow-xl hover:shadow-site-night/5 sm:p-7"
+                                    className={`group flex scroll-mt-28 flex-col rounded-xl bg-white p-6 ring-1 ring-site-line transition-colors duration-200 target:ring-2 target:ring-site-accent hover:ring-site-accent sm:p-7 ${featured ? 'lg:p-10' : ''} ${span}`}
                                 >
-                                    <div className="flex items-center justify-between">
-                                        <span className="inline-flex size-12 items-center justify-center rounded-2xl bg-site-accent text-site-highlight">
+                                    <div>
+                                        <span
+                                            className={`inline-flex items-center justify-center rounded-2xl bg-site-accent text-site-highlight ${featured ? 'size-14' : 'size-12'}`}
+                                        >
                                             <Icon
-                                                className="size-6"
+                                                className={
+                                                    featured
+                                                        ? 'size-7'
+                                                        : 'size-6'
+                                                }
                                                 aria-hidden
                                             />
                                         </span>
-                                        <span
-                                            aria-hidden
-                                            className="font-public-display text-3xl font-semibold text-site-tint-strong tabular-nums"
+                                        <h2
+                                            className={`mt-6 ${featured ? 'text-3xl' : 'text-xl'} ${display}`}
                                         >
-                                            {String(i + 1).padStart(2, '0')}
-                                        </span>
+                                            {service.title}
+                                        </h2>
+                                        <p
+                                            className={`mt-2 leading-relaxed text-site-muted ${featured ? 'text-base' : 'text-sm'}`}
+                                        >
+                                            {service.body}
+                                        </p>
                                     </div>
-                                    <h2 className={`mt-6 text-xl ${display}`}>
-                                        {service.title}
-                                    </h2>
-                                    <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                                        {service.body}
-                                    </p>
-                                    <ul className="mt-5 flex-1 space-y-2.5 border-t border-site-line pt-5">
-                                        {service.points.map((point) => (
-                                            <li
-                                                key={point}
-                                                className="flex items-start gap-2.5 text-sm font-medium text-slate-700"
-                                            >
-                                                <span className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-site-accent-ink text-white">
+                                    <div className="flex flex-1 flex-col">
+                                        <ul
+                                            className={`mt-5 flex-1 space-y-2.5 border-t border-site-line pt-5 ${featured ? 'lg:mt-0 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-16' : ''}`}
+                                        >
+                                            {service.points.map((point) => (
+                                                <li
+                                                    key={point}
+                                                    className="flex items-start gap-2.5 text-sm font-medium text-site-ink"
+                                                >
                                                     <Check
-                                                        className="size-3"
-                                                        strokeWidth={3}
+                                                        className="mt-0.5 size-4 shrink-0 text-site-accent-ink"
+                                                        strokeWidth={2}
                                                         aria-hidden
                                                     />
-                                                </span>
-                                                {point}
-                                            </li>
-                                        ))}
-                                    </ul>
-                                    <Link
-                                        href={service.href}
-                                        className="mt-6 inline-flex items-center gap-2 self-start text-sm font-bold text-site-accent-ink hover:underline"
-                                    >
-                                        {service.cta}
-                                        <span className="sr-only">
-                                            : {service.title}
-                                        </span>
-                                        <ArrowRight
-                                            className="size-4 transition-transform group-hover:translate-x-1"
-                                            aria-hidden
-                                        />
-                                    </Link>
+                                                    {point}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                        <Link
+                                            href={service.href}
+                                            className={`mt-6 inline-flex items-center gap-2 self-start text-sm font-semibold text-site-accent-ink hover:underline ${featured ? 'lg:pl-16' : ''}`}
+                                        >
+                                            {service.cta}
+                                            <span className="sr-only">
+                                                : {service.title}
+                                            </span>
+                                            <ArrowRight
+                                                className="size-4 transition-transform group-hover:translate-x-1"
+                                                aria-hidden
+                                            />
+                                        </Link>
+                                    </div>
                                 </li>
                             );
                         })}
@@ -268,40 +281,26 @@ export default function Services({ canonical }: Props) {
                                 key={option.title}
                                 className={`${cardSurface} flex flex-col overflow-hidden`}
                             >
-                                <div
-                                    className={`site-dark relative px-7 pt-8 pb-7 sm:px-9 ${i === 0 ? 'bg-site-accent' : 'bg-site-accent'}`}
-                                >
-                                    <span
-                                        aria-hidden
-                                        className="font-public-display text-5xl font-bold text-site-navy-line"
-                                    >
-                                        {String(i + 1).padStart(2, '0')}
-                                    </span>
-                                    <h3 className={`mt-2 text-2xl ${display}`}>
+                                <div className="site-dark bg-site-accent px-7 py-7 sm:px-9">
+                                    <h3 className={`text-2xl ${display}`}>
                                         {option.title}
                                     </h3>
-                                    <span
-                                        aria-hidden
-                                        className="absolute bottom-0 left-7 h-1 w-12 rounded-t-full bg-site-lime sm:left-9"
-                                    />
                                 </div>
                                 <div className="flex flex-1 flex-col p-7 sm:p-9">
-                                    <p className="leading-relaxed text-slate-600">
+                                    <p className="leading-relaxed text-site-muted">
                                         {option.body}
                                     </p>
-                                    <ul className="mt-5 flex-1 space-y-3 text-sm font-medium text-slate-700">
+                                    <ul className="mt-5 flex-1 space-y-3 text-sm font-medium text-site-ink">
                                         {option.points.map((point) => (
                                             <li
                                                 key={point}
                                                 className="flex items-start gap-2.5"
                                             >
-                                                <span className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-site-accent-ink text-white">
-                                                    <Check
-                                                        className="size-3"
-                                                        strokeWidth={3}
-                                                        aria-hidden
-                                                    />
-                                                </span>
+                                                <Check
+                                                    className="mt-0.5 size-4 shrink-0 text-site-accent-ink"
+                                                    strokeWidth={2}
+                                                    aria-hidden
+                                                />
                                                 {point}
                                             </li>
                                         ))}
@@ -325,6 +324,7 @@ export default function Services({ canonical }: Props) {
 
             <StepBand
                 id="process"
+                className="border-t border-site-line bg-white!"
                 title={
                     <>
                         How we <Accent>work with you</Accent>
@@ -348,14 +348,14 @@ export default function Services({ canonical }: Props) {
                         href={quoteUrl('Project: Custom software')}
                         className={button.light}
                     >
-                        Discuss Your Project
+                        Discuss your project
                         <ArrowRight className="size-4" aria-hidden />
                     </Link>
                     <Link
                         href={quoteUrl('Quote: Custom software')}
                         className={button.outlineDark}
                     >
-                        Request a Quotation
+                        Request a quotation
                     </Link>
                     {whatsapp && (
                         <a

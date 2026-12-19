@@ -15,15 +15,8 @@ import { SearchField } from '@miles/ui/components/search-field';
 import { StatusBadge } from '@miles/ui/components/status-badge';
 import { Button } from '@miles/ui/components/ui/button';
 import { Input } from '@miles/ui/components/ui/input';
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableEmpty,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from '@miles/ui/components/ui/table';
+import { DataTable } from '@/components/data-table';
+import type { DataTableColumn } from '@/components/data-table';
 import { useCan } from '@/lib/access';
 import { show, store, update } from '@/routes/accounts';
 
@@ -301,6 +294,113 @@ export default function Accounts({
         );
     }, [accounts, search, type]);
 
+    const columns = useMemo<DataTableColumn<Account>[]>(
+        () => [
+            {
+                accessorKey: 'code',
+                header: 'Code',
+                cell: ({ row }) => (
+                    <span className="font-mono text-xs">
+                        {row.original.code}
+                    </span>
+                ),
+            },
+            {
+                accessorKey: 'name',
+                header: 'Name',
+                cell: ({ row }) => (
+                    <>
+                        <Link
+                            href={show(row.original.id)}
+                            className="font-medium hover:underline"
+                        >
+                            {row.original.name}
+                        </Link>
+                        {row.original.description && (
+                            <span className="block text-xs text-muted-foreground">
+                                {row.original.description}
+                            </span>
+                        )}
+                    </>
+                ),
+            },
+            {
+                accessorKey: 'type',
+                header: 'Type',
+                cell: ({ row }) => (
+                    <StatusBadge tone={TYPE_TONES[row.original.type]}>
+                        {
+                            types.find(
+                                (option) => option.value === row.original.type,
+                            )?.label
+                        }
+                    </StatusBadge>
+                ),
+            },
+            {
+                id: 'flags',
+                header: 'Flags',
+                enableSorting: false,
+                cell: ({ row }) => {
+                    const account = row.original;
+
+                    return (
+                        <span className="space-x-1">
+                            {account.system && (
+                                <StatusBadge>System</StatusBadge>
+                            )}
+                            {account.bankKind && (
+                                <StatusBadge tone="info">
+                                    {
+                                        bankKinds.find(
+                                            (option) =>
+                                                option.value ===
+                                                account.bankKind,
+                                        )?.label
+                                    }
+                                </StatusBadge>
+                            )}
+                            {account.currency && (
+                                <StatusBadge tone="info">
+                                    {account.currency}
+                                </StatusBadge>
+                            )}
+                            {!account.active && (
+                                <StatusBadge tone="warning">Closed</StatusBadge>
+                            )}
+                        </span>
+                    );
+                },
+            },
+            {
+                accessorKey: 'balanceMinor',
+                header: 'Balance',
+                meta: { align: 'right' },
+                cell: ({ row }) => <Amount minor={row.original.balanceMinor} />,
+            },
+            ...(canManage
+                ? [
+                      {
+                          id: 'edit',
+                          header: '',
+                          enableSorting: false,
+                          meta: { align: 'right' as const },
+                          cell: ({ row }) => (
+                              <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => setEditing(row.original.id)}
+                              >
+                                  Edit
+                              </Button>
+                          ),
+                      } satisfies DataTableColumn<Account>,
+                  ]
+                : []),
+        ],
+        [types, bankKinds, canManage],
+    );
+
     return (
         <>
             <Head title="Chart of accounts" />
@@ -382,189 +482,75 @@ export default function Accounts({
                 {accounts.length === 0 ? (
                     <EmptyState icon={ListTree} title="No accounts yet" />
                 ) : (
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead className="w-24">Code</TableHead>
-                                <TableHead>Name</TableHead>
-                                <TableHead>Type</TableHead>
-                                <TableHead>Flags</TableHead>
-                                <TableHead className="text-right">
-                                    Balance
-                                </TableHead>
-                                {canManage && <TableHead className="w-16" />}
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {shown.length === 0 && (
-                                <TableEmpty colSpan={canManage ? 6 : 5}>
-                                    No account matches.
-                                </TableEmpty>
-                            )}
-                            {shown.map((account) =>
-                                editing === account.id ? (
-                                    <TableRow
-                                        key={account.id}
-                                        className="hover:bg-transparent"
-                                    >
-                                        <TableCell
-                                            colSpan={canManage ? 6 : 5}
-                                            className="bg-muted/30 p-4"
-                                        >
-                                            <Form
-                                                {...update.form(account.id)}
-                                                onSuccess={() =>
-                                                    setEditing(null)
-                                                }
-                                                className="grid gap-3 sm:grid-cols-4"
-                                            >
-                                                {({ errors, processing }) => (
-                                                    <>
-                                                        <AccountFields
-                                                            account={account}
-                                                            types={types}
-                                                            bankKinds={
-                                                                bankKinds
-                                                            }
-                                                            cashFlows={
-                                                                cashFlows
-                                                            }
-                                                            dimensionKinds={
-                                                                dimensionKinds
-                                                            }
-                                                            errors={errors}
-                                                        />
-                                                        {!account.system && (
-                                                            <label className="flex items-center gap-2 self-end pb-2 text-sm">
-                                                                <input
-                                                                    type="hidden"
-                                                                    name="active"
-                                                                    value="0"
-                                                                />
-                                                                <input
-                                                                    type="checkbox"
-                                                                    name="active"
-                                                                    value="1"
-                                                                    defaultChecked={
-                                                                        account.active
-                                                                    }
-                                                                />
-                                                                Open for posting
-                                                            </label>
-                                                        )}
-                                                        {errors.active && (
-                                                            <p className="text-sm text-destructive sm:col-span-4">
-                                                                {errors.active}
-                                                            </p>
-                                                        )}
-                                                        <div className="flex gap-2 sm:col-span-4">
-                                                            <Button
-                                                                type="submit"
-                                                                disabled={
-                                                                    processing
-                                                                }
-                                                            >
-                                                                Save
-                                                            </Button>
-                                                            <Button
-                                                                type="button"
-                                                                variant="ghost"
-                                                                onClick={() =>
-                                                                    setEditing(
-                                                                        null,
-                                                                    )
-                                                                }
-                                                            >
-                                                                Cancel
-                                                            </Button>
-                                                        </div>
-                                                    </>
-                                                )}
-                                            </Form>
-                                        </TableCell>
-                                    </TableRow>
-                                ) : (
-                                    <TableRow key={account.id}>
-                                        <TableCell className="font-mono text-xs">
-                                            {account.code}
-                                        </TableCell>
-                                        <TableCell>
-                                            <Link
-                                                href={show(account.id)}
-                                                className="font-medium hover:underline"
-                                            >
-                                                {account.name}
-                                            </Link>
-                                            {account.description && (
-                                                <span className="block text-xs text-muted-foreground">
-                                                    {account.description}
-                                                </span>
-                                            )}
-                                        </TableCell>
-                                        <TableCell>
-                                            <StatusBadge
-                                                tone={TYPE_TONES[account.type]}
-                                            >
-                                                {
-                                                    types.find(
-                                                        (option) =>
-                                                            option.value ===
-                                                            account.type,
-                                                    )?.label
-                                                }
-                                            </StatusBadge>
-                                        </TableCell>
-                                        <TableCell className="space-x-1">
-                                            {account.system && (
-                                                <StatusBadge>
-                                                    System
-                                                </StatusBadge>
-                                            )}
-                                            {account.bankKind && (
-                                                <StatusBadge tone="info">
-                                                    {
-                                                        bankKinds.find(
-                                                            (option) =>
-                                                                option.value ===
-                                                                account.bankKind,
-                                                        )?.label
-                                                    }
-                                                </StatusBadge>
-                                            )}
-                                            {account.currency && (
-                                                <StatusBadge tone="info">
-                                                    {account.currency}
-                                                </StatusBadge>
-                                            )}
-                                            {!account.active && (
-                                                <StatusBadge tone="warning">
-                                                    Closed
-                                                </StatusBadge>
-                                            )}
-                                        </TableCell>
-                                        <TableCell className="text-right">
-                                            <Amount
-                                                minor={account.balanceMinor}
+                    <DataTable
+                        columns={columns}
+                        data={shown}
+                        empty="No account matches."
+                        pageSize={50}
+                        getRowId={(account) => account.id}
+                        rowOverride={(account) =>
+                            editing === account.id ? (
+                                <Form
+                                    {...update.form(account.id)}
+                                    onSuccess={() => setEditing(null)}
+                                    className="grid gap-3 sm:grid-cols-4"
+                                >
+                                    {({ errors, processing }) => (
+                                        <>
+                                            <AccountFields
+                                                account={account}
+                                                types={types}
+                                                bankKinds={bankKinds}
+                                                cashFlows={cashFlows}
+                                                dimensionKinds={dimensionKinds}
+                                                errors={errors}
                                             />
-                                        </TableCell>
-                                        {canManage && (
-                                            <TableCell className="text-right">
+                                            {!account.system && (
+                                                <label className="flex items-center gap-2 self-end pb-2 text-sm">
+                                                    <input
+                                                        type="hidden"
+                                                        name="active"
+                                                        value="0"
+                                                    />
+                                                    <input
+                                                        type="checkbox"
+                                                        name="active"
+                                                        value="1"
+                                                        defaultChecked={
+                                                            account.active
+                                                        }
+                                                    />
+                                                    Open for posting
+                                                </label>
+                                            )}
+                                            {errors.active && (
+                                                <p className="text-sm text-destructive sm:col-span-4">
+                                                    {errors.active}
+                                                </p>
+                                            )}
+                                            <div className="flex gap-2 sm:col-span-4">
                                                 <Button
+                                                    type="submit"
+                                                    disabled={processing}
+                                                >
+                                                    Save
+                                                </Button>
+                                                <Button
+                                                    type="button"
                                                     variant="ghost"
-                                                    size="sm"
                                                     onClick={() =>
-                                                        setEditing(account.id)
+                                                        setEditing(null)
                                                     }
                                                 >
-                                                    Edit
+                                                    Cancel
                                                 </Button>
-                                            </TableCell>
-                                        )}
-                                    </TableRow>
-                                ),
-                            )}
-                        </TableBody>
-                    </Table>
+                                            </div>
+                                        </>
+                                    )}
+                                </Form>
+                            ) : null
+                        }
+                    />
                 )}
             </Panel>
         </>

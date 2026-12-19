@@ -7,18 +7,92 @@ import { PeriodFilter } from '@/components/period-filter';
 import { SearchField } from '@miles/ui/components/search-field';
 import { StatusBadge } from '@miles/ui/components/status-badge';
 import { Button } from '@miles/ui/components/ui/button';
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableEmpty,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from '@miles/ui/components/ui/table';
+import { DataTable } from '@/components/data-table';
+import type { DataTableColumn } from '@/components/data-table';
 import { useCan } from '@/lib/access';
 import { sourceLabel, sourceTypeLabel } from '@/lib/format';
 import { create, index, show } from '@/routes/journals';
+
+type Journal = {
+    id: string;
+    number: string;
+    date: string;
+    memo: string;
+    source: string;
+    sourceType: string;
+    sourceReference: string | null;
+    totalMinor: number;
+    reversed: boolean;
+    reversal: boolean;
+};
+
+const columns: DataTableColumn<Journal>[] = [
+    {
+        accessorKey: 'number',
+        header: 'Journal',
+        cell: ({ row }) => (
+            <Link
+                href={show(row.original.id)}
+                className="font-mono text-xs text-primary hover:underline"
+            >
+                {row.original.number}
+            </Link>
+        ),
+    },
+    {
+        accessorKey: 'date',
+        header: 'Date',
+        cell: ({ row }) => (
+            <span className="tabular-nums">{row.original.date}</span>
+        ),
+    },
+    {
+        accessorKey: 'memo',
+        header: 'Memo',
+        enableSorting: false,
+        cell: ({ row }) => (
+            <div className="max-w-96">
+                <span className="block truncate">{row.original.memo}</span>
+                {row.original.sourceReference && (
+                    <span className="block text-xs text-muted-foreground">
+                        {row.original.sourceReference}
+                    </span>
+                )}
+            </div>
+        ),
+    },
+    {
+        accessorKey: 'sourceType',
+        header: 'Kind',
+        cell: ({ row }) => (
+            <span className="space-x-1">
+                <span className="text-sm">
+                    {sourceTypeLabel(row.original.sourceType)}
+                </span>
+                {row.original.reversed && (
+                    <StatusBadge tone="warning">Reversed</StatusBadge>
+                )}
+            </span>
+        ),
+    },
+    {
+        accessorKey: 'source',
+        header: 'From',
+        cell: ({ row }) => (
+            <StatusBadge
+                tone={row.original.source === 'finance' ? 'neutral' : 'info'}
+            >
+                {sourceLabel(row.original.source)}
+            </StatusBadge>
+        ),
+    },
+    {
+        accessorKey: 'totalMinor',
+        header: 'Amount',
+        meta: { align: 'right' },
+        cell: ({ row }) => <Amount minor={row.original.totalMinor} />,
+    },
+];
 
 type Props = {
     from: string;
@@ -75,74 +149,12 @@ export default function Journals({ from, to, search, journals }: Props) {
                         />
                     </PeriodFilter>
                 </PanelToolbar>
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead>Journal</TableHead>
-                            <TableHead>Date</TableHead>
-                            <TableHead>Memo</TableHead>
-                            <TableHead>Kind</TableHead>
-                            <TableHead>From</TableHead>
-                            <TableHead className="text-right">Amount</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {journals.length === 0 && (
-                            <TableEmpty colSpan={6}>
-                                No journals in this period.
-                            </TableEmpty>
-                        )}
-                        {journals.map((journal) => (
-                            <TableRow key={journal.id}>
-                                <TableCell className="font-mono text-xs">
-                                    <Link
-                                        href={show(journal.id)}
-                                        className="text-primary hover:underline"
-                                    >
-                                        {journal.number}
-                                    </Link>
-                                </TableCell>
-                                <TableCell className="tabular-nums">
-                                    {journal.date}
-                                </TableCell>
-                                <TableCell className="max-w-96">
-                                    <span className="block truncate">
-                                        {journal.memo}
-                                    </span>
-                                    {journal.sourceReference && (
-                                        <span className="block text-xs text-muted-foreground">
-                                            {journal.sourceReference}
-                                        </span>
-                                    )}
-                                </TableCell>
-                                <TableCell className="space-x-1">
-                                    <span className="text-sm">
-                                        {sourceTypeLabel(journal.sourceType)}
-                                    </span>
-                                    {journal.reversed && (
-                                        <StatusBadge tone="warning">
-                                            Reversed
-                                        </StatusBadge>
-                                    )}
-                                </TableCell>
-                                <TableCell>
-                                    <StatusBadge
-                                        tone={
-                                            journal.source === 'finance'
-                                                ? 'neutral'
-                                                : 'info'
-                                        }
-                                    >
-                                        {sourceLabel(journal.source)}
-                                    </StatusBadge>
-                                </TableCell>
-                                <TableCell className="text-right">
-                                    <Amount minor={journal.totalMinor} />
-                                </TableCell>
-                            </TableRow>
-                        ))}
-                    </TableBody>
-                </Table>
+                <DataTable
+                    columns={columns}
+                    data={journals}
+                    empty="No journals in this period."
+                    getRowId={(journal) => journal.id}
+                />
             </Panel>
         </>
     );

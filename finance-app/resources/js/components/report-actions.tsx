@@ -39,6 +39,25 @@ export function ReportActions({
                     </a>
                 </Button>
             ))}
+            <span className="text-muted-foreground">PDF:</span>
+            {exports.map((table) => (
+                <Button key={table.key} variant="link" size="sm" asChild>
+                    <a
+                        href={
+                            route({
+                                query: {
+                                    ...kept,
+                                    export: table.key,
+                                    format: 'pdf',
+                                },
+                            }).url
+                        }
+                        download
+                    >
+                        {table.title}
+                    </a>
+                </Button>
+            ))}
             <Button
                 type="button"
                 variant="ghost"

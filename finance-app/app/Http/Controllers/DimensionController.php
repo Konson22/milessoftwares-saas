@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Finance\Audit;
+use App\Finance\ProjectClosure;
 use App\Models\DimensionValue;
 use App\Models\Workspace;
 use Carbon\CarbonImmutable;
@@ -55,9 +56,16 @@ class DimensionController extends Controller
         return back()->with('success', DimensionValue::kindLabel($kind)." {$value->label()} added.");
     }
 
-    public function update(Request $request, DimensionValue $value): RedirectResponse
+    public function update(Request $request, DimensionValue $value, ProjectClosure $closure): RedirectResponse
     {
-        $value->update($this->validated($request, $value->kind, $value));
+        $data = $this->validated($request, $value->kind, $value);
+        if ($value->kind === DimensionValue::PROJECT && $data['active'] !== $value->active) {
+            $reason = trim((string) $request->validate(['reason' => ['required', 'string', 'max:500']], ['reason.required' => 'Say why the project is being closed or reopened.'])['reason']);
+            $data['active'] ? $closure->reopen($value, $reason, $this->user($request)) : $closure->close($value, $reason, $this->user($request));
+            $value->refresh();
+        }
+        // A project's open state only changes through the closure rules above.
+        $value->update($value->kind === DimensionValue::PROJECT ? array_diff_key($data, ['active' => 1]) : $data);
 
         return back()->with('success', DimensionValue::kindLabel($value->kind)." {$value->label()} saved.");
     }

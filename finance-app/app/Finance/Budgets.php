@@ -27,6 +27,9 @@ use Illuminate\Validation\ValidationException;
  */
 class Budgets
 {
+    /** Early warning: a spending line is "near" its budget from this share of it. shortcut: one share for the whole workspace; make it a setting when an organization asks for its own. */
+    public const WARN_AT_PERCENT = 80;
+
     public function __construct(
         private readonly Statements $statements,
         private readonly BudgetApprovals $approvals,
@@ -181,7 +184,8 @@ class Budgets
                 if ($planned !== 0 || $spent !== 0 || $held !== 0 || ($first ?? 0) !== 0) {
                     $rows[] = ['id' => $account->id, 'code' => $account->code, 'name' => $account->name, 'originalMinor' => $first]
                         + self::compare($planned, $spent, $type === AccountType::Revenue)
-                        + ['committedMinor' => $held, 'availableMinor' => $type === AccountType::Expense ? $planned - $spent - $held : null];
+                        + ['committedMinor' => $held, 'availableMinor' => $type === AccountType::Expense ? $planned - $spent - $held : null]
+                        + ['warning' => $type === AccountType::Expense ? self::warning($planned, $spent + $held) : null];
                 }
             }
             $sections[$key] = $rows;
@@ -202,6 +206,19 @@ class Budgets
             ),
             'original' => $original?->name,
         ];
+    }
+
+    /**
+     * Spending (posted plus waiting payments) against a line's budget: "over" past it,
+     * "near" from WARN_AT_PERCENT of it, else null. A line with no budget is not judged here.
+     */
+    public static function warning(int $budget, int $used): ?string
+    {
+        if ($budget <= 0) {
+            return null;
+        }
+
+        return $used > $budget ? 'over' : ($used * 100 >= $budget * self::WARN_AT_PERCENT ? 'near' : null);
     }
 
     /**

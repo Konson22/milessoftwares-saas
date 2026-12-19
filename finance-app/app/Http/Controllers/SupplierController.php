@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Finance\Audit;
 use App\Finance\Money;
 use App\Finance\SupplierAccounts;
 use App\Models\Account;
@@ -61,6 +62,9 @@ class SupplierController extends Controller
                 'email' => $supplier->email,
                 'phone' => $supplier->phone,
                 'paymentTermsDays' => $supplier->payment_terms_days,
+                'bank' => $supplier->bank_details['bank'] ?? null,
+                'accountName' => $supplier->bank_details['account_name'] ?? null,
+                'accountNumber' => $supplier->maskedAccountNumber(),
                 'withholdingRateId' => $supplier->withholding_rate_id,
                 'source' => $supplier->source_app,
                 'outstandingMinor' => (int) $bills->sum(fn (Bill $bill) => $bill->outstanding()),
@@ -162,18 +166,42 @@ class SupplierController extends Controller
         return [Bill::query()->findOrFail((string) $data['bill_id']), $this->amountIn((string) $data['amount'], null)];
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, Audit $audit): RedirectResponse
     {
         $supplier = Supplier::query()->create($this->validated($request));
+        $this->saveBankDetails($request, $supplier, $audit);
 
         return redirect()->route('suppliers.show', $supplier)->with('success', "Supplier {$supplier->name} added.");
     }
 
-    public function update(Request $request, Supplier $supplier): RedirectResponse
+    public function update(Request $request, Supplier $supplier, Audit $audit): RedirectResponse
     {
         $supplier->update($this->validated($request));
+        $this->saveBankDetails($request, $supplier, $audit);
 
         return back()->with('success', "Supplier {$supplier->name} saved.");
+    }
+
+    /**
+     * Bank, account name and number (encrypted). A blank field is left as it was, so the
+     * hidden number is not lost by saving the rest; the audit trail records that
+     * the details changed, never what they are.
+     */
+    private function saveBankDetails(Request $request, Supplier $supplier, Audit $audit): void
+    {
+        $data = $request->validate([
+            'bank' => ['nullable', 'string', 'max:120'],
+            'account_name' => ['nullable', 'string', 'max:120'],
+            'account_number' => ['nullable', 'string', 'max:64'],
+        ]);
+        $given = array_filter(array_map(fn ($value) => is_string($value) ? trim($value) : null, $data), fn ($value) => $value !== null && $value !== '');
+        $details = [...($supplier->bank_details ?? []), ...$given];
+        if ($details === ($supplier->bank_details ?? [])) {
+            return;
+        }
+
+        $supplier->update(['bank_details' => $details]);
+        $audit->record('supplier.bank_details_changed', $supplier, null, null, $this->user($request));
     }
 
     /**

@@ -40,7 +40,7 @@ function Badge({
             <span className="absolute top-0 left-1/2 block size-36 -translate-x-1/2 group-hover:rotate-[-8deg] motion-safe:transition-transform motion-safe:duration-500">
                 <svg
                     viewBox="0 0 100 100"
-                    className="size-full drop-shadow-[0_8px_14px_rgb(0_15_56/0.3)]"
+                    className="size-full drop-shadow-[0_8px_14px_rgb(62_11_46/0.3)]"
                 >
                     {round ? (
                         <>
@@ -84,7 +84,7 @@ function Badge({
             />
             <span className="absolute top-[calc(58%+1.75rem)] left-7 block size-2 bg-site-lime-fold [clip-path:polygon(0_0,100%_0,100%_100%)]" />
             <span className="absolute top-[calc(58%+1.75rem)] right-7 block size-2 bg-site-lime-fold [clip-path:polygon(0_0,100%_0,0_100%)]" />
-            <span className="absolute top-[calc(58%-0.5rem)] right-7 left-7 flex h-9 items-center justify-center bg-site-lime px-2 text-[0.8125rem] font-extrabold tracking-[0.08em] whitespace-nowrap text-white uppercase shadow-[0_4px_8px_rgb(0_15_56/0.25)]">
+            <span className="absolute top-[calc(58%-0.5rem)] right-7 left-7 flex h-9 items-center justify-center bg-site-lime px-2 text-[0.8125rem] font-extrabold tracking-[0.08em] whitespace-nowrap text-white uppercase shadow-[0_4px_8px_rgb(62_11_46/0.25)]">
                 {label}
             </span>
         </span>

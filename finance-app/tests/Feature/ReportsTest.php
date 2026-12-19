@@ -2,6 +2,7 @@
 
 use App\Models\Account;
 use App\Models\FiscalYear;
+use App\Models\Journal;
 use App\Support\XlsxExport;
 use Carbon\CarbonImmutable;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -279,4 +280,88 @@ it('works out financial ratios from the statements, next to the period before', 
     $csv = xlsxText($this->get(reportUrl('reports/ratios?from=2026-10-01&to=2026-10-31&export=ratios'))->assertOk()->streamedContent());
     expect($csv)->toContain('"Current ratio (×)",5.67,')
         ->and($csv)->toContain('"Days payables outstanding",46.5,');
+});
+
+it('reads the cashbook from the ledger: bank and cash accounts only, receipts and payments with a running balance', function () {
+    entry('2026-09-30', '1010', '3000', '1000', 'Capital');
+    entry('2026-10-05', '6000', '1010', '300', 'Rent');
+    entry('2026-10-06', '1200', '4000', '500', 'Sale on credit');
+
+    $this->get(reportUrl('reports/cashbook?from=2026-10-01&to=2026-10-31'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('reports/general-ledger')
+            ->where('cashbook', true)
+            ->has('accounts', 1)
+            ->where('accounts.0.code', '1010')
+            ->where('accounts.0.openingMinor', 100000)
+            ->where('accounts.0.creditMinor', 30000)
+            ->where('accounts.0.closingMinor', 70000)
+            ->where('accounts.0.lines.0.balanceMinor', 70000));
+
+    expect(xlsxText($this->get(reportUrl('reports/cashbook?from=2026-10-01&to=2026-10-31&export=lines'))->streamedContent()))
+        ->toContain('"Opening balance"')->not->toContain('Sale on credit');
+
+    $this->actingAsMember('acme', ['finance.journals.view']);
+    $this->get(reportUrl('reports/cashbook'))->assertForbidden();
+});
+
+it('shows how equity moved: opening, the surplus, other movements and closing agree with the balance sheet', function () {
+    entry('2026-09-30', '1010', '3000', '1000', 'Capital');
+    entry('2026-10-05', '1010', '3000', '500', 'More capital');
+    entry('2026-10-06', '1010', '4000', '300', 'Sales');
+    entry('2026-10-07', '6000', '1010', '100', 'Rent');
+
+    $this->get(reportUrl('reports/changes-in-equity?from=2026-10-01&to=2026-10-31'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('reports/changes-in-equity')
+            ->where('openingMinor', 100000)
+            ->where('surplusMinor', 20000)
+            ->where('otherMinor', 50000)
+            ->where('closingMinor', 170000));
+
+    expect(xlsxText($this->get(reportUrl('reports/changes-in-equity?from=2026-10-01&to=2026-10-31&export=statement'))->streamedContent()))
+        ->toContain('3000')->toContain('1700');
+
+    $this->actingAsMember('acme', ['finance.journals.view']);
+    $this->get(reportUrl('reports/changes-in-equity'))->assertForbidden();
+});
+
+it('exports any Excel report as a PDF from the same route and permission', function () {
+    entry('2026-10-01', '1010', '3000', '1000', 'Capital');
+
+    $response = $this->get(reportUrl('reports/trial-balance?as_of=2026-10-31&export=accounts&format=pdf'))
+        ->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf');
+    expect(substr($response->streamedContent(), 0, 5))->toBe('%PDF-');
+
+    $this->actingAsMember('acme', ['finance.journals.view']);
+    $this->get(reportUrl('reports/trial-balance?as_of=2026-10-31&export=accounts&format=pdf'))->assertForbidden();
+});
+
+it('forecasts cash week by week from the balance and what is due, without posting anything', function () {
+    entry('2026-10-01', '1010', '3000', '1000', 'Capital');
+    invoiceEvent('S-1', '2026-10-15', '2026-10-20', 5000);   // overdue: first week
+    invoiceEvent('S-2', '2026-10-15', '2026-11-07', 20000);  // 7 days ahead: second week
+    invoiceEvent('S-3', '2026-10-15', '2027-06-01', 99000);  // beyond the horizon
+    $this->travelTo('2026-10-31 09:00');
+    $journals = $this->asTenant('acme', fn () => Journal::query()->count());
+
+    $this->get(reportUrl('reports/cash-forecast'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('reports/cash-forecast')
+            ->where('openingMinor', 100000)
+            ->has('weeks', 13)
+            ->where('weeks.0.invoicesMinor', 5000)
+            ->where('weeks.0.closingMinor', 105000)
+            ->where('weeks.1.invoicesMinor', 20000)
+            ->where('totals.invoicesMinor', 25000)
+            ->where('closingMinor', 125000));
+    $this->get(reportUrl('reports/cash-forecast?weeks=2'))->assertInvalid('weeks');
+    expect($this->asTenant('acme', fn () => Journal::query()->count()))->toBe($journals);
+
+    $this->actingAsMember('acme', ['finance.journals.view']);
+    $this->get(reportUrl('reports/cash-forecast'))->assertForbidden();
 });

@@ -8,6 +8,7 @@ use App\Models\Donor;
 use App\Models\Grant;
 use App\Models\GrantRecognition;
 use App\Models\Journal;
+use Illuminate\Http\UploadedFile;
 use Inertia\Testing\AssertableInertia as Assert;
 
 /*
@@ -309,4 +310,21 @@ it('states grant funds over a period: deferred income and restricted funds relea
         ->where('restricted.0.releasedMinor', 150_00)
         ->where('restricted.0.closingMinor', 250_00));
     $this->get(grUrl('grants/funds?from=2026-10-01&to=2026-10-25&export=restricted'))->assertOk()->assertDownload();
+});
+
+it('lists spending on a grant that has no document, and drops it once one is attached', function () {
+    $grant = grGrant('HF-01');
+    grSpend($grant, '2026-10-05', '300');
+    grSpend($grant, '2026-10-06', '120');
+
+    $report = fn () => $this->get(grUrl("grants/{$grant->id}/report?from=2026-10-01&to=2026-10-31"));
+    $report()->assertInertia(fn (Assert $page) => $page
+        ->has('unsupported', 2)
+        ->where('unsupported.0.amountMinor', 300_00)
+        ->where('unsupported.1.amountMinor', 120_00));
+
+    $journal = $this->asTenant('acme', fn () => Journal::query()->orderBy('entry_date')->firstOrFail());
+    $this->post(grUrl("journals/{$journal->id}/attachments"), ['file' => UploadedFile::fake()->create('receipt.pdf', 20, 'application/pdf')])->assertSessionHasNoErrors();
+
+    $report()->assertInertia(fn (Assert $page) => $page->has('unsupported', 1)->where('unsupported.0.amountMinor', 120_00));
 });

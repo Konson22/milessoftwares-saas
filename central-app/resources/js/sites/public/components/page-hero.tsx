@@ -63,15 +63,20 @@ export function BrandHero({
     children,
     aside,
     asideClassName = 'hidden lg:block',
+    dark = false,
 }: {
     title: ReactNode;
     intro?: ReactNode;
     children?: ReactNode;
     aside?: ReactNode;
     asideClassName?: string;
+    /** A dark band instead of the pale one. */
+    dark?: boolean;
 }) {
     return (
-        <section className="relative isolate overflow-hidden border-b border-site-line bg-site-wash">
+        <section
+            className={`relative isolate overflow-hidden ${dark ? 'site-dark bg-site-accent' : 'border-b border-site-line bg-site-wash'}`}
+        >
             <div
                 className={`${container} grid items-center gap-10 pt-24 pb-14 sm:pt-28 sm:pb-16 ${aside ? 'lg:grid-cols-[1.05fr_1fr]' : ''}`}
             >
@@ -199,7 +204,7 @@ function Constellation() {
                     cx={x}
                     cy={y}
                     r={i % 4 === 0 ? 2.6 : 1.6}
-                    fill={i % 4 === 0 ? '#00BDE6' : '#00BDE6'}
+                    fill={i % 4 === 0 ? '#FF6B8A' : '#FF6B8A'}
                 />
             ))}
         </svg>

@@ -56,6 +56,7 @@ class HandleInertiaRequests extends Middleware
             // Whether the plan includes other currencies (UI only, like access).
             'multicurrency' => fn () => Currencies::enabled(),
             'fixedAssets' => fn () => FixedAssets::enabled(),
+            'payroll' => fn () => app(CurrentAccess::class)->get()?->feature('finance.payroll') !== null,
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
             ],

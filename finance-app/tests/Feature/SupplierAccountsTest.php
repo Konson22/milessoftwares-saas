@@ -7,6 +7,7 @@ use App\Models\Invoice;
 use App\Models\Supplier;
 use App\Models\SupplierCredit;
 use App\Models\SupplierPayment;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 
 /*
@@ -132,4 +133,22 @@ it('gives a customer an open-item statement of their unpaid invoices', function 
         ->where('totalMinor', 400_00));
     $this->get(saUrl('customer-statement?customer=Juba Clinic&export=1'))->assertOk()->assertDownload();
     expect($this->asTenant('acme', fn () => Invoice::query()->count()))->toBe(3);
+});
+
+it('keeps a supplier\'s bank details encrypted, shows only the last four digits, and audits a change without the values', function () {
+    $url = saUrl("suppliers/{$this->supplier->id}");
+    $save = fn (array $bank) => $this->put($url, ['name' => 'Office Mart'] + $bank)->assertSessionHasNoErrors();
+
+    $save(['bank' => 'Co-op Bank', 'account_name' => 'Office Mart Ltd', 'account_number' => '0123456789']);
+    expect(DB::table('suppliers')->where('id', $this->supplier->id)->value('bank_details'))->not->toContain('0123456789');
+    $this->get($url)->assertInertia(fn (Assert $page) => $page->where('supplier.bank', 'Co-op Bank')->where('supplier.accountNumber', '••••••6789'));
+
+    // Saving the rest with the number blank keeps it.
+    $save(['bank' => 'Equity Bank', 'account_number' => '']);
+    expect($this->asTenant('acme', fn () => Supplier::query()->sole()->bank_details))->toBe(['bank' => 'Equity Bank', 'account_name' => 'Office Mart Ltd', 'account_number' => '0123456789']);
+
+    // Nothing changed: no audit entry.
+    $save(['bank' => 'Equity Bank']);
+    $events = AuditEvent::query()->where('action', 'supplier.bank_details_changed')->get();
+    expect($events)->toHaveCount(2)->and(json_encode($events->map->getAttributes()))->not->toContain('0123456789');
 });

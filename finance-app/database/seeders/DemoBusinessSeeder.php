@@ -26,6 +26,7 @@ use App\Models\FiscalPeriod;
 use App\Models\JournalLine;
 use App\Models\PaymentRequest;
 use App\Models\RecurringJournal;
+use App\Models\StaffMember;
 use App\Models\Supplier;
 use App\Models\TaxCode;
 use App\Models\User;
@@ -313,7 +314,9 @@ class DemoBusinessSeeder extends Seeder
         ]);
         $requests->review($toApprove, $reviewer);
 
-        $toPay = $requests->submit(PaymentRequest::ADVANCE, $bank, 150000, $on, 'Travel advance to the Bor station', $officer, ['payee' => $cashier->name, 'cost_centre' => $admin]);
+        // An advance is for a registered member of staff (staff advances register).
+        $traveller = StaffMember::query()->create(['name' => $cashier->name, 'staff_number' => 'S-001', 'email' => $cashier->email, 'active' => true]);
+        $toPay = $requests->submit(PaymentRequest::ADVANCE, $bank, 150000, $on, 'Travel advance to the Bor station', $officer, ['payee' => $cashier->name, 'cost_centre' => $admin, 'staff' => $traveller]);
         $requests->review($toPay, $reviewer);
         $requests->approve($toPay, $manager);
 

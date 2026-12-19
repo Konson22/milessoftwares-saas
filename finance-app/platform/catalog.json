@@ -6,7 +6,7 @@
         "kind": "shared_module",
         "status": "beta"
     },
-    "version": "1.14.0",
+    "version": "1.15.0",
     "permissions": [
         {
             "key": "finance.accounts.view",
@@ -207,6 +207,12 @@
             "scopes": ["organization"]
         },
         {
+            "key": "finance.data.export",
+            "name": "Export all of the organization's data, with its documents",
+            "sensitivity": 3,
+            "scopes": ["organization"]
+        },
+        {
             "key": "finance.dashboard.admin",
             "name": "See the administration dashboard",
             "sensitivity": 1,
@@ -223,6 +229,72 @@
             "name": "Set up, suspend and close petty cash funds, and hand them to another custodian",
             "sensitivity": 3,
             "scopes": ["organization"]
+        },
+        {
+            "key": "finance.payroll.employees.view",
+            "name": "View who is on the payroll",
+            "description": "Names, numbers, jobs, branches and departments. No pay.",
+            "sensitivity": 1,
+            "scopes": ["organization", "branch"]
+        },
+        {
+            "key": "finance.payroll.employees.manage",
+            "name": "Add people to the payroll and change their work details",
+            "sensitivity": 2,
+            "scopes": ["organization", "branch"]
+        },
+        {
+            "key": "finance.payroll.pay.view",
+            "name": "View pay and payslips",
+            "description": "Basic pay, allowances, deductions, payslips and the account each person is paid into.",
+            "sensitivity": 4,
+            "scopes": ["organization"]
+        },
+        {
+            "key": "finance.payroll.pay.manage",
+            "name": "Change pay, allowances, deductions and payment details",
+            "sensitivity": 4,
+            "scopes": ["organization"]
+        },
+        {
+            "key": "finance.payroll.settings",
+            "name": "Set up allowances, deductions, income tax and social security",
+            "sensitivity": 3,
+            "scopes": ["organization"]
+        },
+        {
+            "key": "finance.payroll.runs.prepare",
+            "name": "Prepare payroll runs",
+            "sensitivity": 4,
+            "scopes": ["organization"]
+        },
+        {
+            "key": "finance.payroll.runs.review",
+            "name": "Review payroll runs",
+            "description": "Records a second check of a prepared payroll before approval. Never a run one prepared.",
+            "sensitivity": 4,
+            "scopes": ["organization"]
+        },
+        {
+            "key": "finance.payroll.runs.approve",
+            "name": "Approve payroll runs",
+            "description": "Never a run one prepared. Approval locks the run and posts the journal; an approved run nobody has been paid from can be reversed.",
+            "sensitivity": 4,
+            "scopes": ["organization"]
+        },
+        {
+            "key": "finance.payroll.runs.pay",
+            "name": "Record payroll payments",
+            "sensitivity": 4,
+            "scopes": ["organization"],
+            "description": "Records net pay that went out, for all or some payslips, and downloads payment instructions with account details."
+        },
+        {
+            "key": "finance.payroll.audit.view",
+            "name": "View the payroll audit trail",
+            "description": "Who prepared, reviewed, approved, paid or reversed each run, and who changed pay, payment details and rules.",
+            "sensitivity": 4,
+            "scopes": ["organization"]
         }
     ],
     "features": [
@@ -235,6 +307,11 @@
             "key": "finance.fixed_assets",
             "name": "Fixed assets",
             "description": "Asset register, monthly depreciation and disposals with gain or loss."
+        },
+        {
+            "key": "finance.payroll",
+            "name": "Payroll",
+            "description": "Staff pay, payroll runs, payslips and payments, posted to the books. Pay is kept apart from the rest of Finance and needs its own permissions."
         }
     ],
     "roles": [
@@ -387,6 +464,96 @@
                 "finance.approvals.view",
                 "finance.audit.view"
             ]
+        },
+        {
+            "key": "payroll_clerk",
+            "name": "Payroll clerk",
+            "description": "Keeps the list of people on the payroll. No pay.",
+            "sensitivity": 2,
+            "delegable": true,
+            "scopes": ["organization", "branch"],
+            "permissions": [
+                "finance.payroll.employees.view",
+                "finance.payroll.employees.manage"
+            ]
+        },
+        {
+            "key": "payroll_officer",
+            "name": "Payroll officer",
+            "description": "Keeps pay up to date and prepares each month's payroll. Cannot approve it.",
+            "sensitivity": 4,
+            "delegable": false,
+            "scopes": ["organization"],
+            "permissions": [
+                "finance.payroll.employees.view",
+                "finance.payroll.employees.manage",
+                "finance.payroll.pay.view",
+                "finance.payroll.pay.manage",
+                "finance.payroll.runs.prepare"
+            ]
+        },
+        {
+            "key": "payroll_reviewer",
+            "name": "Payroll reviewer",
+            "description": "Checks prepared payrolls and marks them reviewed. Cannot approve or pay them.",
+            "sensitivity": 4,
+            "delegable": false,
+            "scopes": ["organization"],
+            "permissions": [
+                "finance.payroll.employees.view",
+                "finance.payroll.pay.view",
+                "finance.payroll.runs.review",
+                "finance.payroll.audit.view"
+            ]
+        },
+        {
+            "key": "payroll_approver",
+            "name": "Payroll approver",
+            "description": "Checks and approves prepared payrolls, records payments, and reverses an approved payroll nobody has been paid from.",
+            "sensitivity": 4,
+            "delegable": false,
+            "scopes": ["organization"],
+            "permissions": [
+                "finance.payroll.employees.view",
+                "finance.payroll.pay.view",
+                "finance.payroll.runs.review",
+                "finance.payroll.runs.approve",
+                "finance.payroll.runs.pay",
+                "finance.payroll.audit.view"
+            ]
+        },
+        {
+            "key": "payroll_manager",
+            "name": "Payroll administrator",
+            "description": "Everything in Payroll, including income tax and social security rules. Still cannot approve a run they prepared.",
+            "sensitivity": 4,
+            "delegable": false,
+            "scopes": ["organization"],
+            "permissions": [
+                "finance.payroll.employees.view",
+                "finance.payroll.employees.manage",
+                "finance.payroll.pay.view",
+                "finance.payroll.pay.manage",
+                "finance.payroll.settings",
+                "finance.payroll.runs.prepare",
+                "finance.payroll.runs.review",
+                "finance.payroll.runs.approve",
+                "finance.payroll.runs.pay",
+                "finance.payroll.audit.view"
+            ]
+        },
+        {
+            "key": "payroll_auditor",
+            "name": "Payroll auditor",
+            "description": "Sees everything in Payroll, including pay and the audit trail. Changes nothing.",
+            "sensitivity": 4,
+            "delegable": false,
+            "scopes": ["organization"],
+            "permissions": [
+                "finance.payroll.employees.view",
+                "finance.payroll.pay.view",
+                "finance.payroll.audit.view"
+            ]
         }
     ],
     "separation_of_duties": [
@@ -498,6 +665,16 @@
             ],
             "mode": "warn",
             "description": "Whoever keeps petty cash should not also check its vouchers."
+        },
+        {
+            "permissions": ["finance.payroll.runs.prepare", "finance.payroll.runs.approve"],
+            "mode": "warn",
+            "description": "Payroll refuses approval by whoever prepared the run; one person holding both still removes a check when nobody else does."
+        },
+        {
+            "permissions": ["finance.payroll.runs.prepare", "finance.payroll.runs.review"],
+            "mode": "warn",
+            "description": "Payroll refuses a review by whoever prepared the run."
         }
     ]
 }

@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { CalendarRange, ListTree, ShieldCheck } from 'lucide-react';
 import { Panel, PanelHeader } from '@miles/ui/components/panel';
-import { StatCard } from '@miles/ui/components/stat-card';
+import { Figure } from '@/components/figure';
 import {
     Table,
     TableBody,
@@ -54,7 +54,7 @@ export function AdminDashboard({ data }: { data: AdminDashboardData }) {
         <div className="grid gap-4">
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {rules && (
-                    <StatCard
+                    <Figure
                         label="Payment approval"
                         value={
                             rules.paymentThresholdMinor === null
@@ -72,7 +72,7 @@ export function AdminDashboard({ data }: { data: AdminDashboardData }) {
                     />
                 )}
                 {chart && (
-                    <StatCard
+                    <Figure
                         label="Chart of accounts"
                         value={`${chart.active} accounts`}
                         hint={`${chart.banks} bank and cash · ${chart.inactive} closed · ${chart.dimensions} cost centres and projects`}
@@ -81,7 +81,7 @@ export function AdminDashboard({ data }: { data: AdminDashboardData }) {
                         href={accounts()}
                     />
                 )}
-                <StatCard
+                <Figure
                     label="Financial years"
                     value={`${books.years}`}
                     hint={

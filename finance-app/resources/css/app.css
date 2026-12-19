@@ -6,3 +6,113 @@
 @source '../views';
 @source '../../node_modules/@miles/ui';
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+
+/*
+ * Finance's own look, over the shared theme: soft rounded surfaces on a
+ * pale canvas, rounded controls, a tinted table header. Finance only;
+ * packages/ui and the other apps keep their square look. Solid colours.
+ */
+@theme {
+    --radius: 0.5rem;
+    --radius-xs: 0.25rem;
+    --radius-sm: 0.375rem;
+    --radius-md: 0.5rem;
+    --radius-lg: 0.75rem;
+    --radius-xl: 0.75rem;
+    --radius-2xl: 1rem;
+    --radius-3xl: 1.25rem;
+    --radius-4xl: 1.5rem;
+}
+
+:root {
+    --background: #f4f7fb;
+    --border: #e3e9f2;
+    --muted: #f1f5fa;
+    --accent: #eaf1fd;
+    --primary: #1d5fe0;
+}
+
+[data-slot='panel'],
+[data-slot='card'],
+[data-slot='stat-card'] {
+    border-radius: 0.75rem;
+    border-color: var(--border);
+    box-shadow: 0 1px 2px #0a22600d;
+}
+
+[data-slot='button'],
+[data-slot='shell-header'] input,
+[data-slot='panel'] input,
+[data-slot='panel'] select,
+[data-slot='panel'] textarea {
+    border-radius: 0.5rem;
+}
+
+[data-slot='stat-icon'] {
+    border-radius: 0.625rem;
+}
+
+[data-slot='table-header'] {
+    background: #f1f5fa;
+}
+
+[data-slot='panel'] > [data-slot='panel-header'] {
+    padding: 0.75rem 1rem;
+}
+
+[data-slot='panel'] [data-slot='table-head'],
+[data-slot='panel'] [data-slot='table-cell'] {
+    padding-inline: 1rem;
+}
+
+[data-slot='shell-header'] {
+    height: 3.5rem;
+    border-bottom-color: var(--border);
+}
+
+[data-slot='shell-sidebar'] nav a,
+[data-slot='shell-sidebar'] nav button {
+    border-radius: 0.5rem;
+}
+
+[data-slot='shell-main'] {
+    padding: 1.25rem;
+}
+
+/*
+ * Tables, after the data-table guidance (setproduct.com): a quiet header,
+ * whitespace plus one hairline between rows instead of a grid, a roomier
+ * default row, a subtle hover, and a visible keyboard focus.
+ */
+[data-slot='table-head'] {
+    height: 2.5rem;
+    color: var(--muted-foreground);
+}
+
+[data-slot='table-row'] {
+    border-bottom-color: var(--border);
+}
+
+[data-slot='table-cell'] {
+    padding-block: 0.75rem;
+}
+
+[data-slot='table-body'] [data-slot='table-row']:hover {
+    background: #f6f9fe;
+}
+
+[data-slot='table-row']:focus-within {
+    background: #eef4fd;
+}
+
+[data-slot='table'] a:focus-visible,
+[data-slot='table'] button:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+    border-radius: 0.25rem;
+}
+
+[data-slot='table-cell'].text-right,
+[data-slot='table-head'].text-right {
+    font-variant-numeric: tabular-nums;
+}

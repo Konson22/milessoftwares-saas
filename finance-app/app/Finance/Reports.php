@@ -32,8 +32,11 @@ class Reports
      *
      * @return array{accounts: list<array{id: string, code: string, name: string, type: string, openingMinor: int, debitMinor: int, creditMinor: int, closingMinor: int, lines: list<array{id: string, journalId: string, number: string, date: string, memo: string, description: string|null, source: string, debitMinor: int, creditMinor: int, balanceMinor: int}>}>, debitMinor: int, creditMinor: int, truncated: bool}
      */
-    public function generalLedger(CarbonImmutable $from, CarbonImmutable $to, ?string $accountId = null): array
+    public function generalLedger(CarbonImmutable $from, CarbonImmutable $to, ?string $accountId = null, bool $bankOnly = false): array
     {
+        // The cashbook is this same ledger read for bank and cash accounts only: no second ledger.
+        $bankIds = $bankOnly ? $this->accounts()->filter(fn (Account $a) => $a->isBank())->pluck('id')->all() : null;
+
         $before = $this->balances->totals(to: $from->subDay());
         $during = $this->balances->totals($from, $to);
 
@@ -43,6 +46,7 @@ class Reports
             ->whereDate('journals.entry_date', '>=', $from)
             ->whereDate('journals.entry_date', '<=', $to)
             ->when($accountId, fn ($query) => $query->where('journal_lines.account_id', $accountId))
+            ->when($bankIds !== null, fn ($query) => $query->whereIn('journal_lines.account_id', $bankIds))
             ->orderBy('accounts.code')
             ->orderBy('journals.entry_date')
             ->orderBy('journals.number')
@@ -58,6 +62,9 @@ class Reports
         $credits = 0;
         foreach ($this->accounts() as $account) {
             if ($accountId !== null && $account->id !== $accountId) {
+                continue;
+            }
+            if ($bankIds !== null && ! in_array($account->id, $bankIds, true)) {
                 continue;
             }
 

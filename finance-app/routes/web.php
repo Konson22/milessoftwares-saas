@@ -22,8 +22,10 @@ use App\Http\Controllers\BankStatementController;
 use App\Http\Controllers\BillApprovalController;
 use App\Http\Controllers\BillController;
 use App\Http\Controllers\BudgetController;
+use App\Http\Controllers\BudgetTemplateController;
 use App\Http\Controllers\CurrencyController;
 use App\Http\Controllers\CustomerPaymentController;
+use App\Http\Controllers\DataExportController;
 use App\Http\Controllers\DelegationController;
 use App\Http\Controllers\DepreciationController;
 use App\Http\Controllers\DimensionController;
@@ -35,6 +37,12 @@ use App\Http\Controllers\JournalApprovalController;
 use App\Http\Controllers\JournalController;
 use App\Http\Controllers\OpeningBalanceController;
 use App\Http\Controllers\PaymentRequestController;
+use App\Http\Controllers\Payroll\EmployeeController as PayrollEmployeeController;
+use App\Http\Controllers\Payroll\EmployeePayController as PayrollEmployeePayController;
+use App\Http\Controllers\Payroll\PayrollAuditController;
+use App\Http\Controllers\Payroll\PayrollHomeController;
+use App\Http\Controllers\Payroll\PayrollSettingsController;
+use App\Http\Controllers\Payroll\RunController as PayrollRunController;
 use App\Http\Controllers\PeriodController;
 use App\Http\Controllers\PettyCashController;
 use App\Http\Controllers\ProjectSpendingController;
@@ -78,6 +86,66 @@ Route::prefix(app(PlatformConfig::class)->path())
         // The audit trail: read only, for everyone holding audit.view.
         Route::middleware('can:finance.audit.view')->group(function () {
             Route::get('audit', [AuditController::class, 'index'])->name('audit.index');
+        });
+
+        // Payroll: a plan feature with permissions of its own (no Finance role holds them).
+        Route::prefix('payroll')->as('payroll.')->middleware(RequireFeature::class.':finance.payroll')->group(function () {
+            Route::get('/', PayrollHomeController::class)->can('finance.payroll.employees.view')->name('home');
+
+            // People on the payroll (who they are; no pay).
+            Route::get('employees', [PayrollEmployeeController::class, 'index'])->can('finance.payroll.employees.view')->name('employees.index');
+            Route::get('employees/{employee}', [PayrollEmployeeController::class, 'show'])->whereUuid('employee')->can('finance.payroll.employees.view')->name('employees.show');
+            Route::middleware('can:finance.payroll.employees.manage')->group(function () {
+                Route::get('employees/create', [PayrollEmployeeController::class, 'create'])->name('employees.create');
+                Route::post('employees', [PayrollEmployeeController::class, 'store'])->name('employees.store');
+                Route::put('employees/{employee}', [PayrollEmployeeController::class, 'update'])->whereUuid('employee')->name('employees.update');
+                Route::post('employees/{employee}/leave', [PayrollEmployeeController::class, 'leave'])->whereUuid('employee')->name('employees.leave');
+            });
+
+            // Their pay: organization-wide only.
+            Route::middleware('can:finance.payroll.pay.manage')->group(function () {
+                Route::post('employees/{employee}/pay', [PayrollEmployeePayController::class, 'storePay'])->whereUuid('employee')->name('employees.pay.store');
+                Route::post('employees/{employee}/components', [PayrollEmployeePayController::class, 'storeComponent'])->whereUuid('employee')->name('employees.components.store');
+                Route::put('employees/{employee}/components/{assigned}', [PayrollEmployeePayController::class, 'endComponent'])->whereUuid(['employee', 'assigned'])->name('employees.components.end');
+                Route::put('employees/{employee}/payment-details', [PayrollEmployeePayController::class, 'updatePaymentDetails'])->whereUuid('employee')->name('employees.payment-details.update');
+            });
+
+            // Payroll runs and payslips.
+            Route::middleware('can:finance.payroll.pay.view')->group(function () {
+                Route::get('runs', [PayrollRunController::class, 'index'])->name('runs.index');
+                Route::get('runs/{run}', [PayrollRunController::class, 'show'])->whereUuid('run')->name('runs.show');
+                Route::get('runs/{run}/payslips/{payslip}', [PayrollRunController::class, 'payslip'])->whereUuid(['run', 'payslip'])->name('runs.payslip');
+                Route::get('runs/{run}/payslips/{payslip}/pdf', [PayrollRunController::class, 'payslipPdf'])->whereUuid(['run', 'payslip'])->name('runs.payslip.pdf');
+                Route::get('runs/{run}/payslips.pdf', [PayrollRunController::class, 'payslipsPdf'])->whereUuid('run')->name('runs.payslips.pdf');
+                Route::middleware('can:finance.payroll.runs.prepare')->group(function () {
+                    Route::post('runs', [PayrollRunController::class, 'store'])->name('runs.store');
+                    Route::post('runs/{run}/recalculate', [PayrollRunController::class, 'recalculate'])->whereUuid('run')->name('runs.recalculate');
+                    Route::delete('runs/{run}', [PayrollRunController::class, 'destroy'])->whereUuid('run')->name('runs.destroy');
+                    Route::post('runs/{run}/adjustments', [PayrollRunController::class, 'storeAdjustment'])->whereUuid('run')->name('runs.adjustments.store');
+                    Route::delete('runs/{run}/adjustments/{adjustment}', [PayrollRunController::class, 'destroyAdjustment'])->whereUuid(['run', 'adjustment'])->name('runs.adjustments.destroy');
+                });
+                Route::post('runs/{run}/review', [PayrollRunController::class, 'review'])->whereUuid('run')->can('finance.payroll.runs.review')->name('runs.review');
+                Route::post('runs/{run}/approve', [PayrollRunController::class, 'approve'])->whereUuid('run')->can('finance.payroll.runs.approve')->name('runs.approve');
+                Route::post('runs/{run}/reverse', [PayrollRunController::class, 'reverse'])->whereUuid('run')->can('finance.payroll.runs.approve')->name('runs.reverse');
+                Route::post('runs/{run}/pay', [PayrollRunController::class, 'pay'])->whereUuid('run')->can('finance.payroll.runs.pay')->name('runs.pay');
+            });
+
+            // Who did what: runs, pay, payment details and rules. Not part of the books' audit trail.
+            Route::get('audit', PayrollAuditController::class)->can('finance.payroll.audit.view')->name('audit');
+
+            // Allowances, deductions, income tax and social security.
+            Route::middleware('can:finance.payroll.settings')->group(function () {
+                Route::get('settings', [PayrollSettingsController::class, 'index'])->name('settings');
+                Route::post('settings/components', [PayrollSettingsController::class, 'storeComponent'])->name('settings.components.store');
+                Route::put('settings/components/{component}', [PayrollSettingsController::class, 'updateComponent'])->whereUuid('component')->name('settings.components.update');
+                Route::post('settings/rules', [PayrollSettingsController::class, 'storeRule'])->name('settings.rules.store');
+            });
+        });
+
+        // The complete export: a separate permission, a few downloads an hour.
+        Route::middleware('can:finance.data.export')->group(function () {
+            Route::get('data-export', [DataExportController::class, 'index'])->name('data-export.index');
+            Route::post('data-export', [DataExportController::class, 'download'])->middleware('throttle:3,60')->name('data-export.download');
         });
 
         // Supporting documents: the controller checks the record kind's permissions.
@@ -406,6 +474,10 @@ Route::prefix(app(PlatformConfig::class)->path())
             Route::get('reports/budget-vs-actual', [BudgetController::class, 'report'])->name('reports.budget-vs-actual');
         });
         Route::middleware('can:finance.budgets.manage')->group(function () {
+            Route::get('budget-templates', [BudgetTemplateController::class, 'index'])->name('budget-templates.index');
+            Route::post('budget-templates', [BudgetTemplateController::class, 'store'])->name('budget-templates.store');
+            Route::post('budget-templates/{template}/version', [BudgetTemplateController::class, 'version'])->whereUuid('template')->name('budget-templates.version');
+            Route::post('budget-templates/{template}/apply', [BudgetTemplateController::class, 'apply'])->whereUuid('template')->name('budget-templates.apply');
             Route::post('budgets', [BudgetController::class, 'store'])->name('budgets.store');
             Route::put('budgets/{budget}', [BudgetController::class, 'update'])->whereUuid('budget')->name('budgets.update');
             Route::delete('budgets/{budget}', [BudgetController::class, 'destroy'])->whereUuid('budget')->name('budgets.destroy');
@@ -457,8 +529,11 @@ Route::prefix(app(PlatformConfig::class)->path())
             Route::get('reports/profit-and-loss', [ReportController::class, 'profitAndLoss'])->name('reports.profit-and-loss');
             Route::get('reports/profit-and-loss-by-dimension', [ReportController::class, 'profitAndLossByDimension'])->name('reports.profit-and-loss-by-dimension');
             Route::get('reports/balance-sheet', [ReportController::class, 'balanceSheet'])->name('reports.balance-sheet');
+            Route::get('reports/changes-in-equity', [ReportController::class, 'changesInEquity'])->name('reports.changes-in-equity');
+            Route::get('reports/cash-forecast', [ReportController::class, 'cashForecast'])->name('reports.cash-forecast');
             Route::get('reports/cash-flow', [ReportController::class, 'cashFlow'])->name('reports.cash-flow');
             Route::get('reports/ratios', [ReportController::class, 'ratios'])->name('reports.ratios');
+            Route::get('reports/cashbook', [ReportController::class, 'cashbook'])->name('reports.cashbook');
             Route::get('reports/general-ledger', [ReportController::class, 'generalLedger'])->name('reports.general-ledger');
             Route::get('reports/aged-receivables', [ReportController::class, 'agedReceivables'])->name('reports.aged-receivables');
             Route::get('reports/aged-payables', [ReportController::class, 'agedPayables'])->name('reports.aged-payables');

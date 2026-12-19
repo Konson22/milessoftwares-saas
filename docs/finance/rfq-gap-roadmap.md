@@ -60,13 +60,13 @@ Status key: **Full** implemented and tested end to end · **Partial** · **Defec
 | 13 | Asset register, SL / reducing balance, run once per month, disposal gain/loss | Full | Full | — | `FixedAssets.php`, `FixedAssetsTest` | — |
 | 13 | Impairment, revaluation, transfer, funding/grant reference, link to Assets app | Full (Assets app link: tag only) | Done 9 | 9 | `FixedAssets::revalue/transfer`, `AssetAdjustment` | `FixedAssetsTest` (3 new) |
 | 14 | TB, P&L, BS, cash flow, GL, comparatives, ageing, budget vs actual, ratios, XLSX export, print | Full | Full | — | `Statements.php`, `Reports.php`, `XlsxExport`, `ReportsTest` | — |
-| 14 | Changes in equity / net assets / funds, cashbook, journal register, NGO reports, PDF | Missing | Partial | 4, 10 | `Grants::funds`, `Grants::donorReport`, `grants/funds`, `grants/report` | done: grant funds (deferred, restricted released), donor report. Open: changes in equity, cashbook, journal register, PDF (browser print today) |
+| 14 | Changes in equity / net assets / funds, cashbook, journal register, NGO reports, PDF | Missing | Partial (cashbook done 10a) | 4, 10 | `Grants::funds`, `Grants::donorReport`, `grants/funds`, `grants/report` | done: grant funds (deferred, restricted released), donor report. Open: changes in equity, cashbook, journal register, PDF (browser print today) |
 | 15 | Permission-driven dashboard | Full | Full | — | `Dashboards.php` | capability-driven tiles (10) |
 | 16 | Attachments on journals, bills, invoices, payment requests; private; never removed; SHA-256 checked on download | Partial (built 2026-12-11, uncommitted) | Partial | 1 | `Attachments.php`, `AttachmentController::download`, `2026_12_13_110000_add_checksum_to_attachments.php`, `AttachmentsTest` | malware scan (needs a scanner on the server: Clarify), more record types, retention policy |
 | 17 | Payroll postings | Shared (payroll-app → events) | Shared | 11 | `PayrollEventsTest` | — |
 | 18 | Offline / desktop | N/A for Finance today: finance-app has no offline client; products sync to Finance by idempotent events | N/A | — | `shared_module_inbox` | — |
 | 19 | Tenant isolation, permissions, audit trail | Full | Full | — | `BelongsToTenant`, `PlatformAccessTest`, `AuditTrailTest` | — |
-| 21 | Workspace data export | Missing | Missing | 10 | — | — |
+| 21 | Workspace data export | Missing | Partial (10b) | 10 | `DataExport.php`, `DataExportController`, `DataExportTest` | synchronous, no expiring link |
 
 ## Phases
 
@@ -553,6 +553,133 @@ Phase 8 is split: 8a accounts and statements, 8b withholding tax, 8c purchase or
   Assets app (the tag holds its asset number); transfers between categories or organizations;
   the elimination method; register report by location or grant (Phase 10 reports).
 
+## Phase 10a report: cashbook (2026-12-19)
+
+Triggered by the 2026-12-19 "comprehensive audit" brief. Audit result: almost every requirement in it
+is already in the matrix above; the real remaining gaps are the Phase 10 items and Phase 11 below.
+
+* **Built**: Reports → Cashbook (`reports/cashbook`, `finance.reports.view`). It is the general ledger
+  read for bank and cash accounts only (`Reports::generalLedger(..., bankOnly)`), so it cannot
+  disagree with the ledger and there is no second ledger. Opening balance, receipts, payments,
+  running balance, closing balance per account, period filter, account filter, XLSX, print.
+* **Reused**: `general-ledger.tsx` (labels switch on a `cashbook` prop), `XlsxExport`, `PeriodFilter`.
+* **Database**: none. **Tests**: 363 passed, 1 skipped (+1 in `ReportsTest`). PHPStan only the 3
+  pre-existing errors; Pint, prettier, `tsc` clean. Not checked in a browser.
+* **Not built**: branch/project/currency filters on the cashbook (the general ledger has none
+  either), native PDF.
+* **Still open from the brief, in priority order**: cash-basis statements (needs a policy decision
+  from an accountant on partial payments, advances and credit notes), statement of changes in net
+  assets, native PDF engine, workspace data export, cash-flow forecast, overdue-advance reminders,
+  project closure checks, donor budget templates, payroll cost allocation (Phase 11).
+
+## Phase 10b report: workspace data export (2026-12-19)
+
+* **Built**: Export all data (`finance.data.export`, catalog 1.15.0, held by owners only until a role
+  is given it). One zip: a CSV per table of the organization (every table with `organization_id`,
+  plus `bill_payments` through its bills), the private supporting documents, and `manifest.json`
+  (format version, counts, SHA-256 per file). Users, sessions, platform provisioning rows and queue
+  tables are not included. Each download is audited (`data_export.downloaded`) and limited to 3 an hour.
+* **Database**: none. **Tests**: 365 passed, 1 skipped (+2 `DataExportTest`: own organization only,
+  manifest checksum, documents, audit, permission). PHPStan only the 3 old errors; Pint, tsc clean.
+* **Not built**: queue + progress + expiring link (runs in the request; fine for small books, may
+  time out for large ones), payroll records (payroll-app owns them), a run against PostgreSQL, the
+  customer-exit process (retention, legal hold, deletion) which needs organizational policy.
+* **Deploy**: catalog 1.15.0 must be published to Central for the permission to exist.
+
+## Phase 10c report: overdue advance reminders (2026-12-19)
+
+* **Built**: `finance:advance-reminders` (daily 07:00, every organization). Each open advance past its
+  "account for by" date mails its member of staff (`App\Mail\AdvanceReminder`: number, amount still
+  outstanding, date), at most once every 7 days per advance (`staff_advances.last_reminded_at`), audited as
+  `staff_advance.reminded`. Staff without an email, or inactive, are skipped. The existing block on new
+  advances while one is overdue is unchanged.
+* **Database**: `2026_12_19_100000_add_reminded_at_to_staff_advances` (nullable column), rolled forward, back,
+  forward on local PostgreSQL. **Tests**: 366 passed, 1 skipped (+1). PHPStan only the 3 old errors.
+* **Not built**: escalation to approvers or a manager (needs Finance to know who to notify: recipients from
+  Central, and the number of days to be set by the organization); in-app notifications; reminder wording
+  settings. Mail goes through the app's mailer (`MAIL_MAILER=log` locally); the production scheduler and
+  mailer must be running.
+
+## Phase 10d report: statement of changes in equity (2026-12-19)
+
+* **Built**: Reports → Changes in equity (`Statements::changesInEquity`, `finance.reports.view`, XLSX, print).
+  Equity at the start, the surplus for the period (profit and loss without year-end closing), contributions
+  and other movements, equity at the end, then each equity account's opening, movement and closing, with
+  current earnings as its own row. It is read from the balance sheet on both days, so it agrees with it
+  (the test checks opening, surplus, other, closing).
+* **Database**: none. **Tests**: 367 passed, 1 skipped (+1 in `ReportsTest`). PHPStan only the 3 old
+  errors; Pint, prettier, `tsc` clean. Not checked in a browser.
+* **Not built**: a restricted / unrestricted split of net assets (restricted money is a liability under
+  the chosen "as spent" policy, see Phase 4a; the grant funds statement shows it), comparative columns.
+  Presentation of net assets for an NGO needs an accountant's confirmation.
+
+## Phase 10e report: native PDF export (2026-12-19)
+
+* **Built**: every report that exports to Excel now also exports to PDF (`?export=<table>&format=pdf`,
+  "PDF:" links beside the Excel ones). `XlsxExport::download` hands over to `App\Support\PdfExport`
+  (dompdf, already installed), so there is one engine, no per-report code, and the same route, permission
+  and tenant scope as the screen. The PDF has the organization, the title, the filters and period from
+  the request, the currency, repeated column headings, page numbers, who generated it and when, a
+  prepared / approved signature line, and landscape when there are more than 6 columns.
+* **Database**: none. **Tests**: 368 passed, 1 skipped (+1). PHPStan only the 3 old errors; Pint, prettier,
+  `tsc` clean. The PDF opens as a valid file; its layout was not looked at (no PDF viewer here).
+* **Not built**: organization logo (the logo lives on Central), subtotals (the PDF prints the rows the
+  Excel file has), a 3,000-row cap (the PDF says so; Excel has every row), bold total rows.
+
+## Phase 10f report: project closure (2026-12-19)
+
+* **Built**: closing a project (Cost centres & projects → Edit → untick "Open for new lines") now needs a
+  reason and nothing left on it (`App\Finance\ProjectClosure`): no open payment requests, no staff
+  advances not accounted for, no unpaid bills with spending on it, no open projects under it. The reason
+  and the closure are audited (`project.closed`); reopening needs a reason too (`project.reopened`).
+  Authorization is the existing `finance.accounts.manage`.
+* **Closed values are enforced**: a manual journal naming a closed cost centre, project, activity, fund or
+  grant is refused (before, they were only hidden from the pickers). Reversals and product events are
+  not affected.
+* **Database**: none. **Tests**: 369 passed, 1 skipped (+1 in `DimensionsTest`). PHPStan only the 3 old
+  errors; Pint, prettier, `tsc` clean. Not checked in a browser.
+* **Not built**: checks for held bill drafts and petty cash vouchers (no project column), a closure
+  report (final budget against actual, remaining funds; the existing budget and donor reports serve),
+  a separate closure approval (one permission today), project details such as manager and dates
+  (dates exist as "open until").
+
+## Phase 10g report: cash forecast (2026-12-19)
+
+* **Built**: Reports → Cash forecast (`App\Finance\CashForecast`, `finance.reports.view`, 4 to 26 weeks,
+  default 13, Excel and PDF). Starts from today's bank and cash balances (books' currency accounts) and
+  adds, week by week: unpaid invoices and bills by due date (overdue in week 1), grant instalments not yet
+  received (grants in the books' currency, not closed), and expense and advance payment requests waiting
+  to be paid. Marked "Forecast"; nothing is posted and no balance changes (the test checks no journal is
+  created).
+* **Left out on purpose**: supplier payment requests (their bills are counted), purchase orders not yet
+  billed (no due date), recurring journals, payroll liabilities (payroll-app owns them), grants in a
+  donor currency, bank accounts in another currency (named on the page).
+* **Database**: none. **Tests**: 370 passed, 1 skipped (+1). PHPStan only the 3 old errors; Pint,
+  prettier, `tsc` clean. Not checked in a browser. No statistical or AI forecasting, as the brief asks.
+* **Not built**: manual forecast lines (planned receipts or expenses), scenarios, bank-account-level
+  detail, recurring expenses and payroll.
+
+## Phase 10h report: donor budget templates (2026-12-19)
+
+* **Built**: Budgets → Budget templates (`finance.budgets.manage`). A template is a donor's layout: expense
+  accounts, each with the donor's category name and a share of the total (shares must make 100%), lines
+  marked indirect, and an optional ceiling on the indirect share (refused when exceeded). Nothing
+  donor-specific is built in. Changing a template saves a new version (`budget_templates.version`) and sets
+  the old one aside, kept for history and not usable. "Use" makes an ordinary draft budget (existing
+  `Budgets::create` and `save`, so budget approval, control, transfers and reports apply unchanged)
+  for a year and optionally a project, activity, fund, grant or cost centre: the total spread by share and
+  evenly over the year's months (odd cents in the first month). Audited: `budget_template.created`,
+  `.versioned`, `.applied`.
+* **Database**: `2026_12_19_110000_create_budget_templates` (`budget_templates`, `budget_template_lines`;
+  new tables only), rolled forward, back, forward on local PostgreSQL. **Tests**: 372 passed, 1 skipped
+  (+2 `BudgetTemplatesTest`). PHPStan only the 3 old errors; Pint, prettier, `tsc` clean. Not checked in a
+  browser.
+* **Not built**: activities, outputs and geographic allocation inside a template, funding-period and
+  eligible-expenditure rules, an administrative cost limit beyond the indirect ceiling, revision limits per
+  donor, duplicating a template under a new name (a new version is the copy), donor-specific report layouts
+  (the donor report stays one layout), uneven phasing over the year. The indirect ceiling is checked on the
+  template only; later edits to the budget's lines are not held to it.
+
 ## Risks and unverified assumptions
 
 * SQLite-only test runs do not prove concurrency (budget hard-stop, numbering, locks).
@@ -563,3 +690,13 @@ Phase 8 is split: 8a accounts and statements, 8b withholding tax, 8c purchase or
   settings hide them, tables and rows untouched, reversible by emptying the list. Existing
   Projects grant/advance data is not yet moved into Finance (to plan with Phase 4/7/8).
 * Income recognition, restricted-fund release and withholding rates need an accountant's decision.
+
+## Phase 11: Payroll merged into Finance (2026-12-19)
+
+ADR-0045 reverses ADR-0010. Matrix row 17 is now **Done in Finance**: `PayrollPosting` posts the
+totals-only journal in-process; tests `tests/Feature/Payroll/*` (engine, runs, lifecycle, events,
+confidentiality: every Finance role is refused pay pages, payslips, PDFs, the payment export and
+the payroll audit; locked-month approval refused; data export excludes `payroll_*`).
+Old external `finance.payroll.*` event handlers and `PayrollEventsTest` were removed.
+Verified: full suite, PHPStan (3 old errors), tsc, migration round trip on local PostgreSQL.
+Not verified: a browser pass of the payroll pages, `npm run build`, concurrency on PostgreSQL.

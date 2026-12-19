@@ -156,6 +156,15 @@ function ValueFields({
                     defaultValue={value?.endsOn ?? ''}
                 />
             </Field>
+            {value && kind === 'project' && (
+                <Field
+                    id={`${id}-reason`}
+                    label="Reason (when closing or reopening)"
+                    error={errors.reason ?? errors.active}
+                >
+                    <Input id={`${id}-reason`} name="reason" maxLength={500} />
+                </Field>
+            )}
             {value && (
                 <label className="flex items-center gap-2 self-end pb-2 text-sm">
                     <input type="hidden" name="active" value="0" />

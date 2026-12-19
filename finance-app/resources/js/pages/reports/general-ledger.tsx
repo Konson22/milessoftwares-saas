@@ -19,7 +19,7 @@ import { ReportActions } from '@/components/report-actions';
 import { sourceLabel } from '@/lib/format';
 import { show as showAccount } from '@/routes/accounts';
 import { show as showJournal } from '@/routes/journals';
-import { generalLedger } from '@/routes/reports';
+import { cashbook as cashbookRoute, generalLedger } from '@/routes/reports';
 
 type Line = {
     id: string;
@@ -35,6 +35,7 @@ type Line = {
 };
 
 type Props = {
+    cashbook: boolean;
     from: string;
     to: string;
     account: string | null;
@@ -61,6 +62,7 @@ type Props = {
  * closing balances.
  */
 export default function GeneralLedger({
+    cashbook,
     from,
     to,
     account,
@@ -71,12 +73,19 @@ export default function GeneralLedger({
     creditMinor,
     truncated,
 }: Props) {
+    const route = cashbook ? cashbookRoute : generalLedger;
+    const title = cashbook ? 'Cashbook' : 'General ledger';
+
     return (
         <>
-            <Head title="General ledger" />
+            <Head title={title} />
             <PageHeader
-                title="General ledger"
-                description={`${from} to ${to}. Balances are in each account's normal direction.`}
+                title={title}
+                description={
+                    cashbook
+                        ? `${from} to ${to}. Bank and cash accounts: receipts, payments and running balance, from the ledger.`
+                        : `${from} to ${to}. Balances are in each account's normal direction.`
+                }
             />
             {truncated && (
                 <p className="mb-3 text-sm text-amber-800 print:hidden">
@@ -87,11 +96,7 @@ export default function GeneralLedger({
             )}
             <Panel>
                 <PanelToolbar>
-                    <PeriodFilter
-                        form={generalLedger.form()}
-                        from={from}
-                        to={to}
-                    >
+                    <PeriodFilter form={route.form()} from={from} to={to}>
                         <label className="grid gap-1 text-xs font-medium text-muted-foreground">
                             Account
                             <Select
@@ -99,7 +104,11 @@ export default function GeneralLedger({
                                 defaultValue={account ?? ''}
                                 className="w-64"
                             >
-                                <option value="">Every account</option>
+                                <option value="">
+                                    {cashbook
+                                        ? 'Every bank and cash account'
+                                        : 'Every account'}
+                                </option>
                                 {accountOptions.map((option) => (
                                     <option key={option.id} value={option.id}>
                                         {option.label}
@@ -109,7 +118,7 @@ export default function GeneralLedger({
                         </label>
                     </PeriodFilter>
                     <ReportActions
-                        route={generalLedger}
+                        route={route}
                         query={{ from, to, account }}
                         exports={[{ key: 'lines', title: 'Lines' }]}
                     />
@@ -121,8 +130,12 @@ export default function GeneralLedger({
                             <TableHead className="w-28">Journal</TableHead>
                             <TableHead>Memo</TableHead>
                             <TableHead>From</TableHead>
-                            <TableHead className="text-right">Debit</TableHead>
-                            <TableHead className="text-right">Credit</TableHead>
+                            <TableHead className="text-right">
+                                {cashbook ? 'Receipts' : 'Debit'}
+                            </TableHead>
+                            <TableHead className="text-right">
+                                {cashbook ? 'Payments' : 'Credit'}
+                            </TableHead>
                             <TableHead className="text-right">
                                 Balance
                             </TableHead>

@@ -30,6 +30,10 @@ final class XlsxExport
     {
         $decimals ??= Money::decimals(Money::currency());
 
+        if (request()->query('format') === 'pdf') {
+            return PdfExport::download($name, $columns, $rows, $decimals);
+        }
+
         return response()->streamDownload(function () use ($name, $columns, $rows, $decimals) {
             $options = new Options;
             foreach (array_keys($columns) as $i => $heading) {

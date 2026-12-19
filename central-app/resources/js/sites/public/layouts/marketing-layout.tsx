@@ -135,8 +135,8 @@ function Brand({ light = false }: { light?: boolean }) {
             <img
                 src={
                     light
-                        ? '/images/logo-site-light.webp?v=20261218'
-                        : '/images/logo-site.webp?v=20261218'
+                        ? '/images/logo-site-light.webp?v=20261219'
+                        : '/images/logo-site.webp?v=20261219'
                 }
                 alt="Miles Global Softwares"
                 width={1200}
@@ -146,7 +146,7 @@ function Brand({ light = false }: { light?: boolean }) {
             {/* Between lg and xl the full nav leaves no room for the wordmark. */}
             {!light && (
                 <img
-                    src="/images/logo-icon.png?v=20261218"
+                    src="/images/logo-icon.png?v=20261219"
                     alt=""
                     width={256}
                     height={256}

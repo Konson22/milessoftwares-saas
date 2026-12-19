@@ -2,6 +2,7 @@
 
 use App\Models\Account;
 use App\Models\AuditEvent;
+use App\Models\Bill;
 use App\Models\DimensionValue;
 use App\Models\Journal;
 use App\Models\JournalLine;
@@ -277,4 +278,34 @@ it('rolls a value up into its parent in reports, and refuses a parent loop', fun
     $this->put(dimUrl("dimensions/{$health->id}"), ['code' => 'HLT', 'name' => 'Health', 'parent_id' => $health->id])->assertSessionHasErrors('parent_id');
     $project = dimValue(DimensionValue::PROJECT, 'P1', 'Project');
     $this->put(dimUrl("dimensions/{$health->id}"), ['code' => 'HLT', 'name' => 'Health', 'parent_id' => $project->id])->assertSessionHasErrors('parent_id');
+});
+
+it('closes a project only with a reason and nothing left hanging on it, audits it, and refuses new manual entries once closed', function () {
+    $project = dimValue(DimensionValue::PROJECT, 'WASH', 'Water project');
+    $supplier = $this->asTenant('acme', fn () => Supplier::query()->create(['name' => 'Pump Co']));
+    $close = fn (string $reason = 'Project ended') => $this->put(dimUrl("dimensions/{$project->id}"), ['code' => 'WASH', 'name' => 'Water project', 'active' => '0', 'reason' => $reason]);
+
+    // An unpaid bill with spending on the project.
+    $this->post(dimUrl('bills'), [
+        'supplier_id' => $supplier->id, 'bill_date' => '2026-10-01',
+        'lines' => [['account_id' => dimAccount('6900')->id, 'description' => 'Pump', 'amount' => '40', 'project_id' => $project->id]],
+    ])->assertSessionHasNoErrors();
+    $close()->assertSessionHasErrors('active');
+    expect($this->asTenant('acme', fn () => $project->refresh()->active))->toBeTrue();
+
+    // Paid: but a reason is still needed.
+    $bill = $this->asTenant('acme', fn () => Bill::query()->sole());
+    $this->asTenant('acme', fn () => $bill->forceFill(['paid_minor' => $bill->total_minor])->save());
+    $this->put(dimUrl("dimensions/{$project->id}"), ['code' => 'WASH', 'name' => 'Water project', 'active' => '0'])->assertSessionHasErrors('reason');
+    $close()->assertSessionHasNoErrors();
+    expect($this->asTenant('acme', fn () => $project->refresh()->active))->toBeFalse()
+        ->and($this->asTenant('acme', fn () => AuditEvent::query()->where('action', 'project.closed')->sole()->after))->toMatchArray(['reason' => 'Project ended']);
+
+    // Closed: no new manual entry names it.
+    dimEntry('2026-10-05', '6900', '1010', '5', ['project_id' => $project->id])->assertSessionHasErrors();
+
+    // Reopened with a reason, audited; entries work again.
+    $this->put(dimUrl("dimensions/{$project->id}"), ['code' => 'WASH', 'name' => 'Water project', 'active' => '1', 'reason' => 'Extension'])->assertSessionHasNoErrors();
+    dimEntry('2026-10-05', '6900', '1010', '5', ['project_id' => $project->id])->assertSessionHasNoErrors();
+    expect($this->asTenant('acme', fn () => AuditEvent::query()->where('action', 'project.reopened')->count()))->toBe(1);
 });

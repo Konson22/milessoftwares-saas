@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { Amount } from '@/components/amount';
 import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
-import { StatCard } from '@miles/ui/components/stat-card';
+import { Figure } from '@/components/figure';
 import { StatusBadge } from '@miles/ui/components/status-badge';
 import { useMoney } from '@/lib/format';
 import { show as showAccount } from '@/routes/accounts';
@@ -91,10 +91,10 @@ export function AccountingDashboard({ data, receivable, payable }: Props) {
         (unposted?.recurringHeld ?? 0);
 
     return (
-        <div className="grid gap-3">
+        <div className="grid gap-4">
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 {journals && (
-                    <StatCard
+                    <Figure
                         label="Pending journal entries"
                         value={String(journals.count)}
                         hint={money(journals.minor)}
@@ -104,7 +104,7 @@ export function AccountingDashboard({ data, receivable, payable }: Props) {
                     />
                 )}
                 {unposted && (
-                    <StatCard
+                    <Figure
                         label="Unposted transactions"
                         value={String(unpostedCount)}
                         hint={`${unposted.payments?.count ?? 0} payments to disburse, ${(unposted.recurringDue ?? 0) + (unposted.recurringHeld ?? 0)} recurring due`}
@@ -118,7 +118,7 @@ export function AccountingDashboard({ data, receivable, payable }: Props) {
                     />
                 )}
                 {balance && (
-                    <StatCard
+                    <Figure
                         label="Trial balance"
                         value={
                             balance.balanced ? 'In balance' : 'Out of balance'
@@ -130,7 +130,7 @@ export function AccountingDashboard({ data, receivable, payable }: Props) {
                     />
                 )}
                 {ledger && (
-                    <StatCard
+                    <Figure
                         label="General ledger this month"
                         value={`${ledger.journals} journals`}
                         hint={`${money(ledger.debitMinor)} posted`}
@@ -140,7 +140,7 @@ export function AccountingDashboard({ data, receivable, payable }: Props) {
                     />
                 )}
                 {payable && (
-                    <StatCard
+                    <Figure
                         label="Accounts payable"
                         value={money(payable.outstandingMinor)}
                         hint={
@@ -150,11 +150,12 @@ export function AccountingDashboard({ data, receivable, payable }: Props) {
                         }
                         icon={ArrowUpFromLine}
                         accent={payable.overdue > 0 ? 'red' : 'violet'}
+                        lead
                         href={bills()}
                     />
                 )}
                 {receivable && (
-                    <StatCard
+                    <Figure
                         label="Accounts receivable"
                         value={money(receivable.outstandingMinor)}
                         hint={
@@ -168,7 +169,7 @@ export function AccountingDashboard({ data, receivable, payable }: Props) {
                     />
                 )}
                 {advances && (
-                    <StatCard
+                    <Figure
                         label="Outstanding employee advances"
                         value={money(advances.outstandingMinor)}
                         hint="Balance of the advances account"
@@ -185,7 +186,7 @@ export function AccountingDashboard({ data, receivable, payable }: Props) {
                 )}
             </div>
 
-            <div className="grid gap-3 xl:grid-cols-2">
+            <div className="grid gap-4 xl:grid-cols-2">
                 {close && (
                     <Panel>
                         <PanelHeader

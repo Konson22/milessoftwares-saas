@@ -48,37 +48,37 @@
        slate #4A5A78 (muted): secondary text (8:1 on white)
        silver #C3D0E6: descriptions on navy (10:1); greys #F3F6FB/#E1E8F4:
          pale sections and lines; white. */
-    --color-site-ink: #061A3D;
-    --color-site-body: #061A3D;
-    --color-site-muted: #4A5A78;
-    --color-site-wash: #F3F6FB;
-    --color-site-tint: #F3F6FB;
-    --color-site-tint-strong: #E1E8F4;
+    --color-site-ink: #3E0B2E;
+    --color-site-body: #3E0B2E;
+    --color-site-muted: #6B4A5E;
+    --color-site-wash: #FAF3F6;
+    --color-site-tint: #FAF3F6;
+    --color-site-tint-strong: #F1DDE6;
     --color-site-soft: #ffffff;
-    --color-site-line: #E1E8F4;
-    --color-site-black: #061A3D;
-    --color-site-navy: #0A3A7E;
-    --color-site-navy-light: #0A3A7E;
-    --color-site-navy-line: #00BDE6;
-    --color-site-night: #062554;
-    --color-site-accent: #062554;
-    --color-site-accent-ink: #062554;
-    --color-site-accent-hover: #041A3D;
-    --color-site-accent-deep: #062554;
-    --color-site-highlight: #00BDE6;
-    --color-site-lime: #0666E6;
-    --color-site-lime-hover: #0553BD;
-    --color-site-leaf: #00BDE6;
-    --color-site-leaf-tint: #DDF6FC;
-    --color-site-green: #0666E6;
-    --color-site-green-hover: #0553BD;
-    --color-site-silver: #C3D0E6;
+    --color-site-line: #EBD6DF;
+    --color-site-black: #3E0B2E;
+    --color-site-navy: #75104A;
+    --color-site-navy-light: #75104A;
+    --color-site-navy-line: #FF6B8A;
+    --color-site-night: #3E0B2E;
+    --color-site-accent: #75104A;
+    --color-site-accent-ink: #75104A;
+    --color-site-accent-hover: #5A0B38;
+    --color-site-accent-deep: #3E0B2E;
+    --color-site-highlight: #FF6B8A;
+    --color-site-lime: #D0164E;
+    --color-site-lime-hover: #A80F3E;
+    --color-site-leaf: #FF6B8A;
+    --color-site-leaf-tint: #FCE4EB;
+    --color-site-green: #D0164E;
+    --color-site-green-hover: #A80F3E;
+    --color-site-silver: #E3C9D6;
     --color-site-silver-light: #ffffff;
-    --color-site-slate: #4A5A78;
+    --color-site-slate: #6B4A5E;
     /* Lime: small accents and outlines on the forest. */
-    --color-site-gold: #00BDE6;
-    --color-site-lime-deep: #0553BD;
-    --color-site-lime-fold: #062554;
+    --color-site-gold: #FF6B8A;
+    --color-site-lime-deep: #A80F3E;
+    --color-site-lime-fold: #3E0B2E;
     --font-public:
         'Inter Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
     --font-public-display:

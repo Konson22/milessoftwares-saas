@@ -1,5 +1,7 @@
 <?php
 
+use App\Finance\Advances;
+use App\Mail\AdvanceReminder;
 use App\Models\Account;
 use App\Models\AdvanceSettlement;
 use App\Models\AuditEvent;
@@ -9,6 +11,8 @@ use App\Models\FiscalYear;
 use App\Models\Journal;
 use App\Models\StaffAdvance;
 use App\Models\StaffMember;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Mail;
 use Inertia\Testing\AssertableInertia as Assert;
 
 /*
@@ -171,4 +175,25 @@ it('runs budget control on the expenses when a settlement is approved', function
     advAs(ADV_APPROVER, 'Approver');
     $this->post(advUrl('advance-settlements/'.advSettlement(80_00)->id.'/approve'))->assertSessionHasErrors('budget_override');
     expect(advBalance('1250'))->toBe(100_00);
+});
+
+it('mails staff about overdue advances once a week, never twice the same day, and not when nothing is overdue or unsettled', function () {
+    Mail::fake();
+    $amina = advStaff('Amina');
+    $ben = advStaff('Ben');
+    $this->asTenant('acme', fn () => $amina->forceFill(['email' => 'amina@example.org'])->save());
+    advPay($amina, '100', '2026-06-01', '2026-06-30')->assertSessionHasNoErrors(); // overdue
+    advPay($ben, '40', '2026-10-10', '2026-10-31')->assertSessionHasNoErrors();    // not due, and no email
+
+    $run = fn () => $this->asTenant('acme', fn () => app(Advances::class)->remindOverdue(CarbonImmutable::today(), 'Acme'));
+
+    expect($run())->toBe(1)->and($run())->toBe(0);
+    Mail::assertSent(AdvanceReminder::class, fn ($mail) => $mail->hasTo('amina@example.org') && str_contains($mail->render(), '100'));
+    Mail::assertSent(AdvanceReminder::class, 1);
+
+    $this->travel(6)->days();
+    expect($run())->toBe(0);
+    $this->travel(1)->days();
+    expect($run())->toBe(1)
+        ->and($this->asTenant('acme', fn () => AuditEvent::query()->where('action', 'staff_advance.reminded')->count()))->toBe(2);
 });

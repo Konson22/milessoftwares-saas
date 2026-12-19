@@ -4,6 +4,7 @@ import {
     Check,
     CornerUpLeft,
     Eye,
+    Link2,
     Plus,
     Undo2,
     X,
@@ -176,7 +177,7 @@ export default function PaymentRequests({
                 <PanelHeader title="Recently closed" />
                 {closed.length === 0 ? (
                     <PanelBody className="text-sm text-muted-foreground">
-                        None yet.
+                        None yet
                     </PanelBody>
                 ) : (
                     <Table>
@@ -204,7 +205,11 @@ export default function PaymentRequests({
                                                 )}
                                                 className="font-mono text-xs hover:underline"
                                             >
-                                                → {payment.journal.number}
+                                                <Link2
+                                                    className="mr-0.5 inline size-3"
+                                                    aria-hidden
+                                                />
+                                                {payment.journal.number}
                                             </Link>
                                         )}
                                         <div className="text-xs text-muted-foreground">
@@ -238,7 +243,7 @@ export default function PaymentRequests({
                                                         corrects: payment.id,
                                                     },
                                                 })}
-                                                className="text-xs font-medium underline"
+                                                className="text-xs font-medium hover:underline"
                                             >
                                                 Correct and resubmit
                                             </Link>
@@ -401,7 +406,7 @@ function OpenRequest({ payment, today }: { payment: Payment; today: string }) {
 
     return (
         <div className="grid gap-2 p-3">
-            <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
                     <span className="font-mono text-xs">{payment.number}</span>{' '}
                     <span className="font-medium">{payment.description}</span>{' '}
@@ -420,88 +425,88 @@ function OpenRequest({ payment, today }: { payment: Payment; today: string }) {
                     <div className="text-xs">
                         <Trail payment={payment} />
                     </div>
-                    <ApprovalProgress approvals={payment.approvals} />
-                    <Documents payment={payment} />
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                    <Amount
-                        minor={payment.amountMinor}
-                        currency={payment.currency}
-                        className="font-semibold"
+                <Amount
+                    minor={payment.amountMinor}
+                    currency={payment.currency}
+                    className="shrink-0 text-right font-medium"
+                />
+            </div>
+            <ApprovalProgress approvals={payment.approvals} />
+            <Documents payment={payment} />
+            <div className="flex flex-wrap items-center gap-2 empty:hidden">
+                {payment.canReview && (
+                    <StepButton
+                        action={review.form(payment.id)}
+                        label="Mark reviewed"
+                        icon={Eye}
                     />
-                    {payment.canReview && (
-                        <StepButton
-                            action={review.form(payment.id)}
-                            label="Mark reviewed"
-                            icon={Eye}
-                        />
-                    )}
-                    {payment.canApprove && payment.approvingFor && (
-                        <span className="text-xs text-muted-foreground">
-                            In {payment.approvingFor}'s place
-                        </span>
-                    )}
-                    {payment.canApprove && payment.overBudget.length === 0 && (
-                        <StepButton
-                            action={approve.form(payment.id)}
-                            label="Approve"
-                            icon={Check}
-                            comment={payment.number}
-                        />
-                    )}
-                    {payment.canDisburse && (
-                        <Button
-                            size="sm"
-                            onClick={() => setPaying((value) => !value)}
-                        >
-                            <Banknote className="size-4" aria-hidden />
-                            Disburse
-                        </Button>
-                    )}
-                    {payment.canReturn && (
-                        <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() =>
-                                setClosing((value) =>
-                                    value === 'return' ? null : 'return',
-                                )
-                            }
-                        >
-                            <CornerUpLeft className="size-4" aria-hidden />
-                            Return to correct
-                        </Button>
-                    )}
-                    {payment.canReject && (
-                        <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() =>
-                                setClosing((value) =>
-                                    value === 'reject' ? null : 'reject',
-                                )
-                            }
-                        >
-                            <X className="size-4" aria-hidden />
-                            Reject
-                        </Button>
-                    )}
-                    {payment.canWithdraw && (
-                        <Form {...withdraw.form(payment.id)}>
-                            {({ processing }) => (
-                                <Button
-                                    size="sm"
-                                    variant="outline"
-                                    type="submit"
-                                    disabled={processing}
-                                >
-                                    <Undo2 className="size-4" aria-hidden />
-                                    Withdraw
-                                </Button>
-                            )}
-                        </Form>
-                    )}
-                </div>
+                )}
+                {payment.canApprove && payment.approvingFor && (
+                    <span className="text-xs text-muted-foreground">
+                        In {payment.approvingFor}'s place
+                    </span>
+                )}
+                {payment.canApprove && payment.overBudget.length === 0 && (
+                    <StepButton
+                        action={approve.form(payment.id)}
+                        label="Approve"
+                        icon={Check}
+                        comment={payment.number}
+                    />
+                )}
+                {payment.canDisburse && (
+                    <Button
+                        size="sm"
+                        onClick={() => setPaying((value) => !value)}
+                    >
+                        <Banknote className="size-4" aria-hidden />
+                        Disburse
+                    </Button>
+                )}
+                {payment.canReturn && (
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                            setClosing((value) =>
+                                value === 'return' ? null : 'return',
+                            )
+                        }
+                    >
+                        <CornerUpLeft className="size-4" aria-hidden />
+                        Return to correct
+                    </Button>
+                )}
+                {payment.canReject && (
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                            setClosing((value) =>
+                                value === 'reject' ? null : 'reject',
+                            )
+                        }
+                    >
+                        <X className="size-4" aria-hidden />
+                        Reject
+                    </Button>
+                )}
+                {payment.canWithdraw && (
+                    <Form {...withdraw.form(payment.id)}>
+                        {({ processing }) => (
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                type="submit"
+                                disabled={processing}
+                            >
+                                <Undo2 className="size-4" aria-hidden />
+                                Withdraw
+                            </Button>
+                        )}
+                    </Form>
+                )}
             </div>
 
             {paying && (

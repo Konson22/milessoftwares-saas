@@ -19,6 +19,7 @@ use Miles\PlatformClient\Tenancy\BelongsToTenant;
  * @property string|null $email
  * @property string|null $phone
  * @property int|null $payment_terms_days a bill without a due date is due this many days after its date
+ * @property array{bank?: string, account_name?: string, account_number?: string}|null $bank_details where the supplier is paid; encrypted
  */
 class Supplier extends Model
 {
@@ -27,9 +28,17 @@ class Supplier extends Model
 
     protected $guarded = ['organization_id'];
 
+    /** The account number with all but its last four characters hidden, for screens. */
+    public function maskedAccountNumber(): ?string
+    {
+        $number = $this->bank_details['account_number'] ?? null;
+
+        return $number === null ? null : str_repeat('•', max(strlen($number) - 4, 0)).substr($number, -4);
+    }
+
     protected function casts(): array
     {
-        return ['payment_terms_days' => 'integer'];
+        return ['payment_terms_days' => 'integer', 'bank_details' => 'encrypted:array'];
     }
 
     /**

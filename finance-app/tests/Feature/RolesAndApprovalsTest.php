@@ -116,6 +116,10 @@ describe('the catalog', function () {
 
         foreach ($catalog['roles'] as $role) {
             foreach ($catalog['separation_of_duties'] as $pair) {
+                // Payroll's own pairs are kept apart per run (nobody reviews or approves what they prepared), not per role.
+                if (collect($pair['permissions'])->every(fn ($key) => str_starts_with($key, 'finance.payroll.'))) {
+                    continue;
+                }
                 expect(array_intersect($pair['permissions'], $role['permissions']))
                     ->not->toHaveCount(2, "{$role['key']} holds both of ".implode(' and ', $pair['permissions']));
             }

@@ -58,6 +58,8 @@ import { index as grants } from '@/routes/grants';
 import { index as invoices } from '@/routes/invoices';
 import { index as approvalRules } from '@/routes/approval-rules';
 import { index as audit } from '@/routes/audit';
+import { index as budgetTemplates } from '@/routes/budget-templates';
+import { index as dataExportIndex } from '@/routes/data-export';
 import { index as journalApprovals } from '@/routes/journal-approvals';
 import { index as journals } from '@/routes/journals';
 import { index as paymentRequests } from '@/routes/payment-requests';
@@ -73,7 +75,10 @@ import {
     balanceSheet,
     budgetVsActual,
     cashFlow,
+    cashForecast,
+    changesInEquity,
     exchange,
+    cashbook,
     generalLedger,
     profitAndLoss,
     profitAndLossByDimension,
@@ -82,6 +87,13 @@ import {
 } from '@/routes/reports';
 import { index as supplierPayments } from '@/routes/supplier-payments';
 import { index as suppliers } from '@/routes/suppliers';
+import {
+    home as payrollHome,
+    audit as payrollAudit,
+    settings as payrollSettings,
+} from '@/routes/payroll';
+import { index as payrollEmployees } from '@/routes/payroll/employees';
+import { index as payrollRuns } from '@/routes/payroll/runs';
 import { index as taxCodes } from '@/routes/tax-codes';
 import { index as withholding } from '@/routes/withholding';
 import { index as taxReturns } from '@/routes/tax-returns';
@@ -94,7 +106,7 @@ export type NavItem = ShellNavItem & {
 };
 
 /** Plan features that add sections (shared props of the same name). */
-export type Feature = 'multicurrency' | 'fixedAssets';
+export type Feature = 'multicurrency' | 'fixedAssets' | 'payroll';
 
 /**
  * The menu shows what the member's permissions open, and nothing decides it
@@ -160,6 +172,12 @@ export const navigation: NavGroup[] = [
                 permission: 'finance.reports.view',
             },
             {
+                title: 'Budget templates',
+                href: budgetTemplates(),
+                icon: Target,
+                permission: 'finance.budgets.manage',
+            },
+            {
                 title: 'Grants',
                 href: grants(),
                 icon: HandCoins,
@@ -196,6 +214,12 @@ export const navigation: NavGroup[] = [
                     'finance.approvals.view',
                     'finance.approvals.configure',
                 ],
+            },
+            {
+                title: 'Export all data',
+                href: dataExportIndex(),
+                icon: History,
+                permission: 'finance.data.export',
             },
             {
                 title: 'Audit trail',
@@ -332,6 +356,46 @@ export const navigation: NavGroup[] = [
         ],
     },
     {
+        title: 'Payroll',
+        items: [
+            {
+                title: 'Payroll home',
+                href: payrollHome(),
+                icon: LayoutDashboard,
+                permission: 'finance.payroll.employees.view',
+                feature: 'payroll',
+            },
+            {
+                title: 'People',
+                href: payrollEmployees(),
+                icon: Users,
+                permission: 'finance.payroll.employees.view',
+                feature: 'payroll',
+            },
+            {
+                title: 'Payroll runs',
+                href: payrollRuns(),
+                icon: Banknote,
+                permission: 'finance.payroll.pay.view',
+                feature: 'payroll',
+            },
+            {
+                title: 'Payroll audit',
+                href: payrollAudit(),
+                icon: History,
+                permission: 'finance.payroll.audit.view',
+                feature: 'payroll',
+            },
+            {
+                title: 'Payroll settings',
+                href: payrollSettings(),
+                icon: Settings,
+                permission: 'finance.payroll.settings',
+                feature: 'payroll',
+            },
+        ],
+    },
+    {
         title: 'Tax',
         items: [
             {
@@ -401,9 +465,27 @@ export const navigation: NavGroup[] = [
                 feature: 'multicurrency',
             },
             {
+                title: 'Changes in equity',
+                href: changesInEquity(),
+                icon: BookOpenText,
+                permission: 'finance.reports.view',
+            },
+            {
+                title: 'Cash forecast',
+                href: cashForecast(),
+                icon: BookOpenText,
+                permission: 'finance.reports.view',
+            },
+            {
                 title: 'Trial balance',
                 href: trialBalance(),
                 icon: BookOpenText,
+                permission: 'finance.reports.view',
+            },
+            {
+                title: 'Cashbook',
+                href: cashbook(),
+                icon: Rows3,
                 permission: 'finance.reports.view',
             },
             {

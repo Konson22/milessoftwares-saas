@@ -9,9 +9,10 @@ import {
     Waves,
 } from 'lucide-react';
 import { Amount } from '@/components/amount';
+import { CashTrend } from '@/components/cash-trend';
 import { UsageBar } from '@/components/usage-bar';
 import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
-import { StatCard } from '@miles/ui/components/stat-card';
+import { Figure } from '@/components/figure';
 import { StatusBadge } from '@miles/ui/components/status-badge';
 import { useMoney } from '@/lib/format';
 import { index as banking } from '@/routes/banking';
@@ -59,6 +60,7 @@ export type FinanceDashboardData = {
         marginPercent: number | null;
     } | null;
     departments: { id: string; label: string; minor: number }[] | null;
+    cashTrend: { month: string; label: string; closingMinor: number }[] | null;
 };
 
 type Props = {
@@ -71,6 +73,86 @@ type Props = {
     } | null;
 };
 
+const SLICES = [
+    '#1d5fe0',
+    '#15803d',
+    '#c2410c',
+    '#6d28d9',
+    '#0e7490',
+    '#b91c1c',
+];
+
+/** Spending shares as a ring, with the figures beside it. */
+function Donut({
+    rows,
+    format,
+}: {
+    rows: { id: string; label: string; minor: number }[];
+    format: (minor: number) => string;
+}) {
+    const total = rows.reduce((sum, row) => sum + row.minor, 0) || 1;
+    const r = 52;
+    const c = 2 * Math.PI * r;
+    let offset = 0;
+
+    return (
+        <div className="flex flex-wrap items-center gap-6">
+            <svg
+                viewBox="0 0 140 140"
+                className="size-40 shrink-0 -rotate-90"
+                role="img"
+                aria-label={rows
+                    .map((row) => `${row.label} ${format(row.minor)}`)
+                    .join(', ')}
+            >
+                {rows.map((row, i) => {
+                    const length = (row.minor / total) * c;
+                    const circle = (
+                        <circle
+                            key={row.id}
+                            cx={70}
+                            cy={70}
+                            r={r}
+                            fill="none"
+                            stroke={SLICES[i % SLICES.length]}
+                            strokeWidth={20}
+                            strokeDasharray={`${length} ${c - length}`}
+                            strokeDashoffset={-offset}
+                        >
+                            <title>{`${row.label}: ${format(row.minor)}`}</title>
+                        </circle>
+                    );
+                    offset += length;
+
+                    return circle;
+                })}
+            </svg>
+            <ul className="grid min-w-48 flex-1 gap-2 text-sm">
+                {rows.map((row, i) => (
+                    <li
+                        key={row.id}
+                        className="flex items-center justify-between gap-3"
+                    >
+                        <span className="flex min-w-0 items-center gap-2">
+                            <span
+                                className="size-2.5 shrink-0 rounded-full"
+                                style={{
+                                    background: SLICES[i % SLICES.length],
+                                }}
+                                aria-hidden
+                            />
+                            <span className="truncate">{row.label}</span>
+                        </span>
+                        <span className="font-medium tabular-nums">
+                            {format(row.minor)}
+                        </span>
+                    </li>
+                ))}
+            </ul>
+        </div>
+    );
+}
+
 function requests(count: number): string {
     return count === 1 ? '1 request' : `${count} requests`;
 }
@@ -81,26 +163,32 @@ function requests(count: number): string {
  */
 export function FinanceDashboard({ data, cash, payable }: Props) {
     const money = useMoney();
-    const { queue, expenses, budget, cashFlow, performance, departments } =
-        data;
+    const {
+        queue,
+        expenses,
+        budget,
+        cashFlow,
+        performance,
+        departments,
+        cashTrend,
+    } = data;
     const cashTotal = cash?.reduce((sum, bank) => sum + bank.balanceMinor, 0);
-    const largest = Math.max(...(departments ?? []).map((row) => row.minor), 0);
 
     return (
-        <div className="grid gap-3">
+        <div className="grid gap-4">
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 {cash && (
-                    <StatCard
+                    <Figure
                         label="Available cash and bank"
                         value={money(cashTotal ?? 0)}
                         hint={`${cash.length} accounts`}
                         icon={Landmark}
-                        accent="blue"
+                        lead
                         href={banking()}
                     />
                 )}
                 {queue && (
-                    <StatCard
+                    <Figure
                         label="Payments to approve"
                         value={money(queue.approval.minor)}
                         hint={
@@ -114,7 +202,7 @@ export function FinanceDashboard({ data, cash, payable }: Props) {
                     />
                 )}
                 {expenses && (
-                    <StatCard
+                    <Figure
                         label="Expense requests pending"
                         value={money(expenses.minor)}
                         hint={`${requests(expenses.count)}, with advances`}
@@ -124,7 +212,7 @@ export function FinanceDashboard({ data, cash, payable }: Props) {
                     />
                 )}
                 {payable && (
-                    <StatCard
+                    <Figure
                         label="Owed to suppliers"
                         value={money(payable.outstandingMinor)}
                         hint={
@@ -138,7 +226,7 @@ export function FinanceDashboard({ data, cash, payable }: Props) {
                     />
                 )}
                 {queue && (
-                    <StatCard
+                    <Figure
                         label="Approved, waiting to be paid"
                         value={money(queue.disbursement.minor)}
                         hint={requests(queue.disbursement.count)}
@@ -148,10 +236,10 @@ export function FinanceDashboard({ data, cash, payable }: Props) {
                     />
                 )}
                 {performance && (
-                    <StatCard
+                    <Figure
                         label="Profit this month"
                         value={money(performance.profitMinor)}
-                        hint={`${money(performance.previousProfitMinor)} last month`}
+                        hint={`vs ${money(performance.previousProfitMinor)} last month`}
                         icon={TrendingUp}
                         accent={
                             performance.profitMinor >= 0 ? 'emerald' : 'red'
@@ -160,10 +248,10 @@ export function FinanceDashboard({ data, cash, payable }: Props) {
                     />
                 )}
                 {cashFlow && (
-                    <StatCard
+                    <Figure
                         label="Cash flow this month"
                         value={money(cashFlow.netChangeMinor)}
-                        hint={`${money(cashFlow.closingCashMinor)} at today's close`}
+                        hint={`Closing cash ${money(cashFlow.closingCashMinor)}`}
                         icon={Waves}
                         accent={
                             cashFlow.netChangeMinor >= 0 ? 'emerald' : 'red'
@@ -173,7 +261,32 @@ export function FinanceDashboard({ data, cash, payable }: Props) {
                 )}
             </div>
 
-            <div className="grid gap-3 xl:grid-cols-2">
+            {cashTrend && (
+                <Panel>
+                    <PanelHeader
+                        title="Cash at month end"
+                        description="Cash and bank balances"
+                        actions={
+                            <>
+                                <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">
+                                    Last 6 months
+                                </span>
+                                <Link
+                                    href={cashFlowReport()}
+                                    className="text-sm font-medium text-primary hover:underline"
+                                >
+                                    View cash flow
+                                </Link>
+                            </>
+                        }
+                    />
+                    <PanelBody>
+                        <CashTrend points={cashTrend} />
+                    </PanelBody>
+                </Panel>
+            )}
+
+            <div className="grid gap-4 xl:grid-cols-2">
                 {budget && (
                     <Panel>
                         <PanelHeader
@@ -222,37 +335,14 @@ export function FinanceDashboard({ data, cash, payable }: Props) {
                                 </Link>
                             }
                         />
-                        <PanelBody className="grid gap-2">
-                            {departments.length === 0 && (
+                        <PanelBody>
+                            {departments.length === 0 ? (
                                 <p className="text-sm text-muted-foreground">
                                     No spending this month.
                                 </p>
+                            ) : (
+                                <Donut rows={departments} format={money} />
                             )}
-                            {departments.map((row) => (
-                                <div
-                                    key={row.id}
-                                    className="grid gap-1 text-sm"
-                                    title={`${row.label}: ${money(row.minor)}`}
-                                >
-                                    <div className="flex justify-between gap-3">
-                                        <span className="truncate">
-                                            {row.label}
-                                        </span>
-                                        <Amount
-                                            minor={row.minor}
-                                            className="font-medium"
-                                        />
-                                    </div>
-                                    <div className="h-2 rounded-sm bg-muted">
-                                        <div
-                                            className="h-2 rounded-sm bg-primary"
-                                            style={{
-                                                width: `${largest === 0 ? 0 : Math.max((row.minor / largest) * 100, 1)}%`,
-                                            }}
-                                        />
-                                    </div>
-                                </div>
-                            ))}
                         </PanelBody>
                     </Panel>
                 )}

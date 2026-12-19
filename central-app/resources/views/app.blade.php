@@ -33,7 +33,7 @@
         <link rel="icon" href="/favicon.ico?v=20261217" sizes="any">
         <link rel="icon" href="/favicon-96x96.png?v=20261217" type="image/png" sizes="96x96">
         <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=20261217">
-        <meta name="theme-color" content="#062554">
+        <meta name="theme-color" content="#3E0B2E">
 
         @php
             // Public site pages only: never the signed-in hosts.

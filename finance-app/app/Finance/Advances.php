@@ -3,6 +3,7 @@
 namespace App\Finance;
 
 use App\Enums\AccountType;
+use App\Mail\AdvanceReminder;
 use App\Models\Account;
 use App\Models\AdvanceSettlement;
 use App\Models\DimensionValue;
@@ -14,6 +15,7 @@ use App\Models\StaffMember;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -48,6 +50,38 @@ class Advances
         private readonly BudgetControl $budgets,
         private readonly Audit $audit,
     ) {}
+
+    /** Days between reminders about the same advance. */
+    public const REMIND_EVERY_DAYS = 7;
+
+    /**
+     * Mails each member of staff with an overdue, unsettled advance, at most once
+     * every REMIND_EVERY_DAYS per advance. Staff without an email are skipped (they
+     * stay on the ageing report). Returns the number of reminders sent.
+     */
+    public function remindOverdue(CarbonImmutable $today, string $organization): int
+    {
+        $sent = 0;
+        $advances = StaffAdvance::query()->with('staffMember')->where('status', StaffAdvance::OPEN)->whereDate('due_on', '<', $today)
+            ->where(fn ($query) => $query->whereNull('last_reminded_at')->orWhere('last_reminded_at', '<=', $today->subDays(self::REMIND_EVERY_DAYS)->endOfDay()))
+            ->orderBy('due_on')->get();
+
+        foreach ($advances as $advance) {
+            $email = $advance->staffMember->email;
+            if ($email === null || $email === '' || ! $advance->staffMember->active) {
+                continue;
+            }
+
+            Mail::to($email)->send(new AdvanceReminder($advance->staffMember->name, $advance->number, $this->money($advance->amount_minor - $advance->settled_minor), $advance->due_on->format('j M Y'), $organization));
+            DB::transaction(function () use ($advance, $today) {
+                $advance->forceFill(['last_reminded_at' => $today->setTimeFromTimeString(now()->format('H:i:s'))])->save();
+                $this->audit->record('staff_advance.reminded', $advance, null, ['to' => $advance->staffMember->name]);
+            });
+            $sent++;
+        }
+
+        return $sent;
+    }
 
     /**
      * @param  array{name: string, staff_number?: string|null, email?: string|null, phone?: string|null, payroll_reference?: string|null, active?: bool}  $data

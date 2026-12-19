@@ -42,14 +42,22 @@ export default function WorkspaceLayout({ children }: PropsWithChildren) {
     const groups: ShellNavGroup[] = [
         {
             title: 'Workspace',
-            items: [
-                { title: 'Home', href: '/', icon: Home },
-                { title: 'Members', href: '/members', icon: Users },
-            ],
+            items: [{ title: 'Home', href: '/', icon: Home }],
+        },
+        // The applications come right after Home: opening one is why most people are here.
+        {
+            title: 'Applications',
+            items: apps.map((app) => ({
+                title: app.name,
+                href: app.href,
+                icon: appIcon(app.code),
+                external: true,
+            })),
         },
         {
-            title: 'Manage',
+            title: 'Team',
             items: [
+                { title: 'Members', href: '/members', icon: Users },
                 ...(abilities?.manageStructure
                     ? [
                           {
@@ -106,15 +114,6 @@ export default function WorkspaceLayout({ children }: PropsWithChildren) {
                       },
                   ]
                 : [],
-        },
-        {
-            title: 'Applications',
-            items: apps.map((app) => ({
-                title: app.name,
-                href: app.href,
-                icon: appIcon(app.code),
-                external: true,
-            })),
         },
     ].filter((group) => group.items.length > 0);
 

@@ -13,5 +13,6 @@ export type SharedProps = {
     multicurrency: boolean;
     /** The plan includes fixed assets (plan feature "finance.fixed_assets"). */
     fixedAssets: boolean;
+    payroll: boolean;
     flash: { success: string | null };
 };

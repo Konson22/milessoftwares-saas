@@ -198,8 +198,6 @@ describe('catalog', function () {
             // Procurement is not registered in this test: kept planned.
             'procurement' => 'planned',
             'finance_accounting' => 'pilot',
-            // Payroll is not registered in this test: kept planned.
-            'payroll' => 'planned',
             // Logbook is not registered in this test: kept planned.
             'logbook' => 'planned',
         ]);

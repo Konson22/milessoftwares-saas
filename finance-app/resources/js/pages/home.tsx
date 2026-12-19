@@ -14,9 +14,8 @@ import { Amount } from '@/components/amount';
 import { FinanceDashboard } from '@/components/finance-dashboard';
 import type { FinanceDashboardData } from '@/components/finance-dashboard';
 import { EmptyState } from '@miles/ui/components/empty-state';
-import { PageHeader } from '@miles/ui/components/page-header';
 import { Panel, PanelHeader } from '@miles/ui/components/panel';
-import { StatCard } from '@miles/ui/components/stat-card';
+import { Figure } from '@/components/figure';
 import { StatusBadge } from '@miles/ui/components/status-badge';
 import { Button } from '@miles/ui/components/ui/button';
 import {
@@ -93,7 +92,7 @@ export default function Home({
     month,
     recent,
 }: Props) {
-    const { workspace } = usePage().props;
+    const { workspace, user } = usePage().props;
     const can = useCan();
     const money = useMoney();
     const cashTotal =
@@ -102,37 +101,40 @@ export default function Home({
     return (
         <>
             <Head title="Dashboard" />
-            <PageHeader
-                title="Dashboard"
-                description={`The books of ${workspace?.name ?? 'your workspace'}.`}
-                actions={
-                    (can('finance.journals.post') ||
-                        can('finance.journals.prepare')) && (
-                        <Button asChild>
-                            <Link href={newJournal()}>
-                                <NotebookPen className="size-4" aria-hidden />
-                                New journal
-                            </Link>
-                        </Button>
-                    )
-                }
-            />
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h1 className="text-2xl font-semibold">Dashboard</h1>
+                    <p className="text-sm text-muted-foreground">
+                        Welcome back, {user?.name ?? 'there'}. The books of{' '}
+                        {workspace?.name ?? 'your workspace'}.
+                    </p>
+                </div>
+                {(can('finance.journals.post') ||
+                    can('finance.journals.prepare')) && (
+                    <Button asChild>
+                        <Link href={newJournal()}>
+                            <NotebookPen className="size-4" aria-hidden />
+                            New journal
+                        </Link>
+                    </Button>
+                )}
+            </div>
 
             {views.length > 1 && (
-                <div className="mb-3 flex gap-1" role="tablist">
+                <div
+                    className="mb-5 inline-flex gap-1 rounded-xl border bg-card p-1"
+                    role="tablist"
+                >
                     {views.map((option) => (
-                        <Button
+                        <Link
                             key={option}
-                            size="sm"
-                            variant={option === view ? 'default' : 'outline'}
+                            href={home({ query: { view: option } })}
                             role="tab"
                             aria-selected={option === view}
-                            asChild
+                            className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-colors ${option === view ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
                         >
-                            <Link href={home({ query: { view: option } })}>
-                                {VIEW_LABELS[option]}
-                            </Link>
-                        </Button>
+                            {VIEW_LABELS[option]}
+                        </Link>
                     ))}
                 </div>
             )}
@@ -156,7 +158,7 @@ export default function Home({
             {view === null && (
                 <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                     {cash && (
-                        <StatCard
+                        <Figure
                             label="Cash and bank"
                             value={money(cashTotal)}
                             hint={`${cash.length} accounts`}
@@ -166,7 +168,7 @@ export default function Home({
                         />
                     )}
                     {receivable && (
-                        <StatCard
+                        <Figure
                             label="Customers owe"
                             value={money(receivable.outstandingMinor)}
                             hint={
@@ -182,7 +184,7 @@ export default function Home({
                         />
                     )}
                     {payable && (
-                        <StatCard
+                        <Figure
                             label="Owed to suppliers"
                             value={money(payable.outstandingMinor)}
                             hint={
@@ -196,7 +198,7 @@ export default function Home({
                         />
                     )}
                     {month && (
-                        <StatCard
+                        <Figure
                             label="Profit this month"
                             value={money(month.profitMinor)}
                             hint={`${money(month.revenueMinor)} in, ${money(month.expensesMinor)} out`}

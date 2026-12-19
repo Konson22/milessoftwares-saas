@@ -1,5 +1,6 @@
 <?php
 
+use App\Finance\Budgets;
 use App\Finance\Statements;
 use App\Models\Account;
 use App\Models\Budget;
@@ -202,4 +203,19 @@ it('keeps budgets to those who manage them, and deletes them', function () {
     $this->put(budgetUrl("budgets/{$budget->id}"), ['name' => 'Main', 'amounts' => [budgetAccount('4000')->id => [1 => '5']]])->assertSessionHasNoErrors();
     $this->delete(budgetUrl("budgets/{$budget->id}"))->assertRedirect();
     expect($this->asTenant('acme', fn () => [Budget::query()->count(), BudgetLine::query()->count()]))->toBe([0, 0]);
+});
+
+it('warns on a spending line near or over its budget, and not on a line with no budget', function () {
+    expect([Budgets::warning(0, 50), Budgets::warning(1000, 799), Budgets::warning(1000, 800), Budgets::warning(1000, 1000), Budgets::warning(1000, 1001)])
+        ->toBe([null, null, 'near', 'near', 'over']);
+
+    $this->post(budgetUrl('budgets'), ['fiscal_year_id' => budgetYear('2026-01-01'), 'name' => 'Main'])->assertRedirect();
+    $budget = budgetNamed('Main');
+    $this->put(budgetUrl("budgets/{$budget->id}"), ['name' => 'Main', 'amounts' => [budgetAccount('6000')->id => [1 => '100']]])->assertSessionHasNoErrors();
+    budgetEntry('2026-01-10', '6000', '1000', '85');
+    budgetEntry('2026-01-12', '6900', '1000', '15');
+
+    $this->get(budgetUrl("reports/budget-vs-actual?budget={$budget->id}&from=1&to=1"))->assertInertia(fn (Assert $page) => $page
+        ->where('expenses.0.code', '6000')->where('expenses.0.warning', 'near')
+        ->where('expenses.1.code', '6900')->where('expenses.1.warning', null));
 });

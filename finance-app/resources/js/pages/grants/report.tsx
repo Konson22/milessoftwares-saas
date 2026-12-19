@@ -45,6 +45,15 @@ type Props = {
     toDateInGrantMinor: number | null;
     receivedInPeriodMinor: number;
     receivedInPeriodInGrantMinor: number | null;
+    /** Spending charged to the grant with no document attached. */
+    unsupported: {
+        journalId: string;
+        number: string;
+        date: string;
+        memo: string;
+        account: string;
+        amountMinor: number;
+    }[];
 };
 
 /**
@@ -65,6 +74,7 @@ export default function GrantReport({
     toDateInGrantMinor,
     receivedInPeriodMinor,
     receivedInPeriodInGrantMinor,
+    unsupported,
 }: Props) {
     const currency = position.currency;
     const inGrant = currency !== null && position.rate !== null;
@@ -257,6 +267,46 @@ export default function GrantReport({
                         )}
                     </div>
                 </PanelBody>
+            </Panel>
+            <Panel className="mt-3">
+                <PanelHeader
+                    title="Spending without a supporting document"
+                    description="Lines charged to this grant whose entry, bill or payment request has no document attached. Check them before the report goes to the donor."
+                />
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>Entry</TableHead>
+                            <TableHead>Date</TableHead>
+                            <TableHead>Account</TableHead>
+                            <TableHead>Description</TableHead>
+                            <TableHead className="text-right">Amount</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {unsupported.length === 0 ? (
+                            <TableEmpty colSpan={5}>
+                                Every line in the period has a document.
+                            </TableEmpty>
+                        ) : (
+                            unsupported.map((line) => (
+                                <TableRow
+                                    key={`${line.journalId}-${line.account}-${line.amountMinor}`}
+                                >
+                                    <TableCell className="font-mono text-xs">
+                                        {line.number}
+                                    </TableCell>
+                                    <TableCell>{line.date}</TableCell>
+                                    <TableCell>{line.account}</TableCell>
+                                    <TableCell>{line.memo}</TableCell>
+                                    <TableCell className="text-right">
+                                        <Amount minor={line.amountMinor} />
+                                    </TableCell>
+                                </TableRow>
+                            ))
+                        )}
+                    </TableBody>
+                </Table>
             </Panel>
         </>
     );

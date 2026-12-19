@@ -201,6 +201,9 @@ class Ledger
                 if ($value === null && $line['account']->requires($kind) && in_array($kind, $enabled, true)) {
                     throw ValidationException::withMessages(["lines.{$index}" => "{$line['account']->label()} needs a {$noun}."]);
                 }
+                if ($value !== null && ! $value->active) {
+                    throw ValidationException::withMessages(["lines.{$index}" => "{$value->label()} is closed."]);
+                }
                 if ($value !== null && $date !== null && ! $value->validOn($date)) {
                     throw ValidationException::withMessages(["lines.{$index}" => "{$value->label()} is not open for entries on {$date->format('j M Y')}."]);
                 }

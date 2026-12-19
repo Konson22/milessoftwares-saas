@@ -3,6 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Finance\NotYetPostable;
+use App\Finance\Payroll\ApplyEvent;
+use App\Finance\Payroll\NotYetApplicable;
+use App\Finance\Payroll\UnsupportedEvent as UnsupportedPayrollEvent;
 use App\Finance\PostEvent;
 use App\Finance\UnsupportedEvent;
 use App\Models\Workspace;
@@ -43,6 +46,7 @@ class EventController extends Controller
         PlatformApi $platform,
         CurrentTenant $tenant,
         PostEvent $post,
+        ApplyEvent $apply,
     ): JsonResponse {
         $authorization = (string) $request->header('Authorization', '');
 
@@ -68,7 +72,7 @@ class EventController extends Controller
             return response()->json(['error' => 'source_mismatch'], 403);
         }
 
-        if ($envelope->module() !== $config->application()) {
+        if (! in_array($envelope->module(), [$config->application(), 'payroll'], true)) {
             return response()->json(['error' => 'wrong_module', 'detail' => "{$envelope->eventType} is not a {$config->application()} event."], 422);
         }
 
@@ -78,30 +82,32 @@ class EventController extends Controller
             return $this->later('The organization could not be looked up.');
         }
 
-        return $tenant->run($organization, function () use ($envelope, $token, $post) {
+        return $tenant->run($organization, function () use ($envelope, $token, $post, $apply) {
             $workspace = Workspace::current();
 
             if ($workspace === null) {
                 return $this->later('Finance is not set up for this organization yet.');
             }
 
+            // People and hours from HR or a product go to the payroll, not the books.
+            $payroll = str_starts_with($envelope->eventType, 'payroll.');
             $currency = $envelope->payload['currency'] ?? null;
             // Projects' events are converted at Finance's own rates (PostEvent::CONVERTED).
-            if (is_string($currency) && $currency !== $workspace->currency && ! in_array($envelope->eventType, PostEvent::CONVERTED, true)) {
+            if (! $payroll && is_string($currency) && $currency !== $workspace->currency && ! in_array($envelope->eventType, PostEvent::CONVERTED, true)) {
                 return response()->json(['error' => 'currency_mismatch', 'detail' => "Finance keeps the books in {$workspace->currency}, not {$currency}."], 422);
             }
 
             try {
                 $result = DB::transaction(fn (): InboxResult => (new Inbox(DB::connection()->getPdo()))
-                    ->accept($envelope, $token, fn (Envelope $event) => $post->handle($event)));
+                    ->accept($envelope, $token, fn (Envelope $event) => $payroll ? $apply->handle($event) : $post->handle($event)));
             } catch (EventRejected $e) {
                 return response()->json(['error' => $e->reason, 'detail' => $e->getMessage()], 403);
-            } catch (NotYetPostable $e) {
+            } catch (NotYetPostable|NotYetApplicable $e) {
                 return $this->later($e->getMessage());
-            } catch (UnsupportedEvent $e) {
+            } catch (UnsupportedEvent|UnsupportedPayrollEvent $e) {
                 return response()->json(['error' => 'unsupported_event', 'detail' => $e->getMessage()], 422);
             } catch (ValidationException $e) {
-                return response()->json(['error' => 'not_postable', 'detail' => $e->errors()], 422);
+                return response()->json(['error' => $payroll ? 'not_applicable' : 'not_postable', 'detail' => $e->errors()], 422);
             }
 
             return response()->json($result->toArray(), $result->httpStatus());

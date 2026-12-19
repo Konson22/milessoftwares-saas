@@ -62,13 +62,13 @@ function ngoStart(): RegistrationIntent
     return RegistrationIntent::query()->sole();
 }
 
-it('is defined with Projects, Finance, M&E and Procurement required, and payroll optional', function () {
+it('is defined with Projects, Finance, M&E and Procurement required, and no payroll product', function () {
     $definition = collect(json_decode((string) file_get_contents(database_path('erp-products.json')), true)['products'])->firstWhere('code', 'ngo');
     $requirements = collect($definition['applications'])->pluck('requirement', 'code')->all();
 
     expect($definition['name'])->toBe('NGO Suite')
         ->and(array_keys(array_filter($requirements, fn ($r) => $r === 'required')))->toEqualCanonicalizing(NGO_APPS)
-        ->and($requirements['payroll'])->toBe('optional');
+        ->and($requirements)->not->toHaveKey('payroll');
 });
 
 it('starts every included application from one choice, and opens Projects', function () {

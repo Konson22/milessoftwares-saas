@@ -32,7 +32,25 @@ type Compared = {
 /** Expenses: payment requests waiting and bills held for approval; available is budget less actual less committed. */
 type Committed = { committedMinor: number; availableMinor: number | null };
 
-type Row = Compared & Committed & { id: string; code: string; name: string };
+type Row = Compared &
+    Committed & {
+        id: string;
+        code: string;
+        name: string;
+        /** Spending lines only: past the budget, or near it (Budgets::WARN_AT_PERCENT). */
+        warning?: 'over' | 'near' | null;
+    };
+
+/** Quarters, halves and the whole year, as month ranges of a twelve-month year. */
+const RANGES: [string, number, number][] = [
+    ['Q1', 1, 3],
+    ['Q2', 4, 6],
+    ['Q3', 7, 9],
+    ['Q4', 10, 12],
+    ['H1', 1, 6],
+    ['H2', 7, 12],
+    ['Year', 1, 12],
+];
 
 /** Committed and available cells; blank for revenue. */
 function CommitCells({
@@ -160,6 +178,20 @@ export default function BudgetVsActual({
                             {row.code}
                         </span>{' '}
                         {row.name}
+                        {row.warning && (
+                            <span
+                                className={cn(
+                                    'ml-2 text-xs',
+                                    row.warning === 'over'
+                                        ? 'text-destructive'
+                                        : 'text-amber-700',
+                                )}
+                            >
+                                {row.warning === 'over'
+                                    ? 'Over budget'
+                                    : 'Near budget'}
+                            </span>
+                        )}
                     </TableCell>
                     {original && (
                         <TableCell className="text-right text-muted-foreground">
@@ -281,6 +313,30 @@ export default function BudgetVsActual({
                             </>
                         )}
                     </Form>
+                    {(periods?.length ?? 0) === 12 && (
+                        <div className="flex gap-1 text-sm">
+                            {RANGES.map(([label, first, last]) => (
+                                <Link
+                                    key={label}
+                                    href={budgetVsActual({
+                                        query: {
+                                            budget: budget.id,
+                                            from: first,
+                                            to: last,
+                                        },
+                                    })}
+                                    className={cn(
+                                        'rounded-md px-2 py-1 hover:bg-muted',
+                                        from === first &&
+                                            to === last &&
+                                            'bg-muted font-medium',
+                                    )}
+                                >
+                                    {label}
+                                </Link>
+                            ))}
+                        </div>
+                    )}
                     <ReportActions
                         route={budgetVsActual}
                         query={{

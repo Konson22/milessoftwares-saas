@@ -42,6 +42,9 @@ type Props = {
         email: string | null;
         phone: string | null;
         paymentTermsDays: number | null;
+        bank: string | null;
+        accountName: string | null;
+        accountNumber: string | null;
         withholdingRateId: string | null;
         source: string | null;
         outstandingMinor: number;
@@ -342,6 +345,46 @@ export default function ShowSupplier({
                                             defaultValue={
                                                 supplier.paymentTermsDays ?? ''
                                             }
+                                        />
+                                    </Field>
+                                    <Field
+                                        id="bank"
+                                        label="Bank"
+                                        error={errors.bank}
+                                    >
+                                        <Input
+                                            id="bank"
+                                            name="bank"
+                                            defaultValue={supplier.bank ?? ''}
+                                        />
+                                    </Field>
+                                    <Field
+                                        id="account_name"
+                                        label="Account name"
+                                        error={errors.account_name}
+                                    >
+                                        <Input
+                                            id="account_name"
+                                            name="account_name"
+                                            defaultValue={
+                                                supplier.accountName ?? ''
+                                            }
+                                        />
+                                    </Field>
+                                    <Field
+                                        id="account_number"
+                                        label="Account number"
+                                        hint={
+                                            supplier.accountNumber
+                                                ? `On file: ${supplier.accountNumber}. Leave blank to keep it.`
+                                                : undefined
+                                        }
+                                        error={errors.account_number}
+                                    >
+                                        <Input
+                                            id="account_number"
+                                            name="account_number"
+                                            autoComplete="off"
                                         />
                                     </Field>
                                     {withholdingRates.length > 0 && (

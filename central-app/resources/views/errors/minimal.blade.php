@@ -49,10 +49,10 @@
             :root {
                 --bg: #ffffff;
                 --card: #ffffff;
-                --ink: #062554;
+                --ink: #3E0B2E;
                 --muted: #45546d;
                 --line: #d3def3;
-                --accent: #062554;
+                --accent: #3E0B2E;
                 --accent-hover: #041A3D;
                 color-scheme: light;
             }
@@ -60,11 +60,11 @@
             @media (prefers-color-scheme: dark) {
                 :root {
                     --bg: #041A3D;
-                    --card: #062554;
+                    --card: #3E0B2E;
                     --ink: #f4f6fa;
                     --muted: #afbdd2;
-                    --line: #0A3A7E;
-                    --accent: #0666E6;
+                    --line: #75104A;
+                    --accent: #D0164E;
                     --accent-hover: #0553BD;
                     color-scheme: dark;
                 }

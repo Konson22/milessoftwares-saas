@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Finance\Currencies;
 use App\Finance\Grants;
 use App\Finance\Money;
+use App\Finance\UnsupportedSpending;
 use App\Models\Account;
 use App\Models\DimensionValue;
 use App\Models\Donor;
@@ -41,7 +42,7 @@ class GrantController extends Controller
     /**
      * The donor's report for a period (?export=1: XLSX).
      */
-    public function report(Request $request, Grant $grant, Grants $grants): Response|StreamedResponse
+    public function report(Request $request, Grant $grant, Grants $grants, UnsupportedSpending $unsupported): Response|StreamedResponse
     {
         [$from, $to] = $this->period($request, $grant->starts_on ?? CarbonImmutable::today()->startOfYear());
         $export = $request->boolean('export');
@@ -62,6 +63,7 @@ class GrantController extends Controller
             'from' => $from->toDateString(),
             'to' => $to->toDateString(),
             'books' => Money::currency(),
+            'unsupported' => $unsupported->forGrant($grant->dimension_value_id, $from, $to),
         ] + $report);
     }
 

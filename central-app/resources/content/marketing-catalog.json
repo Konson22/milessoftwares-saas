@@ -450,7 +450,7 @@
                 },
                 {
                     "question": "Is payroll included?",
-                    "answer": "Not yet. Payroll is planned as an optional part of the suite."
+                    "answer": "Payroll is part of Finance & Accounting, not a separate application. Add Finance & Accounting to the suite and ask us whether your plan includes payroll."
                 }
             ]
         },
