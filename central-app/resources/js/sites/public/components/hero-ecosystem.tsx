@@ -256,8 +256,8 @@ export default function HeroEcosystem() {
                 }}
             >
                 <img
-                    src="/images/home/hero-devices.webp?v=20261217"
-                    srcSet="/images/home/hero-devices-800.webp?v=20261217 800w, /images/home/hero-devices.webp?v=20261217 1462w"
+                    src="/images/home/hero-devices.webp?v=20261219"
+                    srcSet="/images/home/hero-devices-800.webp?v=20261219 800w, /images/home/hero-devices.webp?v=20261219 1462w"
                     sizes="(min-width: 1024px) 36vw, 60vw"
                     alt="Miles Global Softwares on a laptop and a phone: a dashboard with sales, receivables, inventory and expenses, and the mobile app's Sales, Inventory, Finance, HR, Projects and Reports"
                     width={1462}

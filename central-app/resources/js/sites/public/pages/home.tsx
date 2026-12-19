@@ -115,6 +115,12 @@ export default function MarketingHome({ catalog, canonical }: Props) {
                                 set up and supported in Juba
                             </span>
                         </h1>
+                        <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed text-site-silver sm:text-lg lg:mx-0">
+                            Pharmacy, retail, restaurant and school ERPs, with
+                            accounting, HR and payroll in one account. Our team
+                            in Juba sets it up, trains your staff and stays on
+                            for support after launch.
+                        </p>
                         <div className="mt-8 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
                             <a href="#products" className={button.cyan}>
                                 Explore Products
