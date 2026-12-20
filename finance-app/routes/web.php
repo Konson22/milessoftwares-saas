@@ -99,6 +99,7 @@ Route::prefix(app(PlatformConfig::class)->path())
                 Route::get('employees/create', [PayrollEmployeeController::class, 'create'])->name('employees.create');
                 Route::post('employees', [PayrollEmployeeController::class, 'store'])->name('employees.store');
                 Route::put('employees/{employee}', [PayrollEmployeeController::class, 'update'])->whereUuid('employee')->name('employees.update');
+                Route::put('employees/{employee}/allocation', [PayrollEmployeeController::class, 'allocate'])->whereUuid('employee')->name('employees.allocate');
                 Route::post('employees/{employee}/leave', [PayrollEmployeeController::class, 'leave'])->whereUuid('employee')->name('employees.leave');
             });
 
@@ -122,6 +123,7 @@ Route::prefix(app(PlatformConfig::class)->path())
                     Route::post('runs/{run}/recalculate', [PayrollRunController::class, 'recalculate'])->whereUuid('run')->name('runs.recalculate');
                     Route::delete('runs/{run}', [PayrollRunController::class, 'destroy'])->whereUuid('run')->name('runs.destroy');
                     Route::post('runs/{run}/adjustments', [PayrollRunController::class, 'storeAdjustment'])->whereUuid('run')->name('runs.adjustments.store');
+                    Route::post('runs/{run}/advance-recoveries', [PayrollRunController::class, 'storeAdvanceRecovery'])->whereUuid('run')->name('runs.advance-recoveries.store');
                     Route::delete('runs/{run}/adjustments/{adjustment}', [PayrollRunController::class, 'destroyAdjustment'])->whereUuid(['run', 'adjustment'])->name('runs.adjustments.destroy');
                 });
                 Route::post('runs/{run}/review', [PayrollRunController::class, 'review'])->whereUuid('run')->can('finance.payroll.runs.review')->name('runs.review');

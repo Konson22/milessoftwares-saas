@@ -35,6 +35,7 @@ type Value = {
     active: boolean;
     parentId: string | null;
     parent: string | null;
+    manager: string | null;
     startsOn: string | null;
     endsOn: string | null;
 };
@@ -135,6 +136,14 @@ function ValueFields({
                             </option>
                         ))}
                 </Select>
+            </Field>
+            <Field id={`${id}-manager`} label="Manager" error={errors.manager}>
+                <Input
+                    id={`${id}-manager`}
+                    name="manager"
+                    maxLength={255}
+                    defaultValue={value?.manager ?? ''}
+                />
             </Field>
             <Field
                 id={`${id}-starts`}
@@ -305,7 +314,14 @@ function Values({
                                     <TableCell className="font-medium">
                                         {value.code}
                                     </TableCell>
-                                    <TableCell>{value.name}</TableCell>
+                                    <TableCell>
+                                        {value.name}
+                                        {value.manager && (
+                                            <div className="text-xs text-muted-foreground">
+                                                Manager: {value.manager}
+                                            </div>
+                                        )}
+                                    </TableCell>
                                     <TableCell className="text-muted-foreground">
                                         {value.parent ?? '—'}
                                     </TableCell>

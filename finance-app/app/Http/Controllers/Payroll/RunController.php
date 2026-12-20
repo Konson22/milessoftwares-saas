@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Payroll;
 
+use App\Finance\Advances;
 use App\Finance\Money;
 use App\Finance\Payroll\Runs;
 use App\Finance\Payroll\Structure;
@@ -12,6 +13,7 @@ use App\Models\PayrollRun;
 use App\Models\Payslip;
 use App\Models\PayslipPayment;
 use App\Models\RunAdjustment;
+use App\Models\StaffAdvance;
 use App\Models\Workspace;
 use App\Support\XlsxExport;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -62,7 +64,7 @@ class RunController extends Controller
         return to_route('payroll.runs.show', $run)->with('success', "Payroll {$run->number} prepared for {$run->label()}.");
     }
 
-    public function show(Request $request, PayrollRun $run, Structure $structure): Response|StreamedResponse
+    public function show(Request $request, PayrollRun $run, Structure $structure, Advances $advances): Response|StreamedResponse
     {
         $names = $structure->names();
 
@@ -126,6 +128,7 @@ class RunController extends Controller
                 'taxable' => $adjustment->taxable,
                 'by' => $adjustment->creator->name,
             ]),
+            'openAdvances' => $run->isDraft() && $this->can('finance.payroll.runs.prepare') ? $this->openAdvances($run, $advances) : [],
             'payslips' => $run->payslips()->orderBy('employee_number')->get()->map(fn (Payslip $payslip) => [
                 'id' => $payslip->id,
                 'employeeId' => $payslip->employee_id,
@@ -179,11 +182,53 @@ class RunController extends Controller
         return back()->with('success', "{$validated['name']} added for {$employee->name()}; payroll recalculated.");
     }
 
+    public function storeAdvanceRecovery(Request $request, PayrollRun $run, Runs $runs): RedirectResponse
+    {
+        $validated = $request->validate([
+            'employee_id' => ['required', 'uuid'],
+            'staff_advance_id' => ['required', 'uuid'],
+            'amount' => ['required', Money::rule()],
+        ], [], ['employee_id' => 'person', 'staff_advance_id' => 'advance']);
+
+        $employee = Employee::query()->whereKey($validated['employee_id'])->first();
+        $advance = StaffAdvance::query()->whereKey($validated['staff_advance_id'])->first();
+        if ($employee === null || $advance === null) {
+            throw ValidationException::withMessages(['staff_advance_id' => 'Choose a person and one of their open advances.']);
+        }
+
+        $runs->recoverAdvance($run, $employee, $advance, Money::toMinor((string) $validated['amount']), $this->user($request));
+
+        return back()->with('success', "{$advance->number} recovery added for {$employee->name()}; payroll recalculated.");
+    }
+
     public function destroyAdjustment(Request $request, PayrollRun $run, RunAdjustment $adjustment, Runs $runs): RedirectResponse
     {
         $runs->removeAdjustment($run, $adjustment, $this->user($request));
 
         return back()->with('success', "{$adjustment->name} removed; payroll recalculated.");
+    }
+
+    /**
+     * Open advances of people on this payroll (their staff record's payroll reference is the employee number),
+     * with what can still be recovered.
+     *
+     * @return array<int, array{id: string, employeeId: string, label: string, freeMinor: int}>
+     */
+    private function openAdvances(PayrollRun $run, Advances $advances): array
+    {
+        $employees = Employee::query()->whereIn('id', $run->payslips()->select('employee_id'))->get()->keyBy('employee_number');
+        $here = RunAdjustment::query()->where('payroll_run_id', $run->id)->whereNotNull('staff_advance_id')->selectRaw('staff_advance_id, sum(amount_minor) as total')->groupBy('staff_advance_id')->pluck('total', 'staff_advance_id');
+
+        return StaffAdvance::query()->where('status', StaffAdvance::OPEN)->with('staffMember')->orderBy('number')->get()
+            ->filter(fn (StaffAdvance $advance) => $employees->has((string) $advance->staffMember->payroll_reference))
+            ->map(fn (StaffAdvance $advance) => [
+                'id' => $advance->id,
+                'employeeId' => $employees[$advance->staffMember->payroll_reference]->id,
+                'label' => "{$advance->number} · {$advance->staffMember->name}",
+                'freeMinor' => max(0, $advances->recoverableMinor($advance, $run->id) - (int) ($here[$advance->id] ?? 0)),
+            ])
+            ->filter(fn (array $row) => $row['freeMinor'] > 0)
+            ->values()->all();
     }
 
     public function review(Request $request, PayrollRun $run, Runs $runs): RedirectResponse

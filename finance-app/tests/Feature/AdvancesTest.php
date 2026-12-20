@@ -9,6 +9,7 @@ use App\Models\Budget;
 use App\Models\BudgetLine;
 use App\Models\FiscalYear;
 use App\Models\Journal;
+use App\Models\PayrollRun;
 use App\Models\StaffAdvance;
 use App\Models\StaffMember;
 use Carbon\CarbonImmutable;
@@ -196,4 +197,43 @@ it('mails staff about overdue advances once a week, never twice the same day, an
     $this->travel(1)->days();
     expect($run())->toBe(1)
         ->and($this->asTenant('acme', fn () => AuditEvent::query()->where('action', 'staff_advance.reminded')->count()))->toBe(2);
+});
+
+it('recovers an advance from pay when the payroll is approved, and gives it back when the payroll is reversed', function () {
+    $officer = $this->platformUser(['name' => 'Officer', 'email' => 'officer@acme.test']);
+    $approver = $this->platformUser(['name' => 'Approver', 'email' => 'approver@acme.test']);
+    $this->actingAsMember('acme', PAYROLL_ALL, user: $officer, features: ['finance.payroll']);
+    payrollSetUpRules();
+    $akol = payrollEmployee('Akol');
+    $other = payrollEmployee('Nyandeng');
+
+    advAs(ADV_PREPARER, 'Preparer');
+    $this->post(advUrl('staff-members'), ['name' => 'Akol Deng', 'payroll_reference' => $akol->employee_number])->assertSessionHasNoErrors();
+    $staff = $this->asTenant('acme', fn () => StaffMember::query()->where('name', 'Akol Deng')->sole());
+    advPay($staff, '100', '2026-10-01', '2026-10-30')->assertSessionHasNoErrors();
+    $advance = $this->asTenant('acme', fn () => StaffAdvance::query()->sole());
+
+    $this->actingAsMember('acme', PAYROLL_ALL, user: $officer, features: ['finance.payroll']);
+    $this->post(advUrl('payroll/runs'), ['month' => '2026-10', 'pay_date' => '2026-10-28'])->assertSessionHasNoErrors();
+    $run = $this->asTenant('acme', fn () => PayrollRun::query()->sole());
+    $recover = fn (string $employee, string $amount) => $this->post(advUrl("payroll/runs/{$run->id}/advance-recoveries"), ['employee_id' => $employee, 'staff_advance_id' => $advance->id, 'amount' => $amount]);
+
+    $recover($other->id, '10')->assertSessionHasErrors('staff_advance_id'); // not theirs
+    $recover($akol->id, '100.01')->assertSessionHasErrors('amount'); // more than is owed
+    $recover($akol->id, '40')->assertSessionHasNoErrors();
+    $recover($akol->id, '61')->assertSessionHasErrors('amount'); // 60 left, counting the 40 already planned
+
+    $this->actingAsMember('acme', ['finance.payroll.pay.view', 'finance.payroll.runs.approve'], user: $approver, features: ['finance.payroll']);
+    $this->post(advUrl("payroll/runs/{$run->id}/approve"))->assertSessionHasNoErrors();
+
+    $advance = $this->asTenant('acme', fn () => $advance->fresh());
+    $journal = $this->asTenant('acme', fn () => Journal::query()->where('source_type', 'finance.payroll.posted')->sole());
+    $credit = $this->asTenant('acme', fn () => (int) $journal->lines()->whereHas('account', fn ($query) => $query->where('system_key', Account::EMPLOYEE_ADVANCES))->sum('credit_minor'));
+    expect($advance->settled_minor)->toBe(40_00)->and($advance->status)->toBe(StaffAdvance::OPEN)->and($credit)->toBe(40_00)
+        ->and($this->asTenant('acme', fn () => AdvanceSettlement::query()->where('kind', AdvanceSettlement::PAYROLL)->sole()->journal_id))->toBe($journal->id);
+
+    $this->post(advUrl("payroll/runs/{$run->id}/reverse"), ['reason' => 'Wrong month'])->assertSessionHasNoErrors();
+    $advance = $this->asTenant('acme', fn () => $advance->fresh());
+    expect($advance->settled_minor)->toBe(0)->and($advance->status)->toBe(StaffAdvance::OPEN)
+        ->and($this->asTenant('acme', fn () => AdvanceSettlement::query()->sole()->status))->toBe(AdvanceSettlement::REVERSED);
 });

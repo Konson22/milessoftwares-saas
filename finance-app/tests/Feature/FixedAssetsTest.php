@@ -355,7 +355,7 @@ it('moves an asset and charges its depreciation to its cost centre, project and 
 
     $move(['cost_centre_id' => $otherKind->id])->assertSessionHasErrors('cost_centre_id');
     $move([])->assertSessionHasErrors('reason'); // nothing changed
-    $move(['tag' => 'MGL-V-01', 'location' => 'Juba', 'custodian' => 'Driver', 'cost_centre_id' => $centre->id, 'project_id' => $project->id, 'grant_id' => $grant->id])
+    $move(['tag' => 'MGL-V-01', 'serial_number' => 'VIN-123', 'location' => 'Juba', 'custodian' => 'Driver', 'cost_centre_id' => $centre->id, 'project_id' => $project->id, 'grant_id' => $grant->id])
         ->assertSessionHasNoErrors();
 
     faRun('2026-01')->assertSessionHasNoErrors();
@@ -363,7 +363,7 @@ it('moves an asset and charges its depreciation to its cost centre, project and 
     expect($line->cost_centre_id)->toBe($centre->id)->and($line->project_id)->toBe($project->id)->and($line->grant_id)->toBe($grant->id);
 
     $this->get(faUrl("fixed-assets/{$id}"))->assertInertia(fn (Assert $page) => $page
-        ->where('asset.assignment.location', 'Juba')
+        ->where('asset.assignment.location', 'Juba')->where('asset.assignment.serial_number', 'VIN-123')
         ->where('adjustments.0.kind', AssetAdjustment::TRANSFER)
         ->where('adjustments.0.after.grant_id', $grant->label())
         ->where('adjustments.0.before.location', null));

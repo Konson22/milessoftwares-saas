@@ -188,6 +188,10 @@ class Payables
         }
 
         return DB::transaction(function () use ($supplier, $from, $amountMinor, $paidOn, $allocations, $reference, $memo, $by, $rate, $withholding) {
+            // The same payment reference twice is the same payment entered twice.
+            if ($reference !== null && $reference !== '' && ($same = SupplierPayment::query()->where('supplier_id', $supplier->id)->where('reference', $reference)->value('number')) !== null) {
+                throw ValidationException::withMessages(['reference' => "Reference {$reference} was already used for payment {$same} to {$supplier->name}."]);
+            }
             $bills = Bill::query()->whereIn('id', array_keys($allocations))->lockForUpdate()->get()->keyBy('id');
 
             $currency = $from->currency ?? $bills->first()?->currency;

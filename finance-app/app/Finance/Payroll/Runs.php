@@ -2,6 +2,7 @@
 
 namespace App\Finance\Payroll;
 
+use App\Finance\Advances;
 use App\Finance\DocumentNumbers;
 use App\Finance\Money;
 use App\Models\Employee;
@@ -12,6 +13,8 @@ use App\Models\PayrollRun;
 use App\Models\Payslip;
 use App\Models\PayslipPayment;
 use App\Models\RunAdjustment;
+use App\Models\StaffAdvance;
+use App\Models\StaffMember;
 use App\Models\StatutoryRule;
 use App\Models\TimesheetEntry;
 use App\Models\User;
@@ -50,6 +53,7 @@ class Runs
         private readonly DocumentNumbers $numbers,
         private readonly PayrollPosting $posting,
         private readonly AuditTrail $audit,
+        private readonly Advances $advances,
     ) {}
 
     public function prepare(CarbonImmutable $month, CarbonImmutable $payDate, User $preparer, ?string $note = null): PayrollRun
@@ -123,9 +127,9 @@ class Runs
      *
      * @param  'earning'|'deduction'  $kind
      */
-    public function addAdjustment(PayrollRun $run, Employee $employee, string $kind, string $name, int $amountMinor, bool $taxable, User $user): void
+    public function addAdjustment(PayrollRun $run, Employee $employee, string $kind, string $name, int $amountMinor, bool $taxable, User $user, ?string $advanceId = null): void
     {
-        DB::transaction(function () use ($run, $employee, $kind, $name, $amountMinor, $taxable, $user) {
+        DB::transaction(function () use ($run, $employee, $kind, $name, $amountMinor, $taxable, $user, $advanceId) {
             $this->lock($run);
             $this->ensureDraft($run);
             if ($amountMinor <= 0) {
@@ -143,10 +147,38 @@ class Runs
                 'amount_minor' => $amountMinor,
                 // A deduction never changes taxable pay.
                 'taxable' => $kind === RunAdjustment::EARNING && $taxable,
+                'staff_advance_id' => $advanceId,
                 'created_by' => $user->id,
             ]);
             $this->audit->record('run.adjustment_added', $run, $user, ['employee' => "{$employee->name()} ({$employee->employee_number})", 'component' => $name, 'kind' => $kind, 'amount_minor' => $amountMinor]);
             $this->rebuild($run, $user);
+        });
+    }
+
+    /**
+     * A staff advance recovered from this person's pay: a deduction (never taxed) that, once the run is
+     * approved, is credited to Employee advances and settles the advance in the register. The staff member's
+     * payroll reference must be the employee number.
+     */
+    public function recoverAdvance(PayrollRun $run, Employee $employee, StaffAdvance $advance, int $amountMinor, User $user): void
+    {
+        DB::transaction(function () use ($run, $employee, $advance, $amountMinor, $user) {
+            $this->lock($run);
+            $this->ensureDraft($run);
+            $locked = StaffAdvance::query()->whereKey($advance->id)->lockForUpdate()->firstOrFail();
+            $staff = StaffMember::query()->find($locked->staff_member_id);
+            if ($staff === null || $staff->payroll_reference === null || $staff->payroll_reference !== $employee->employee_number) {
+                throw ValidationException::withMessages(['staff_advance_id' => "{$locked->number} is not {$employee->name()}'s: set the staff member's payroll reference to {$employee->employee_number}."]);
+            }
+            if ($locked->status !== StaffAdvance::OPEN) {
+                throw ValidationException::withMessages(['staff_advance_id' => "{$locked->number} is settled."]);
+            }
+            $free = $this->advances->recoverableMinor($locked, $run->id) - (int) RunAdjustment::query()->where('payroll_run_id', $run->id)->where('staff_advance_id', $locked->id)->sum('amount_minor');
+            if ($amountMinor > $free) {
+                throw ValidationException::withMessages(['amount' => 'At most '.Money::toMajor(max(0, $free))." of {$locked->number} is left to recover."]);
+            }
+
+            $this->addAdjustment($run, $employee, RunAdjustment::DEDUCTION, "Advance recovery {$locked->number}", $amountMinor, false, $user, $locked->id);
         });
     }
 
@@ -195,7 +227,8 @@ class Runs
             $run->forceFill(['status' => PayrollRun::APPROVED, 'approved_by' => $approver->id, 'approved_at' => now()])->save();
             $this->audit->record('run.approved', $run, $approver, ['net_minor' => $run->net_minor]);
 
-            $this->posting->approved($run, $approver);
+            $journal = $this->posting->approved($run, $approver);
+            $this->advances->recoverFromPay($run, $journal, $approver);
         });
     }
 
@@ -275,6 +308,7 @@ class Runs
             $this->audit->record('run.reversed', $run, $user, ['reason' => $reason]);
 
             $this->posting->reversed($run, $reason, $on, $user);
+            $this->advances->undoRecoveryFromPay($run, $user);
         });
     }
 
@@ -366,6 +400,9 @@ class Runs
                 'job_title' => $employee->job_title,
                 'branch_id' => $employee->branch_id,
                 'department_id' => $employee->department_id,
+                'cost_centre_id' => $employee->cost_centre_id,
+                'project_id' => $employee->project_id,
+                'grant_id' => $employee->grant_id,
                 'days_paid' => $days,
                 'hours_paid' => $hours,
             ]))->save();

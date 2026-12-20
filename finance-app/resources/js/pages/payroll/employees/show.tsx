@@ -23,7 +23,7 @@ import {
 import type { StructureOptions } from '@/components/payroll/fields';
 import { formatMoney, percent } from '@/lib/payroll';
 import { PAY_BASES } from '@/lib/payroll';
-import { leave, update } from '@/routes/payroll/employees';
+import { allocate, leave, update } from '@/routes/payroll/employees';
 import {
     end,
     store as storeComponent,
@@ -31,7 +31,17 @@ import {
 import { store as storePay } from '@/routes/payroll/employees/pay';
 import { update as updatePaymentDetails } from '@/routes/payroll/employees/payment-details';
 
+type Allocation = {
+    values: Record<string, string | null>;
+    dimensions: {
+        kind: string;
+        label: string;
+        options: { id: string; label: string }[];
+    }[];
+};
+
 type Props = {
+    allocation: Allocation;
     employee: {
         id: string;
         number: string;
@@ -79,10 +89,11 @@ type Props = {
         calculation: 'fixed' | 'percent';
     }[];
     options: StructureOptions;
-    can: { edit: boolean; managePay: boolean };
+    can: { edit: boolean; allocate: boolean; managePay: boolean };
 };
 
 export default function ShowEmployee({
+    allocation,
     employee,
     pay,
     components,
@@ -120,6 +131,13 @@ export default function ShowEmployee({
                     options={options}
                     canEdit={can.edit}
                 />
+                {allocation.dimensions.length > 0 && (
+                    <AllocationPanel
+                        employee={employee}
+                        allocation={allocation}
+                        canEdit={can.allocate}
+                    />
+                )}
                 {pay !== null && (
                     <PayPanel
                         employee={employee}
@@ -306,6 +324,72 @@ function WorkPanel({
                         )}
                     </Form>
                 )}
+            </PanelBody>
+        </Panel>
+    );
+}
+
+function AllocationPanel({
+    employee,
+    allocation,
+    canEdit,
+}: {
+    employee: Props['employee'];
+    allocation: Allocation;
+    canEdit: boolean;
+}) {
+    return (
+        <Panel>
+            <PanelHeader title="Pay is charged to" />
+            <PanelBody>
+                <Form
+                    {...allocate.form(employee.id)}
+                    className="grid gap-3 sm:grid-cols-3"
+                >
+                    {({ errors, processing }) => (
+                        <>
+                            {allocation.dimensions.map((dimension) => {
+                                const name = `${dimension.kind}_id`;
+
+                                return (
+                                    <Field
+                                        key={dimension.kind}
+                                        id={name}
+                                        label={dimension.label}
+                                        error={errors[name]}
+                                    >
+                                        <select
+                                            id={name}
+                                            name={name}
+                                            defaultValue={
+                                                allocation.values[name] ?? ''
+                                            }
+                                            disabled={!canEdit}
+                                            className={selectClass}
+                                        >
+                                            <option value="">None</option>
+                                            {dimension.options.map((option) => (
+                                                <option
+                                                    key={option.id}
+                                                    value={option.id}
+                                                >
+                                                    {option.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </Field>
+                                );
+                            })}
+                            {canEdit && (
+                                <div className="flex items-end sm:col-span-3">
+                                    <Button type="submit" disabled={processing}>
+                                        Save
+                                    </Button>
+                                </div>
+                            )}
+                        </>
+                    )}
+                </Form>
             </PanelBody>
         </Panel>
     );

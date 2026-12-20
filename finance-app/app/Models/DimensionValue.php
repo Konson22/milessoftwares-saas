@@ -24,6 +24,7 @@ use Miles\PlatformClient\Tenancy\BelongsToTenant;
  * @property string $kind
  * @property string $code
  * @property string $name
+ * @property string|null $manager the person responsible (a project's manager)
  * @property bool $active
  * @property string|null $parent_id
  * @property CarbonImmutable|null $starts_on

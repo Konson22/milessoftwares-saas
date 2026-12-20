@@ -8,9 +8,11 @@ use App\Finance\Ledger;
 use App\Finance\Periods;
 use App\Finance\PostEvent;
 use App\Models\Account;
+use App\Models\DimensionValue;
 use App\Models\Journal;
 use App\Models\PayrollPayment;
 use App\Models\PayrollRun;
+use App\Models\RunAdjustment;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Validation\ValidationException;
@@ -44,6 +46,8 @@ class PayrollPosting
             return $this->posted($run);
         }
 
+        // Deductions that recover staff advances go to Employee advances, not to payroll deductions.
+        $recovered = (int) RunAdjustment::query()->where('payroll_run_id', $run->id)->whereNotNull('staff_advance_id')->sum('amount_minor');
         $debits = [
             [Account::SALARIES, $run->earnings_minor],
             [Account::EMPLOYER_CONTRIBUTIONS, $run->social_security_employer_minor],
@@ -51,23 +55,44 @@ class PayrollPosting
         $credits = [
             [Account::PAYE, $run->income_tax_minor],
             [Account::SOCIAL_SECURITY_PAYABLE, $run->social_security_employee_minor + $run->social_security_employer_minor],
-            [Account::PAYROLL_DEDUCTIONS, $run->other_deductions_minor],
+            [Account::PAYROLL_DEDUCTIONS, $run->other_deductions_minor - $recovered],
             [Account::SALARIES_PAYABLE, $run->net_minor],
         ];
-        if (array_sum(array_column($debits, 1)) !== array_sum(array_column($credits, 1))) {
+        if (array_sum(array_column($debits, 1)) !== array_sum(array_column($credits, 1)) + $recovered) {
             throw ValidationException::withMessages(['run' => 'Earnings and employer contributions must equal what is withheld plus what is payable.']);
         }
 
+        // Spending is charged to the cost centre, project and grant each person is allocated to, as totals per
+        // combination (people with none stay untagged). shortcut: one allocation per person, no percentage split.
+        $groups = [];
+        foreach ($run->payslips()->get() as $slip) {
+            $key = implode('|', [$slip->cost_centre_id, $slip->project_id, $slip->grant_id]);
+            $groups[$key] ??= ['slip' => $slip, 'earnings' => 0, 'employer' => 0];
+            $groups[$key]['earnings'] += $slip->earnings_minor;
+            $groups[$key]['employer'] += $slip->social_security_employer_minor;
+        }
+        $dimensions = DimensionValue::query()->whereIn('id', $run->payslips()->get()->flatMap(fn ($slip) => [$slip->cost_centre_id, $slip->project_id, $slip->grant_id])->filter()->unique()->all())->get()->keyBy('id');
+
         $lines = [];
-        foreach ($debits as [$key, $amount]) {
-            if ($amount > 0) {
-                $lines[] = ['account' => $this->chart->payrollAccount($key), 'debit' => $amount];
+        foreach ($groups as $group) {
+            $tags = [
+                'cost_centre' => $dimensions->get($group['slip']->cost_centre_id),
+                'project' => $dimensions->get($group['slip']->project_id),
+                'grant' => $dimensions->get($group['slip']->grant_id),
+            ];
+            foreach ([[Account::SALARIES, $group['earnings']], [Account::EMPLOYER_CONTRIBUTIONS, $group['employer']]] as [$key, $amount]) {
+                if ($amount > 0) {
+                    $lines[] = ['account' => $this->chart->payrollAccount($key), 'debit' => $amount] + $tags;
+                }
             }
         }
         foreach ($credits as [$key, $amount]) {
             if ($amount > 0) {
                 $lines[] = ['account' => $this->chart->payrollAccount($key), 'credit' => $amount];
             }
+        }
+        if ($recovered > 0) {
+            $lines[] = ['account' => $this->chart->advances(), 'credit' => $recovered, 'description' => 'Staff advances recovered from pay'];
         }
         if ($lines === []) {
             return null;

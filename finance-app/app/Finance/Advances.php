@@ -10,6 +10,8 @@ use App\Models\DimensionValue;
 use App\Models\Journal;
 use App\Models\JournalLine;
 use App\Models\PaymentRequest;
+use App\Models\PayrollRun;
+use App\Models\RunAdjustment;
 use App\Models\StaffAdvance;
 use App\Models\StaffMember;
 use App\Models\User;
@@ -340,6 +342,81 @@ class Advances
 
             return $settlement;
         });
+    }
+
+    /**
+     * What of an advance can still be set against a new payroll deduction: what is
+     * outstanding, less settlements waiting for approval and what other unapproved
+     * payroll runs already recover.
+     */
+    public function recoverableMinor(StaffAdvance $advance, ?string $exceptRunId = null): int
+    {
+        $waiting = (int) AdvanceSettlement::query()->where('staff_advance_id', $advance->id)->where('status', AdvanceSettlement::PENDING)->sum('total_minor');
+        $planned = (int) RunAdjustment::query()
+            ->where('staff_advance_id', $advance->id)
+            ->when($exceptRunId !== null, fn ($query) => $query->where('payroll_run_id', '!=', $exceptRunId))
+            ->whereIn('payroll_run_id', PayrollRun::query()->whereIn('status', [PayrollRun::DRAFT, PayrollRun::REVIEWED])->select('id'))
+            ->sum('amount_minor');
+
+        return max(0, $advance->outstandingMinor() - $waiting - $planned);
+    }
+
+    /**
+     * Sets what an approved payroll run deducted for advances against them, in the
+     * approval's transaction: the register moves with the journal that credited
+     * Employee advances. Refuses (and so the approval) when an advance has been
+     * settled or has too little left since the deduction was added.
+     *
+     * @throws ValidationException
+     */
+    public function recoverFromPay(PayrollRun $run, ?Journal $journal, User $by): void
+    {
+        $adjustments = RunAdjustment::query()->where('payroll_run_id', $run->id)->whereNotNull('staff_advance_id')->orderBy('created_at')->orderBy('id')->get();
+        foreach ($adjustments as $adjustment) {
+            $advance = StaffAdvance::query()->whereKey($adjustment->staff_advance_id)->lockForUpdate()->firstOrFail();
+            $waiting = (int) AdvanceSettlement::query()->where('staff_advance_id', $advance->id)->where('status', AdvanceSettlement::PENDING)->sum('total_minor');
+            if ($advance->status !== StaffAdvance::OPEN || $adjustment->amount_minor > $advance->outstandingMinor() - $waiting) {
+                throw ValidationException::withMessages(['run' => "{$advance->number} no longer has {$this->money($adjustment->amount_minor)} left to recover: remove that deduction and prepare the payroll again."]);
+            }
+
+            $settlement = AdvanceSettlement::query()->create([
+                'staff_advance_id' => $advance->id,
+                'kind' => AdvanceSettlement::PAYROLL,
+                'status' => AdvanceSettlement::APPROVED,
+                'settled_on' => $run->period_end,
+                'total_minor' => $adjustment->amount_minor,
+                'note' => "Recovered from pay: payroll {$run->number}",
+                'submitted_by' => $adjustment->created_by,
+                'decided_by' => $by->id,
+                'decided_at' => now(),
+                'journal_id' => $journal?->id,
+                'payroll_run_id' => $run->id,
+            ]);
+            $this->moveSettled($advance, $adjustment->amount_minor, 'payroll.advance_recovered', $settlement, $by);
+        }
+    }
+
+    /**
+     * Takes back what a reversed payroll run recovered: the advance is owed again.
+     */
+    public function undoRecoveryFromPay(PayrollRun $run, User $by): void
+    {
+        $settlements = AdvanceSettlement::query()->where('payroll_run_id', $run->id)->where('status', AdvanceSettlement::APPROVED)->lockForUpdate()->get();
+        foreach ($settlements as $settlement) {
+            $advance = StaffAdvance::query()->whereKey($settlement->staff_advance_id)->lockForUpdate()->firstOrFail();
+            $settlement->forceFill(['status' => AdvanceSettlement::REVERSED])->save();
+            $this->moveSettled($advance, -$settlement->total_minor, 'payroll.advance_recovery_reversed', $settlement, $by);
+        }
+    }
+
+    private function moveSettled(StaffAdvance $advance, int $deltaMinor, string $action, AdvanceSettlement $settlement, User $by): void
+    {
+        $before = ['settled_minor' => $advance->settled_minor, 'status' => $advance->status];
+        $advance->settled_minor += $deltaMinor;
+        $advance->status = $advance->outstandingMinor() === 0 ? StaffAdvance::SETTLED : StaffAdvance::OPEN;
+        $advance->settled_at = $advance->status === StaffAdvance::SETTLED ? now()->toImmutable() : null;
+        $advance->save();
+        $this->audit->record($action, $advance, $before, ['settled_minor' => $advance->settled_minor, 'status' => $advance->status, 'settlement' => $settlement->id, 'payroll_run_id' => $settlement->payroll_run_id], $by);
     }
 
     /**

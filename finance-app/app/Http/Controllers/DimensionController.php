@@ -38,6 +38,7 @@ class DimensionController extends Controller
                     'kind' => $value->kind,
                     'code' => $value->code,
                     'name' => $value->name,
+                    'manager' => $value->manager,
                     'active' => $value->active,
                     'parentId' => $value->parent_id,
                     'parent' => $value->parent?->label(),
@@ -94,7 +95,7 @@ class DimensionController extends Controller
     }
 
     /**
-     * @return array{code: string, name: string, active: bool, parent_id: string|null, starts_on: CarbonImmutable|null, ends_on: CarbonImmutable|null}
+     * @return array{code: string, name: string, manager: string|null, active: bool, parent_id: string|null, starts_on: CarbonImmutable|null, ends_on: CarbonImmutable|null}
      */
     private function validated(Request $request, string $kind, ?DimensionValue $value): array
     {
@@ -104,6 +105,7 @@ class DimensionController extends Controller
         $data = $request->validate([
             'code' => ['required', 'string', 'max:16', 'regex:/^[A-Z0-9_-]+$/', Rule::unique('dimension_values', 'code')->where('organization_id', $this->organizationId())->where('kind', $kind)->ignore($value?->id)],
             'name' => ['required', 'string', 'max:255'],
+            'manager' => ['nullable', 'string', 'max:255'],
             'active' => ['sometimes', 'boolean'],
             'parent_id' => ['nullable', 'uuid', $this->ours('dimension_values')->where('kind', $kind)],
             'starts_on' => ['nullable', 'date'],
@@ -119,6 +121,7 @@ class DimensionController extends Controller
         return [
             'code' => (string) $data['code'],
             'name' => (string) $data['name'],
+            'manager' => ($manager = trim((string) ($data['manager'] ?? ''))) === '' ? null : $manager,
             'active' => (bool) ($data['active'] ?? true),
             'parent_id' => $parentId,
             'starts_on' => isset($data['starts_on']) ? CarbonImmutable::parse($data['starts_on']) : null,

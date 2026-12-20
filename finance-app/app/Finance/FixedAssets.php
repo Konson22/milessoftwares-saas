@@ -490,7 +490,7 @@ class FixedAssets
      * Moves an asset: where it is, who holds it, and the cost centre, project
      * and grant its depreciation is charged to from the next run. Posts nothing.
      *
-     * @param  array{tag: string|null, location: string|null, custodian: string|null, cost_centre_id: string|null, project_id: string|null, grant_id: string|null}  $assignment
+     * @param  array{tag: string|null, serial_number: string|null, location: string|null, custodian: string|null, cost_centre_id: string|null, project_id: string|null, grant_id: string|null}  $assignment
      *
      * @throws ValidationException
      */

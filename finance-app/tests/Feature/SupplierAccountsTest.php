@@ -152,3 +152,16 @@ it('keeps a supplier\'s bank details encrypted, shows only the last four digits,
     $events = AuditEvent::query()->where('action', 'supplier.bank_details_changed')->get();
     expect($events)->toHaveCount(2)->and(json_encode($events->map->getAttributes()))->not->toContain('0123456789');
 });
+
+it('refuses a second payment to a supplier with the same reference', function () {
+    $first = saBill($this->supplier, '2026-10-01', '100');
+    $second = saBill($this->supplier, '2026-10-02', '100');
+    $pay = fn (Bill $bill) => $this->payThroughRequest([
+        'kind' => 'supplier', 'supplier_id' => $this->supplier->id, 'account_id' => saAccount('1010'), 'amount' => '100', 'pay_on' => '2026-10-10',
+        'allocations' => [$bill->id => '100'], 'reference' => 'TXN-77',
+    ]);
+
+    $pay($first)->assertSessionHasNoErrors();
+    $pay($second)->assertSessionHasErrors('reference');
+    expect($this->asTenant('acme', fn () => SupplierPayment::query()->count()))->toBe(1);
+});

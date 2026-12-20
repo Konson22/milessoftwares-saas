@@ -309,3 +309,12 @@ it('closes a project only with a reason and nothing left hanging on it, audits i
     dimEntry('2026-10-05', '6900', '1010', '5', ['project_id' => $project->id])->assertSessionHasNoErrors();
     expect($this->asTenant('acme', fn () => AuditEvent::query()->where('action', 'project.reopened')->count()))->toBe(1);
 });
+
+it('keeps the person who manages a value, and clears it when left empty', function () {
+    $clinic = dimValue(DimensionValue::PROJECT, 'cln', 'Clinic');
+    $this->put(dimUrl("dimensions/{$clinic->id}"), ['code' => 'CLN', 'name' => 'Clinic', 'manager' => ' Jane Doe '])->assertSessionHasNoErrors();
+    expect($this->asTenant('acme', fn () => $clinic->fresh()->manager))->toBe('Jane Doe');
+
+    $this->put(dimUrl("dimensions/{$clinic->id}"), ['code' => 'CLN', 'name' => 'Clinic', 'manager' => ''])->assertSessionHasNoErrors();
+    expect($this->asTenant('acme', fn () => $clinic->fresh()->manager))->toBeNull();
+});

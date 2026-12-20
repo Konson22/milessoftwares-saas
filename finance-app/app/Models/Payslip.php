@@ -19,6 +19,9 @@ use Miles\PlatformClient\Tenancy\BelongsToTenant;
  * @property string|null $job_title
  * @property string|null $branch_id
  * @property string|null $department_id
+ * @property string|null $cost_centre_id
+ * @property string|null $project_id
+ * @property string|null $grant_id
  * @property string|null $days_paid
  * @property string|null $hours_paid
  * @property int $basic_minor

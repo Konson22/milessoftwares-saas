@@ -29,7 +29,7 @@ class FixedAssetController extends Controller
     /** The dimensions an asset's depreciation is charged to. */
     private const DIMENSIONS = [DimensionValue::COST_CENTRE, DimensionValue::PROJECT, DimensionValue::GRANT];
 
-    private const ASSIGNMENT = ['tag', 'location', 'custodian', 'cost_centre_id', 'project_id', 'grant_id'];
+    private const ASSIGNMENT = ['tag', 'serial_number', 'location', 'custodian', 'cost_centre_id', 'project_id', 'grant_id'];
 
     public function index(): Response
     {
@@ -133,6 +133,7 @@ class FixedAssetController extends Controller
                 'valueMinor' => $asset->carryingMinor($accumulated),
                 'assignment' => [
                     'tag' => $asset->tag,
+                    'serial_number' => $asset->serial_number,
                     'location' => $asset->location,
                     'custodian' => $asset->custodian,
                     'cost_centre_id' => $asset->cost_centre_id,
@@ -192,6 +193,7 @@ class FixedAssetController extends Controller
         $rules = [
             'transferred_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
             'tag' => ['nullable', 'string', 'max:64'],
+            'serial_number' => ['nullable', 'string', 'max:128'],
             'location' => ['nullable', 'string', 'max:255'],
             'custodian' => ['nullable', 'string', 'max:255'],
             'reason' => ['required', 'string', 'max:1000'],
@@ -213,6 +215,7 @@ class FixedAssetController extends Controller
         };
         $assignment = [
             'tag' => $text('tag'),
+            'serial_number' => $text('serial_number'),
             'location' => $text('location'),
             'custodian' => $text('custodian'),
             'cost_centre_id' => $dimension(DimensionValue::COST_CENTRE),

@@ -32,6 +32,7 @@ use Miles\PlatformClient\Tenancy\BelongsToTenant;
  * @property string|null $disposal_journal_id
  * @property string|null $created_by
  * @property string|null $tag
+ * @property string|null $serial_number
  * @property string|null $location
  * @property string|null $custodian
  * @property string|null $cost_centre_id

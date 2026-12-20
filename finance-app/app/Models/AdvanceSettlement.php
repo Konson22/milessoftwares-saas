@@ -30,6 +30,7 @@ use Miles\PlatformClient\Tenancy\BelongsToTenant;
  * @property string|null $decision_note
  * @property string|null $budget_override
  * @property string|null $journal_id
+ * @property string|null $payroll_run_id
  * @property CarbonImmutable $created_at
  * @property-read StaffAdvance $advance
  * @property-read Account|null $refundAccount
@@ -45,11 +46,16 @@ class AdvanceSettlement extends Model
 
     public const WRITE_OFF = 'write_off';
 
+    /** Recovered from pay: made when a payroll run is approved, undone when it is reversed. */
+    public const PAYROLL = 'payroll';
+
     public const PENDING = 'pending';
 
     public const APPROVED = 'approved';
 
     public const REJECTED = 'rejected';
+
+    public const REVERSED = 'reversed';
 
     protected $guarded = ['organization_id'];
 

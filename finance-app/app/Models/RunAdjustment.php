@@ -17,6 +17,7 @@ use Miles\PlatformClient\Tenancy\BelongsToTenant;
  * @property string $name
  * @property int $amount_minor
  * @property bool $taxable
+ * @property string|null $staff_advance_id the advance this deduction recovers (App\Finance\Advances::recoverFromPay)
  * @property string $created_by
  * @property-read Employee $employee
  * @property-read User $creator

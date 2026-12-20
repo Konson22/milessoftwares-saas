@@ -7,6 +7,7 @@ use App\Finance\Payroll\Staff;
 use App\Finance\Payroll\StaffScope;
 use App\Finance\Payroll\Structure;
 use App\Http\Controllers\Controller;
+use App\Models\DimensionValue;
 use App\Models\Employee;
 use App\Models\EmployeeComponent;
 use App\Models\EmployeePay;
@@ -26,6 +27,9 @@ use Inertia\Response;
 class EmployeeController extends Controller
 {
     public const MAX_LISTED = 500;
+
+    /** What a person's pay can be charged to. */
+    private const DIMENSIONS = [DimensionValue::COST_CENTRE, DimensionValue::PROJECT, DimensionValue::GRANT];
 
     public function __construct(
         private readonly StaffScope $scope,
@@ -148,8 +152,13 @@ class EmployeeController extends Controller
                 'calculation' => $component->calculation,
             ]) : [],
             'options' => $this->structure->options(),
+            'allocation' => [
+                'values' => ['cost_centre_id' => $employee->cost_centre_id, 'project_id' => $employee->project_id, 'grant_id' => $employee->grant_id],
+                'dimensions' => array_values(array_filter($this->dimensionOptions(), fn (array $kind) => in_array($kind['kind'], self::DIMENSIONS, true))),
+            ],
             'can' => [
                 'edit' => $employee->isActive() && $this->scope->allows('finance.payroll.employees.manage', $employee),
+                'allocate' => $this->scope->allows('finance.payroll.employees.manage', $employee),
                 'managePay' => $managesPay,
             ],
         ]);
@@ -175,6 +184,30 @@ class EmployeeController extends Controller
         $changed = array_values(array_diff(array_keys($employee->getChanges()), ['updated_at']));
         if ($changed !== []) {
             $audit->record('employee.updated', $employee, $this->user($request), ['changed' => $changed]);
+        }
+
+        return back()->with('success', 'Saved.');
+    }
+
+    /**
+     * Where this person's pay is charged from the next run prepared. Finance's own record: it does not
+     * change what HR keeps, and applies to linked people too.
+     */
+    public function allocate(Request $request, Employee $employee, AuditTrail $audit): RedirectResponse
+    {
+        abort_unless($this->scope->allows('finance.payroll.employees.view', $employee), 404);
+        abort_unless($this->scope->allows('finance.payroll.employees.manage', $employee), 403);
+
+        $rules = [];
+        foreach (array_intersect(DimensionValue::enabledKinds(), self::DIMENSIONS) as $kind) {
+            $rules[DimensionValue::column($kind)] = ['nullable', 'uuid', $this->dimensionRule($kind)];
+        }
+        $data = $request->validate($rules);
+
+        $employee->forceFill(array_map(fn ($value) => $value === '' ? null : $value, $data))->save();
+        $changed = array_values(array_diff(array_keys($employee->getChanges()), ['updated_at']));
+        if ($changed !== []) {
+            $audit->record('employee.allocated', $employee, $this->user($request), ['changed' => $changed]);
         }
 
         return back()->with('success', 'Saved.');

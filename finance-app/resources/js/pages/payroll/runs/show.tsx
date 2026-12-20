@@ -37,6 +37,7 @@ import {
     destroy as destroyAdjustment,
     store as storeAdjustment,
 } from '@/routes/payroll/runs/adjustments';
+import { store as storeRecovery } from '@/routes/payroll/runs/advance-recoveries';
 import { pdf as payslipsPdf } from '@/routes/payroll/runs/payslips';
 
 type Props = {
@@ -96,6 +97,12 @@ type Props = {
         taxable: boolean;
         by: string;
     }[];
+    openAdvances: {
+        id: string;
+        employeeId: string;
+        label: string;
+        freeMinor: number;
+    }[];
     payslips: {
         id: string;
         employeeId: string;
@@ -131,6 +138,7 @@ const when = (iso: string | null) =>
     iso === null ? '' : new Date(iso).toLocaleString();
 
 export default function ShowRun({
+    openAdvances,
     currency,
     run,
     payments,
@@ -684,6 +692,13 @@ export default function ShowRun({
                                     </>
                                 )}
                             </Form>
+                            {openAdvances.length > 0 && (
+                                <RecoveryForm
+                                    runId={run.id}
+                                    advances={openAdvances}
+                                    currency={currency}
+                                />
+                            )}
                         </PanelBody>
                     )}
                 </Panel>
@@ -831,5 +846,76 @@ export default function ShowRun({
                 </Table>
             </Panel>
         </>
+    );
+}
+
+function RecoveryForm({
+    runId,
+    advances,
+    currency,
+}: {
+    runId: string;
+    advances: Props['openAdvances'];
+    currency: string | null;
+}) {
+    const [advanceId, setAdvanceId] = useState('');
+    const chosen = advances.find((advance) => advance.id === advanceId);
+
+    return (
+        <Form
+            {...storeRecovery.form(runId)}
+            options={{ preserveScroll: true }}
+            resetOnSuccess
+            className="mt-4 flex flex-wrap items-end gap-2 border-t pt-4"
+        >
+            {({ errors, processing }) => (
+                <>
+                    <input
+                        type="hidden"
+                        name="employee_id"
+                        value={chosen?.employeeId ?? ''}
+                    />
+                    <Field
+                        id="staff_advance_id"
+                        label="Recover a staff advance"
+                        error={errors.staff_advance_id ?? errors.employee_id}
+                    >
+                        <select
+                            id="staff_advance_id"
+                            name="staff_advance_id"
+                            className={selectClass}
+                            value={advanceId}
+                            onChange={(event) =>
+                                setAdvanceId(event.target.value)
+                            }
+                            required
+                        >
+                            <option value="">Choose</option>
+                            {advances.map((advance) => (
+                                <option key={advance.id} value={advance.id}>
+                                    {advance.label} (up to{' '}
+                                    {formatMoney(advance.freeMinor, currency)})
+                                </option>
+                            ))}
+                        </select>
+                    </Field>
+                    <TextField
+                        name="amount"
+                        label="Amount"
+                        required
+                        error={errors.amount}
+                        prefix="recovery-"
+                    />
+                    <Button type="submit" size="sm" disabled={processing}>
+                        Recover
+                    </Button>
+                    <p className="basis-full text-xs text-muted-foreground">
+                        Taken from net pay and set against the advance when the
+                        payroll is approved. The staff record's payroll
+                        reference must be the employee number.
+                    </p>
+                </>
+            )}
+        </Form>
     );
 }

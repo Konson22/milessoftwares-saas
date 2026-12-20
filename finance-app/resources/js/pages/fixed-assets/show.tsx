@@ -79,6 +79,7 @@ type Props = {
 
 type Assignment = {
     tag: string | null;
+    serial_number: string | null;
     location: string | null;
     custodian: string | null;
     cost_centre_id: string | null;
@@ -88,6 +89,7 @@ type Assignment = {
 
 const ASSIGNMENT_LABELS: Record<keyof Assignment, string> = {
     tag: 'Tag',
+    serial_number: 'Serial number',
     location: 'Location',
     custodian: 'Custodian',
     cost_centre_id: 'Cost centre',
@@ -305,7 +307,14 @@ export default function ShowFixedAsset({
                                     'Already in the books'
                                 )}
                             </dd>
-                            {(['tag', 'location', 'custodian'] as const)
+                            {(
+                                [
+                                    'tag',
+                                    'serial_number',
+                                    'location',
+                                    'custodian',
+                                ] as const
+                            )
                                 .filter((field) => asset.assignment[field])
                                 .map((field) => (
                                     <Fragment key={field}>
@@ -469,6 +478,7 @@ export default function ShowFixedAsset({
                                                 {(
                                                     [
                                                         'tag',
+                                                        'serial_number',
                                                         'location',
                                                         'custodian',
                                                     ] as const

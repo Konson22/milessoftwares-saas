@@ -1,5 +1,8 @@
 <?php
 
+use App\Models\DimensionValue;
+use App\Models\Journal;
+use App\Models\JournalLine;
 use App\Models\PayrollAuditEvent;
 use App\Models\PayrollPayment;
 use App\Models\PayrollRun;
@@ -8,6 +11,7 @@ use App\Models\RunAdjustment;
 use App\Models\Workspace;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 beforeEach(function () {
     $this->travelTo('2026-03-20 09:00');
@@ -210,4 +214,23 @@ it('adds one-off adjustments to a draft, recalculating it and making the editor 
 
     $actions = $this->asTenant('acme', fn () => PayrollAuditEvent::query()->where('subject_type', 'run')->pluck('action')->all());
     expect(array_count_values($actions))->toMatchArray(['run.adjustment_added' => 3, 'run.adjustment_removed' => 1]);
+});
+
+it('charges pay to the project a person is allocated to, and leaves the rest untagged', function () {
+    $akol = payrollEmployee('Akol');
+    payrollEmployee('Nyandeng', salary: '50000');
+    $project = $this->asTenant('acme', fn () => DimensionValue::query()->create(['kind' => DimensionValue::PROJECT, 'code' => 'CLN', 'name' => 'Clinic', 'active' => true]));
+    $this->asTenant('acme', fn () => Workspace::current()->forceFill(['dimensions' => [DimensionValue::PROJECT]])->save());
+
+    $this->put($this->workspaceUrl('acme', "payroll/employees/{$akol->id}/allocation"), ['project_id' => $project->id])->assertSessionHasNoErrors();
+    $this->put($this->workspaceUrl('acme', "payroll/employees/{$akol->id}/allocation"), ['project_id' => (string) Str::uuid()])->assertSessionHasErrors('project_id');
+
+    $run = preparedAndApproved();
+    $journal = $this->asTenant('acme', fn () => Journal::query()->where('source_type', 'finance.payroll.posted')->sole());
+    $slip = $this->asTenant('acme', fn () => Payslip::query()->where('employee_id', $akol->id)->sole());
+    $lines = $this->asTenant('acme', fn () => JournalLine::query()->where('journal_id', $journal->id)->where('debit_minor', '>', 0)->get());
+
+    expect($lines->where('project_id', $project->id)->sum('debit_minor'))->toBe($slip->earnings_minor + $slip->social_security_employer_minor)
+        ->and($lines->sum('debit_minor'))->toBe($run->earnings_minor + $run->social_security_employer_minor)
+        ->and($lines->whereNull('project_id')->sum('debit_minor'))->toBeGreaterThan(0);
 });
