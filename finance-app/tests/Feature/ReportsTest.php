@@ -1,8 +1,11 @@
 <?php
 
 use App\Models\Account;
+use App\Models\Bill;
 use App\Models\FiscalYear;
+use App\Models\Invoice;
 use App\Models\Journal;
+use App\Models\Supplier;
 use App\Support\XlsxExport;
 use Carbon\CarbonImmutable;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -390,4 +393,46 @@ it('forecasts cash week by week from the balance and what is due, without postin
 
     $this->actingAsMember('acme', ['finance.journals.view']);
     $this->get(reportUrl('reports/cash-forecast'))->assertForbidden();
+});
+
+it('shows profit and loss on a cash basis: money in and out, invoices as they are paid, accruals left out', function () {
+    $this->actingAsMember('acme', [...REPORTER, 'finance.receivables.view', 'finance.receivables.manage', 'finance.receipts.record']);
+    invoiceEvent('INV-1', '2026-09-10', null, 100000);
+    $invoice = $this->asTenant('acme', fn () => Invoice::query()->sole());
+    entry('2026-10-05', '6000', '1010', '300', 'Rent paid');
+    entry('2026-10-06', '6200', '3000', '50', 'Power accrued, not paid');
+    $this->post(reportUrl("invoices/{$invoice->id}/payments"), ['account_id' => accountIdFor('1010'), 'method' => 'bank_transfer', 'amount' => '400', 'received_on' => '2026-10-15'])->assertSessionHasNoErrors();
+
+    $cash = fn (string $from, string $to) => $this->get(reportUrl("reports/profit-and-loss?from={$from}&to={$to}&basis=cash"));
+
+    $cash('2026-09-01', '2026-09-30')->assertOk()->assertInertia(fn (Assert $page) => $page->where('basis', 'cash')->where('revenueMinor', 0)->where('expensesMinor', 0));
+    $cash('2026-10-01', '2026-10-31')->assertInertia(fn (Assert $page) => $page->where('revenueMinor', 40000)->where('expensesMinor', 30000)->where('profitMinor', 10000));
+    // Accrual: the whole invoice in September, the accrued power bill in October.
+    $this->get(reportUrl('reports/profit-and-loss?from=2026-09-01&to=2026-09-30'))->assertInertia(fn (Assert $page) => $page->where('basis', 'accrual')->where('revenueMinor', 100000));
+    $this->get(reportUrl('reports/profit-and-loss?from=2026-10-01&to=2026-10-31'))->assertInertia(fn (Assert $page) => $page->where('expensesMinor', 35000));
+});
+
+it('refuses the cash basis with a dimension filter, and needs the report permission', function () {
+    $this->get(reportUrl('reports/profit-and-loss?basis=cash&cost_centre=none'))->assertSessionHasErrors('basis');
+
+    $this->actingAsMember('acme', ['finance.journals.view'], user: $this->platformUser(['name' => 'No reports']));
+    $this->get(reportUrl('reports/profit-and-loss?basis=cash'))->assertForbidden();
+});
+
+it('counts a bill on the cash basis when it is paid, in proportion', function () {
+    $this->paymentLimit('acme');
+    $this->actingAsMember('acme', [...REPORTER, 'finance.payables.view', 'finance.bills.manage', 'finance.payments.view', 'finance.payments.prepare', 'finance.payments.disburse']);
+    $supplier = $this->asTenant('acme', fn () => Supplier::query()->create(['name' => 'Power company']));
+    $this->post(reportUrl('bills'), ['supplier_id' => $supplier->id, 'bill_date' => '2026-09-05', 'due_on' => '2026-10-31', 'lines' => [
+        ['account_id' => accountIdFor('6200'), 'description' => 'Electricity', 'amount' => '1000'],
+    ]])->assertSessionHasNoErrors();
+    $bill = $this->asTenant('acme', fn () => Bill::query()->sole());
+    $this->payThroughRequest([
+        'kind' => 'supplier', 'supplier_id' => $supplier->id, 'account_id' => accountIdFor('1010'), 'amount' => '250',
+        'pay_on' => '2026-10-15', 'allocations' => [$bill->id => '250'],
+    ])->assertSessionHasNoErrors();
+
+    $this->get(reportUrl('reports/profit-and-loss?from=2026-09-01&to=2026-09-30&basis=cash'))->assertInertia(fn (Assert $page) => $page->where('expensesMinor', 0));
+    $this->get(reportUrl('reports/profit-and-loss?from=2026-10-01&to=2026-10-31&basis=cash'))->assertInertia(fn (Assert $page) => $page->where('expensesMinor', 25000));
+    $this->get(reportUrl('reports/profit-and-loss?from=2026-09-01&to=2026-09-30'))->assertInertia(fn (Assert $page) => $page->where('expensesMinor', 100000));
 });

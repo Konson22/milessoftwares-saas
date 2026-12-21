@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Collection;
  */
 class Statements
 {
-    public function __construct(private readonly Balances $balances) {}
+    public function __construct(private readonly Balances $balances, private readonly CashBasis $cashBasis) {}
 
     /**
      * Every account with a balance on the day, on its debit or credit side.
@@ -56,11 +56,13 @@ class Statements
      * bring a closed year's result to zero).
      *
      * @param  array<string, string>  $dimensions  see Balances::totals
+     * @param  bool  $cash  on a cash basis (CashBasis), without dimensions
      * @return array{revenue: list<array{id: string, code: string, name: string, amountMinor: int}>, expenses: list<array{id: string, code: string, name: string, amountMinor: int}>, revenueMinor: int, expensesMinor: int, profitMinor: int}
      */
-    public function profitAndLoss(CarbonImmutable $from, CarbonImmutable $to, array $dimensions = []): array
+    public function profitAndLoss(CarbonImmutable $from, CarbonImmutable $to, array $dimensions = [], bool $cash = false): array
     {
-        $totals = $this->balances->totals($from, $to, withClosing: false, dimensions: $dimensions);
+        // Cash basis (RFQ 5.1.07) is not split by dimension: the money moves, not the documents' tags.
+        $totals = $cash ? $this->cashBasis->totals($from, $to) : $this->balances->totals($from, $to, withClosing: false, dimensions: $dimensions);
         $revenue = $this->section(AccountType::Revenue, $totals);
         $expenses = $this->section(AccountType::Expense, $totals);
         $revenueMinor = array_sum(array_column($revenue, 'amountMinor'));

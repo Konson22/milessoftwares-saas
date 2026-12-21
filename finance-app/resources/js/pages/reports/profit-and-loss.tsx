@@ -1,3 +1,4 @@
+import { Select } from '@/components/field';
 import { Head } from '@inertiajs/react';
 import { PageHeader } from '@miles/ui/components/page-header';
 import { Panel, PanelToolbar } from '@miles/ui/components/panel';
@@ -27,6 +28,7 @@ type Props = Totals &
         from: string;
         to: string;
         compareWith: string | null;
+        basis: 'accrual' | 'cash';
         compareLabel: string | null;
         revenue: StatementRow[];
         expenses: StatementRow[];
@@ -40,6 +42,7 @@ export default function ProfitAndLoss({
     from,
     to,
     compareWith,
+    basis,
     compareLabel,
     revenue,
     expenses,
@@ -57,7 +60,11 @@ export default function ProfitAndLoss({
         <>
             <Head title="Profit & loss" />
             <PageHeader
-                title="Profit & loss"
+                title={
+                    basis === 'cash'
+                        ? 'Profit & loss (cash basis)'
+                        : 'Profit & loss'
+                }
                 description={`${from} to ${to}${compareLabel ? `, compared with ${compareLabel}` : ''}${filtered ? ` · ${filtered}` : ''}`}
             />
             <Panel className={compare ? 'max-w-4xl' : 'max-w-3xl'}>
@@ -80,6 +87,17 @@ export default function ProfitAndLoss({
                             ],
                         }}
                     >
+                        <label className="grid gap-1 text-xs font-medium text-muted-foreground">
+                            Basis
+                            <Select
+                                name="basis"
+                                defaultValue={basis}
+                                className="w-40"
+                            >
+                                <option value="accrual">Accrual</option>
+                                <option value="cash">Cash</option>
+                            </Select>
+                        </label>
                         <DimensionFilter {...filter} />
                     </PeriodFilter>
                     <ReportActions
@@ -88,6 +106,7 @@ export default function ProfitAndLoss({
                             from,
                             to,
                             compare: compareWith,
+                            basis,
                             ...dimensionFilter,
                         }}
                         exports={[{ key: 'statement', title: 'Statement' }]}

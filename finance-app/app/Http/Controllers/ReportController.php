@@ -49,14 +49,18 @@ class ReportController extends Controller
         [$from, $to] = $this->period($request, CarbonImmutable::today()->startOfYear());
         $compare = $this->compare($request, ['previous_period', 'previous_year']);
         $dimensions = $this->dimensionFilter($request);
-        $report = $statements->profitAndLoss($from, $to, $dimensions);
+        $cash = $request->query('basis') === 'cash';
+        if ($cash && $dimensions !== []) {
+            throw ValidationException::withMessages(['basis' => 'The cash basis cannot be filtered by cost centre or project: choose one or the other.']);
+        }
+        $report = $statements->profitAndLoss($from, $to, $dimensions, $cash);
         $previous = null;
 
         if ($compare !== null) {
             $previous = $compare === 'previous_year'
                 ? [$from->subYearNoOverflow(), $to->subYearNoOverflow()]
                 : $this->previousPeriod($from, $to);
-            $report = Statements::compared($report, $statements->profitAndLoss($previous[0], $previous[1], $dimensions), ['revenue', 'expenses']);
+            $report = Statements::compared($report, $statements->profitAndLoss($previous[0], $previous[1], $dimensions, $cash), ['revenue', 'expenses']);
         }
 
         if ($this->export($request, ['statement'])) {
@@ -70,6 +74,7 @@ class ReportController extends Controller
             'from' => $from->toDateString(),
             'to' => $to->toDateString(),
             'compareWith' => $compare,
+            'basis' => $cash ? 'cash' : 'accrual',
             ...$this->dimensionProps($dimensions),
             'compareLabel' => $previous === null ? null : "{$previous[0]->toDateString()} to {$previous[1]->toDateString()}",
         ] + $report);
