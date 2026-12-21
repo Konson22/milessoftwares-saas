@@ -3,6 +3,8 @@ import { CheckCheck, Link2, Unlink, Wand2 } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader } from '@miles/ui/components/page-header';
 import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
+import { AttachmentsPanel } from '@/components/attachments';
+import type { Attachment } from '@/components/attachments';
 import { StatusBadge } from '@miles/ui/components/status-badge';
 import { Button } from '@miles/ui/components/ui/button';
 import { Input } from '@miles/ui/components/ui/input';
@@ -86,6 +88,8 @@ type LedgerLine = {
 };
 
 type Props = {
+    attachments: Attachment[];
+    canAttach: boolean;
     statement: {
         id: string;
         account: string;
@@ -424,6 +428,8 @@ function Row({
  * bank's balance compares with the books' on its last day.
  */
 export default function Statement({
+    attachments,
+    canAttach,
     statement,
     lines,
     accounts,
@@ -735,6 +741,14 @@ export default function Statement({
                     All statements
                 </Link>
             </p>
+            <div className="mt-3">
+                <AttachmentsPanel
+                    subjects="bank-statements"
+                    id={statement.id}
+                    attachments={attachments}
+                    canAttach={canAttach}
+                />
+            </div>
         </>
     );
 }

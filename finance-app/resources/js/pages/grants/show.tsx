@@ -5,6 +5,8 @@ import { Amount } from '@/components/amount';
 import { Field, Select } from '@/components/field';
 import { PageHeader } from '@miles/ui/components/page-header';
 import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
+import { AttachmentsPanel } from '@/components/attachments';
+import type { Attachment } from '@/components/attachments';
 import { StatusBadge } from '@miles/ui/components/status-badge';
 import type { Tone } from '@miles/ui/components/status-badge';
 import { Button } from '@miles/ui/components/ui/button';
@@ -37,6 +39,8 @@ type Instalment = {
 };
 
 type Props = {
+    attachments: Attachment[];
+    canAttach: boolean;
     grant: GrantRow & { closedAt: string | null; closeNote: string | null };
     receipts: {
         id: string;
@@ -73,6 +77,8 @@ const INSTALMENT: Record<Instalment['status'], { label: string; tone: Tone }> =
  * refunded, income recognised, and closing it once settled.
  */
 export default function ShowGrant({
+    attachments,
+    canAttach,
     grant,
     receipts,
     instalments,
@@ -379,6 +385,14 @@ export default function ShowGrant({
                     </PanelBody>
                 </Panel>
             )}
+            <div className="mt-3">
+                <AttachmentsPanel
+                    subjects="grants"
+                    id={grant.id}
+                    attachments={attachments}
+                    canAttach={canAttach}
+                />
+            </div>
         </>
     );
 }

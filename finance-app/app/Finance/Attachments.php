@@ -3,10 +3,15 @@
 namespace App\Finance;
 
 use App\Models\Attachment;
+use App\Models\BankStatement;
 use App\Models\Bill;
+use App\Models\Budget;
+use App\Models\Grant;
 use App\Models\Invoice;
 use App\Models\Journal;
 use App\Models\PaymentRequest;
+use App\Models\PayrollRun;
+use App\Models\SupplierPayment;
 use App\Models\User;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
@@ -20,7 +25,8 @@ use Throwable;
 
 /**
  * Supporting documents on the records that move money: journals, bills,
- * invoices and payment requests. Who may see a document is who may see its
+ * invoices, payment requests and supplier payments, and on grants, budgets,
+ * bank reconciliations and payroll runs. Who may see a document is who may see its
  * record; who may add one is who may prepare that kind of record. Documents
  * are evidence: they are added (and audited), never replaced or removed.
  */
@@ -57,6 +63,32 @@ class Attachments
             'type' => 'payment_request', 'model' => PaymentRequest::class,
             'view' => ['finance.payments.view', 'finance.payments.prepare', 'finance.payments.review', 'finance.payments.approve', 'finance.payments.disburse'],
             'add' => ['finance.payments.prepare'],
+        ],
+        // Supporting records for donors, auditors and bank reviews (RFQ 5.13.07, 5.13.10, 5.13.12).
+        'grants' => [
+            'type' => 'grant', 'model' => Grant::class,
+            'view' => ['finance.grants.manage', 'finance.reports.view'],
+            'add' => ['finance.grants.manage'],
+        ],
+        'bank-statements' => [
+            'type' => 'bank_statement', 'model' => BankStatement::class,
+            'view' => ['finance.banking.view'],
+            'add' => ['finance.banking.reconcile'],
+        ],
+        'payroll-runs' => [
+            'type' => 'payroll_run', 'model' => PayrollRun::class,
+            'view' => ['finance.payroll.pay.view'],
+            'add' => ['finance.payroll.runs.prepare'],
+        ],
+        'supplier-payments' => [
+            'type' => 'supplier_payment', 'model' => SupplierPayment::class,
+            'view' => ['finance.payments.view'],
+            'add' => ['finance.payments.prepare', 'finance.payments.disburse'],
+        ],
+        'budgets' => [
+            'type' => 'budget', 'model' => Budget::class,
+            'view' => ['finance.budgets.manage', 'finance.reports.view'],
+            'add' => ['finance.budgets.manage'],
         ],
     ];
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Finance\Attachments;
 use App\Finance\Currencies;
 use App\Finance\GrantEligibility;
 use App\Finance\Grants;
@@ -101,6 +102,8 @@ class GrantController extends Controller
         $grant->load(['dimension', 'donor']);
 
         return Inertia::render('grants/show', [
+            'attachments' => app(Attachments::class)->listFor($grant),
+            'canAttach' => Attachments::canAdd(request()->user(), 'grants'),
             'grant' => $this->row($grant) + $grants->position($grant),
             'receipts' => GrantReceipt::query()->where('grant_id', $grant->id)->orderBy('received_on')->get()->map(fn (GrantReceipt $receipt) => [
                 'id' => $receipt->id,

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\AccountType;
+use App\Finance\Attachments;
 use App\Finance\BudgetApprovals;
 use App\Finance\BudgetControl;
 use App\Finance\Budgets;
@@ -112,6 +113,8 @@ class BudgetController extends Controller
         $user = $this->user($request);
 
         return Inertia::render('budgets/show', [
+            'attachments' => app(Attachments::class)->listFor($budget),
+            'canAttach' => Attachments::canAdd(request()->user(), 'budgets'),
             'budget' => [
                 'id' => $budget->id,
                 'name' => $budget->name,

@@ -18,7 +18,12 @@ export type AttachmentSubjects =
     | 'journals'
     | 'bills'
     | 'invoices'
-    | 'payment-requests';
+    | 'payment-requests'
+    | 'grants'
+    | 'bank-statements'
+    | 'payroll-runs'
+    | 'supplier-payments'
+    | 'budgets';
 
 function sizeLabel(bytes: number): string {
     return bytes >= 1024 * 1024

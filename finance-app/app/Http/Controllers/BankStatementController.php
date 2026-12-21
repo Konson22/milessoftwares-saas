@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Finance\Attachments;
 use App\Finance\Money;
 use App\Finance\Reconciliation;
 use App\Models\Account;
@@ -158,6 +159,8 @@ class BankStatementController extends Controller
         $suggested = 0;
 
         return Inertia::render('reconciliation/show', [
+            'attachments' => app(Attachments::class)->listFor($statement),
+            'canAttach' => Attachments::canAdd(request()->user(), 'bank-statements'),
             'statement' => [
                 'id' => $statement->id,
                 'account' => $statement->account->label(),

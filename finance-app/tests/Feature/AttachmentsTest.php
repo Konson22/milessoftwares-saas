@@ -4,8 +4,12 @@ use App\Models\Account;
 use App\Models\Attachment;
 use App\Models\AuditEvent;
 use App\Models\Bill;
+use App\Models\DimensionValue;
+use App\Models\Donor;
+use App\Models\Grant;
 use App\Models\PaymentRequest;
 use App\Models\Supplier;
+use App\Models\SupplierPayment;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -134,4 +138,32 @@ it('keeps the checksum of a document and refuses to serve it once the stored fil
 
     Storage::disk('local')->put($attachment->path, '%PDF-1.4 altered');
     $this->get($this->workspaceUrl('acme', "attachments/{$attachment->id}"))->assertStatus(409);
+});
+
+it('attaches documents to supplier payments and grants, by those who may, and audits it', function () {
+    $this->travelTo('2026-10-25 09:00');
+    $chief = collect(json_decode((string) file_get_contents(base_path('platform/catalog.json')), true)['roles'])->firstWhere('key', 'chief_accountant')['permissions'];
+    $this->actingAsMember('acme', [...$chief, 'finance.payments.prepare', 'finance.payments.disburse', 'finance.payments.view'], user: $this->platformUser(['name' => 'Chief']));
+    $supplier = $this->asTenant('acme', fn () => Supplier::query()->create(['name' => 'Fuel depot']));
+    $this->payThroughRequest([
+        'kind' => 'supplier', 'supplier_id' => $supplier->id, 'account_id' => $this->asTenant('acme', fn () => Account::system(Account::BANK)->id),
+        'amount' => '50', 'pay_on' => '2026-10-15', 'reference' => 'TRF-1',
+    ])->assertSessionHasNoErrors();
+    $payment = $this->asTenant('acme', fn () => SupplierPayment::query()->sole());
+    $this->put($this->workspaceUrl('acme', 'dimensions-settings'), ['dimensions' => [DimensionValue::GRANT]])->assertSessionHasNoErrors();
+    $this->post($this->workspaceUrl('acme', 'donors'), ['name' => 'Health Fund'])->assertSessionHasNoErrors();
+    $donor = $this->asTenant('acme', fn () => Donor::query()->sole());
+    $this->post($this->workspaceUrl('acme', 'grants'), ['donor_id' => $donor->id, 'code' => 'HF-1', 'title' => 'Health', 'agreement' => '1000', 'recognition' => 'on_spending'])->assertSessionHasNoErrors();
+    $grant = $this->asTenant('acme', fn () => Grant::query()->sole());
+
+    foreach ([['supplier-payments', $payment->id, 'payment-instruction.pdf'], ['grants', $grant->id, 'grant-agreement.pdf']] as [$subjects, $id, $name]) {
+        $this->post($this->workspaceUrl('acme', "{$subjects}/{$id}/attachments"), ['file' => UploadedFile::fake()->create($name, 50, 'application/pdf')])->assertSessionHasNoErrors();
+    }
+    $this->get($this->workspaceUrl('acme', "grants/{$grant->id}"))->assertInertia(fn (Assert $page) => $page->where('attachments.0.name', 'grant-agreement.pdf')->where('canAttach', true));
+    expect(AuditEvent::query()->where('action', 'attachment.added')->count())->toBe(2);
+
+    // Without the right to manage grants: refused.
+    $this->actingAsMember('acme', ['finance.payments.view', 'finance.reports.view'], user: $this->platformUser(['name' => 'Reader']));
+    $this->post($this->workspaceUrl('acme', "grants/{$grant->id}/attachments"), ['file' => UploadedFile::fake()->create('x.pdf', 5, 'application/pdf')])->assertForbidden();
+    $this->post($this->workspaceUrl('acme', "supplier-payments/{$payment->id}/attachments"), ['file' => UploadedFile::fake()->create('x.pdf', 5, 'application/pdf')])->assertForbidden();
 });

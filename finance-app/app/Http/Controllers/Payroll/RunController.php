@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Payroll;
 
 use App\Finance\Advances;
+use App\Finance\Attachments;
 use App\Finance\Money;
 use App\Finance\Payroll\Runs;
 use App\Finance\Payroll\Structure;
@@ -83,6 +84,8 @@ class RunController extends Controller
             ->mapWithKeys(fn (PayslipPayment $line) => [$line->payslip_id => $line->payment->number]);
 
         return Inertia::render('payroll/runs/show', [
+            'attachments' => app(Attachments::class)->listFor($run),
+            'canAttach' => Attachments::canAdd($request->user(), 'payroll-runs'),
             'currency' => $run->currency ?? Workspace::current()?->currency,
             'run' => [
                 ...$this->summary($run),

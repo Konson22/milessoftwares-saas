@@ -12,6 +12,8 @@ import { Amount } from '@/components/amount';
 import { Field } from '@/components/field';
 import { PageHeader } from '@miles/ui/components/page-header';
 import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
+import { AttachmentsPanel } from '@/components/attachments';
+import type { Attachment } from '@/components/attachments';
 import { StatusBadge } from '@miles/ui/components/status-badge';
 import type { Tone } from '@miles/ui/components/status-badge';
 import { Button } from '@miles/ui/components/ui/button';
@@ -49,6 +51,8 @@ import { Select } from '@/components/field';
 import { toMinor } from '@/components/lines-editor';
 
 type Props = {
+    attachments: Attachment[];
+    canAttach: boolean;
     budget: {
         id: string;
         name: string;
@@ -99,6 +103,8 @@ type Transfer = {
  * One budget as a grid: an amount per revenue and expense account and month.
  */
 export default function ShowBudget({
+    attachments,
+    canAttach,
     budget,
     approval,
     periods,
@@ -264,6 +270,14 @@ export default function ShowBudget({
                     <Amount minor={typeTotal(type)} />
                 </TableCell>
             </TableRow>
+            <div className="mt-3">
+                <AttachmentsPanel
+                    subjects="budgets"
+                    id={budget.id}
+                    attachments={attachments}
+                    canAttach={canAttach}
+                />
+            </div>
         </>
     );
 

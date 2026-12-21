@@ -3,6 +3,8 @@ import { Download, FileDown } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader } from '@miles/ui/components/page-header';
 import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
+import { AttachmentsPanel } from '@/components/attachments';
+import type { Attachment } from '@/components/attachments';
 import { StatCard } from '@miles/ui/components/stat-card';
 import { StatusBadge } from '@miles/ui/components/status-badge';
 import { Button } from '@miles/ui/components/ui/button';
@@ -41,6 +43,8 @@ import { store as storeRecovery } from '@/routes/payroll/runs/advance-recoveries
 import { pdf as payslipsPdf } from '@/routes/payroll/runs/payslips';
 
 type Props = {
+    attachments: Attachment[];
+    canAttach: boolean;
     currency: string | null;
     run: {
         id: string;
@@ -138,6 +142,8 @@ const when = (iso: string | null) =>
     iso === null ? '' : new Date(iso).toLocaleString();
 
 export default function ShowRun({
+    attachments,
+    canAttach,
     openAdvances,
     currency,
     run,
@@ -845,6 +851,14 @@ export default function ShowRun({
                     </TableFooter>
                 </Table>
             </Panel>
+            <div className="mt-3">
+                <AttachmentsPanel
+                    subjects="payroll-runs"
+                    id={run.id}
+                    attachments={attachments}
+                    canAttach={canAttach}
+                />
+            </div>
         </>
     );
 }
