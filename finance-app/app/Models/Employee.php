@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use App\Finance\Payroll\Allocations;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 use Miles\PlatformClient\Tenancy\BelongsToTenant;
 
 /**
@@ -60,6 +62,16 @@ class Employee extends Model
             'left_on' => 'immutable_date',
             'payment_details' => 'encrypted:array',
         ];
+    }
+
+    /**
+     * Where this person's pay is charged today (RFQ 5.9.10), largest share first.
+     *
+     * @return Collection<int, PayrollAllocation>
+     */
+    public function allocationLines(): Collection
+    {
+        return app(Allocations::class)->linesOn($this, CarbonImmutable::today());
     }
 
     public function name(): string

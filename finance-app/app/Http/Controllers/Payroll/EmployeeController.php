@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Payroll;
 
+use App\Finance\Payroll\Allocations;
 use App\Finance\Payroll\AuditTrail;
 use App\Finance\Payroll\Staff;
 use App\Finance\Payroll\StaffScope;
@@ -153,7 +154,12 @@ class EmployeeController extends Controller
             ]) : [],
             'options' => $this->structure->options(),
             'allocation' => [
-                'values' => ['cost_centre_id' => $employee->cost_centre_id, 'project_id' => $employee->project_id, 'grant_id' => $employee->grant_id],
+                'lines' => $employee->allocationLines()->map(fn ($line) => [
+                    'cost_centre_id' => $line->cost_centre_id,
+                    'project_id' => $line->project_id,
+                    'grant_id' => $line->grant_id,
+                    'percent' => $line->percent_bp / 100,
+                ])->values(),
                 'dimensions' => array_values(array_filter($this->dimensionOptions(), fn (array $kind) => in_array($kind['kind'], self::DIMENSIONS, true))),
             ],
             'can' => [
@@ -193,22 +199,27 @@ class EmployeeController extends Controller
      * Where this person's pay is charged from the next run prepared. Finance's own record: it does not
      * change what HR keeps, and applies to linked people too.
      */
-    public function allocate(Request $request, Employee $employee, AuditTrail $audit): RedirectResponse
+    public function allocate(Request $request, Employee $employee, Allocations $allocations): RedirectResponse
     {
         abort_unless($this->scope->allows('finance.payroll.employees.view', $employee), 404);
         abort_unless($this->scope->allows('finance.payroll.employees.manage', $employee), 403);
 
-        $rules = [];
+        // Lines with a share each (RFQ 5.9.10), or the one allocation the page had before: a single line at 100%.
+        $rules = ['effective_from' => ['nullable', 'date'], 'lines' => ['nullable', 'array', 'max:20'], 'lines.*.percent' => ['required_with:lines', 'numeric']];
         foreach (array_intersect(DimensionValue::enabledKinds(), self::DIMENSIONS) as $kind) {
             $rules[DimensionValue::column($kind)] = ['nullable', 'uuid', $this->dimensionRule($kind)];
+            $rules['lines.*.'.DimensionValue::column($kind)] = ['nullable', 'uuid', $this->dimensionRule($kind)];
         }
         $data = $request->validate($rules);
 
-        $employee->forceFill(array_map(fn ($value) => $value === '' ? null : $value, $data))->save();
-        $changed = array_values(array_diff(array_keys($employee->getChanges()), ['updated_at']));
-        if ($changed !== []) {
-            $audit->record('employee.allocated', $employee, $this->user($request), ['changed' => $changed]);
+        $lines = $data['lines'] ?? null;
+        if ($lines === null) {
+            $single = array_filter(array_intersect_key($data, array_flip(array_map(fn ($kind) => DimensionValue::column($kind), self::DIMENSIONS))));
+            $lines = $single === [] ? [] : [$single + ['percent' => 100]];
         }
+
+        $from = isset($data['effective_from']) ? CarbonImmutable::parse($data['effective_from'])->startOfDay() : CarbonImmutable::today();
+        $allocations->replace($employee, $lines, $from, $this->user($request));
 
         return back()->with('success', 'Saved.');
     }

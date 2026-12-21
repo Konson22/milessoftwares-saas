@@ -11,6 +11,7 @@ use App\Models\PayComponent;
 use App\Models\PayrollPayment;
 use App\Models\PayrollRun;
 use App\Models\Payslip;
+use App\Models\PayslipAllocation;
 use App\Models\PayslipPayment;
 use App\Models\RunAdjustment;
 use App\Models\StaffAdvance;
@@ -54,6 +55,7 @@ class Runs
         private readonly PayrollPosting $posting,
         private readonly AuditTrail $audit,
         private readonly Advances $advances,
+        private readonly Allocations $allocations,
     ) {}
 
     public function prepare(CarbonImmutable $month, CarbonImmutable $payDate, User $preparer, ?string $note = null): PayrollRun
@@ -105,7 +107,7 @@ class Runs
     {
         // Back to draft first: the database refuses payslip changes otherwise.
         $run->forceFill(['status' => PayrollRun::DRAFT, 'reviewed_by' => null, 'reviewed_at' => null, 'prepared_by' => $preparer->id, 'prepared_at' => now()])->save();
-        $run->payslips()->delete();
+        $this->dropPayslips($run);
         $this->calculate($run);
     }
 
@@ -115,7 +117,7 @@ class Runs
             $this->lock($run);
             $this->ensureDraft($run);
             $run->forceFill(['status' => PayrollRun::DRAFT])->save();
-            $run->payslips()->delete();
+            $this->dropPayslips($run);
             $this->audit->record('run.discarded', $run, $user, ['period' => $run->label()]);
             $run->delete();
         });
@@ -320,6 +322,7 @@ class Runs
         $daysInPeriod = (int) $start->diffInDays($end) + 1;
         $totals = ['headcount' => 0, 'earnings_minor' => 0, 'income_tax_minor' => 0, 'social_security_employee_minor' => 0, 'social_security_employer_minor' => 0, 'other_deductions_minor' => 0, 'net_minor' => 0];
         $refused = [];
+        $unbalanced = [];
 
         $employees = Employee::query()
             ->whereDate('hired_on', '<=', $end->toDateString())
@@ -391,7 +394,16 @@ class Runs
                 continue;
             }
 
-            (new Payslip([
+            // Where this person's pay is charged on the last day paid: shares that do not total 100% stop the run.
+            $shares = $this->allocations->linesOn($employee, $to);
+            if ($shares->isNotEmpty() && $shares->sum('percent_bp') !== Allocations::WHOLE) {
+                $unbalanced[] = "{$employee->name()} ({$employee->employee_number})";
+
+                continue;
+            }
+            $single = $shares->count() === 1 ? $shares->first() : null;
+
+            $slip = new Payslip([
                 ...$figures,
                 'payroll_run_id' => $run->id,
                 'employee_id' => $employee->id,
@@ -400,12 +412,17 @@ class Runs
                 'job_title' => $employee->job_title,
                 'branch_id' => $employee->branch_id,
                 'department_id' => $employee->department_id,
-                'cost_centre_id' => $employee->cost_centre_id,
-                'project_id' => $employee->project_id,
-                'grant_id' => $employee->grant_id,
+                // Kept for one line; with a split the lines below say it.
+                'cost_centre_id' => $single?->cost_centre_id,
+                'project_id' => $single?->project_id,
+                'grant_id' => $single?->grant_id,
                 'days_paid' => $days,
                 'hours_paid' => $hours,
-            ]))->save();
+            ]);
+            $slip->save();
+            foreach ($shares as $share) {
+                PayslipAllocation::query()->create(['payroll_payslip_id' => $slip->id, 'cost_centre_id' => $share->cost_centre_id, 'project_id' => $share->project_id, 'grant_id' => $share->grant_id, 'percent_bp' => $share->percent_bp]);
+            }
 
             $totals['headcount']++;
             foreach (array_keys($totals) as $key) {
@@ -415,6 +432,9 @@ class Runs
             }
         }
 
+        if ($unbalanced !== []) {
+            throw ValidationException::withMessages(['run' => 'Where pay is charged does not total 100% for: '.implode(', ', $unbalanced).'. Correct their allocation, then prepare again.']);
+        }
         if ($refused !== []) {
             throw ValidationException::withMessages(['run' => 'Deductions are more than the pay of: '.implode(', ', $refused).'. Change their deductions, then prepare again.']);
         }
@@ -430,6 +450,13 @@ class Runs
     {
         $fresh = PayrollRun::query()->whereKey($run->getKey())->lockForUpdate()->firstOrFail();
         $run->setRawAttributes($fresh->getAttributes(), true);
+    }
+
+    /** A draft's payslips and the allocation each was worked out with. */
+    private function dropPayslips(PayrollRun $run): void
+    {
+        PayslipAllocation::query()->whereIn('payroll_payslip_id', $run->payslips()->select('id'))->delete();
+        $run->payslips()->delete();
     }
 
     private function ensureDraft(PayrollRun $run): void

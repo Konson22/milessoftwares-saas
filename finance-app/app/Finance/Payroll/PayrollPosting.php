@@ -12,6 +12,7 @@ use App\Models\DimensionValue;
 use App\Models\Journal;
 use App\Models\PayrollPayment;
 use App\Models\PayrollRun;
+use App\Models\PayslipAllocation;
 use App\Models\RunAdjustment;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -62,23 +63,33 @@ class PayrollPosting
             throw ValidationException::withMessages(['run' => 'Earnings and employer contributions must equal what is withheld plus what is payable.']);
         }
 
-        // Spending is charged to the cost centre, project and grant each person is allocated to, as totals per
-        // combination (people with none stay untagged). shortcut: one allocation per person, no percentage split.
+        // Spending (gross pay and employer contributions) is charged to the cost centre, project and grant each
+        // person's pay was allocated to, split by share (RFQ 5.9.10), as totals per combination; people with no
+        // allocation stay untagged. Deductions are liabilities, not costs, and are not tagged. A payslip made
+        // before allocation lines existed has its one allocation on the payslip itself.
+        $slips = $run->payslips()->get();
+        $shares = PayslipAllocation::query()->whereIn('payroll_payslip_id', $slips->modelKeys())->orderByDesc('percent_bp')->orderBy('id')->get()->groupBy('payroll_payslip_id');
         $groups = [];
-        foreach ($run->payslips()->get() as $slip) {
-            $key = implode('|', [$slip->cost_centre_id, $slip->project_id, $slip->grant_id]);
-            $groups[$key] ??= ['slip' => $slip, 'earnings' => 0, 'employer' => 0];
-            $groups[$key]['earnings'] += $slip->earnings_minor;
-            $groups[$key]['employer'] += $slip->social_security_employer_minor;
+        foreach ($slips as $slip) {
+            $parts = $shares->get($slip->id) ?? collect([(object) ['cost_centre_id' => $slip->cost_centre_id, 'project_id' => $slip->project_id, 'grant_id' => $slip->grant_id, 'percent_bp' => Allocations::WHOLE]]);
+            $bps = $parts->pluck('percent_bp')->map(fn ($bp) => (int) $bp)->values()->all();
+            $earnings = Allocations::split($slip->earnings_minor, $bps);
+            $employer = Allocations::split($slip->social_security_employer_minor, $bps);
+            foreach ($parts->values() as $index => $part) {
+                $key = implode('|', [$part->cost_centre_id, $part->project_id, $part->grant_id]);
+                $groups[$key] ??= ['tags' => [$part->cost_centre_id, $part->project_id, $part->grant_id], 'earnings' => 0, 'employer' => 0];
+                $groups[$key]['earnings'] += $earnings[$index];
+                $groups[$key]['employer'] += $employer[$index];
+            }
         }
-        $dimensions = DimensionValue::query()->whereIn('id', $run->payslips()->get()->flatMap(fn ($slip) => [$slip->cost_centre_id, $slip->project_id, $slip->grant_id])->filter()->unique()->all())->get()->keyBy('id');
+        $dimensions = DimensionValue::query()->whereIn('id', collect($groups)->flatMap(fn ($group) => $group['tags'])->filter()->unique()->all())->get()->keyBy('id');
 
         $lines = [];
         foreach ($groups as $group) {
             $tags = [
-                'cost_centre' => $dimensions->get($group['slip']->cost_centre_id),
-                'project' => $dimensions->get($group['slip']->project_id),
-                'grant' => $dimensions->get($group['slip']->grant_id),
+                'cost_centre' => $dimensions->get($group['tags'][0]),
+                'project' => $dimensions->get($group['tags'][1]),
+                'grant' => $dimensions->get($group['tags'][2]),
             ];
             foreach ([[Account::SALARIES, $group['earnings']], [Account::EMPLOYER_CONTRIBUTIONS, $group['employer']]] as [$key, $amount]) {
                 if ($amount > 0) {
