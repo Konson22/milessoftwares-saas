@@ -47,3 +47,20 @@ Payroll is its own application, `payroll-app` ([ADR-0010](../docs/adr/0010-stand
 Finance only books what it sends: `finance.payroll.posted` (one summarised journal per approved
 run, no one's own pay) and `finance.payroll.paid`, posted by `App\Finance\PostEvent` like any
 other product's events.
+
+## Demo books for an NGO in South Sudan (E-CASS)
+
+```bash
+php artisan finance:demo-ecass "<workspace name or organization id>" --month=2026-03   # local
+php artisan finance:demo-ecass "<workspace>" --month=2026-03 --force                    # anywhere else
+```
+
+Never runs by itself. Open Finance in the workspace once first. It loads, through the application's own
+services (so the books balance): an NGO chart (programme, training, travel, vehicle, sub-grant and audit
+accounts), cost centres Juba HQ, Wau and Torit field offices, a project, two donors (EU, USAID) with a grant
+each (EUR and USD when the plan allows other currencies, otherwise the books' currency, with a warning), SSP/USD/EUR
+rates, a budget for Juba HQ, a month of grant receipts, bills (one paid with withholding tax), payments,
+journals and a payroll split between the grants, prepared, approved and paid by three different demo users.
+Tax, withholding and payroll bands are **placeholders labelled "set by E-CASS"**: edit them. It switches on strict
+separation of duties and "everyone is allocated" for that organization. It stops if cost centre JUBA-HQ exists.
+Not covered: bank reconciliation, fixed assets, petty cash and staff advances.
