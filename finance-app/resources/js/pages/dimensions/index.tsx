@@ -1,11 +1,14 @@
 import { Form, Head } from '@inertiajs/react';
 import {
+    Building2,
     FolderKanban,
     HandCoins,
     ListChecks,
+    MapPin,
     PiggyBank,
     Plus,
     Shapes,
+    Target,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useState } from 'react';
@@ -78,6 +81,21 @@ const KIND_HELP: Record<
         title: 'Grants',
         icon: HandCoins,
         hint: 'One per grant or award, to report its income and spending.',
+    },
+    department: {
+        title: 'Departments',
+        icon: Building2,
+        hint: 'The part of the organization that spends, for example Finance or Programmes.',
+    },
+    location: {
+        title: 'Locations',
+        icon: MapPin,
+        hint: 'Where the money was spent, for example an office, state or county.',
+    },
+    output: {
+        title: 'Outputs',
+        icon: Target,
+        hint: 'What the spending delivers, for example Clinics equipped.',
     },
 };
 

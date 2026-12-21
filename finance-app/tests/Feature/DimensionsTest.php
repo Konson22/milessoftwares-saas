@@ -318,3 +318,30 @@ it('keeps the person who manages a value, and clears it when left empty', functi
     $this->put(dimUrl("dimensions/{$clinic->id}"), ['code' => 'CLN', 'name' => 'Clinic', 'manager' => ''])->assertSessionHasNoErrors();
     expect($this->asTenant('acme', fn () => $clinic->fresh()->manager))->toBeNull();
 });
+
+it('tags entries, bills and reversals with department, location and output once they are switched on', function () {
+    // Off: not offered.
+    $this->post(dimUrl('dimensions'), ['kind' => 'department', 'code' => 'FIN', 'name' => 'Finance'])->assertSessionHasErrors('kind');
+
+    enableDimensions(['department', 'location', 'output']);
+    $department = dimValue(DimensionValue::DEPARTMENT, 'FIN', 'Finance');
+    $location = dimValue(DimensionValue::LOCATION, 'JUBA', 'Juba');
+    $output = dimValue(DimensionValue::OUTPUT, 'O1', 'Clinics equipped');
+    $this->get(dimUrl('journals/create'))->assertInertia(fn (Assert $page) => $page->count('dimensions', 5));
+
+    $tags = ['department_id' => $department->id, 'location_id' => $location->id, 'output_id' => $output->id];
+    dimEntry('2026-10-03', '6200', '1010', '30', $tags, 'Tagged utilities')->assertSessionHasNoErrors();
+    $line = $this->asTenant('acme', fn () => JournalLine::query()->where('debit_minor', 3000)->where('account_id', dimAccount('6200')->id)->sole());
+    expect([$line->department_id, $line->location_id, $line->output_id])->toBe([$department->id, $location->id, $output->id]);
+
+    // A location is not a department; a requirement is enforced and survives reversal.
+    dimEntry('2026-10-03', '6200', '1010', '30', ['department_id' => $location->id])->assertSessionHasErrors('lines.0.department_id');
+    requireKinds('6200', ['location']);
+    dimEntry('2026-10-04', '6200', '1010', '10')->assertSessionHasErrors(['lines.0' => '6200 Utilities needs a location.']);
+    $journal = $this->asTenant('acme', fn () => Journal::query()->where('memo', 'Tagged utilities')->sole());
+    $this->post(dimUrl("journals/{$journal->id}/reverse"), ['entry_date' => '2026-10-05', 'reason' => 'Wrong'])->assertSessionHasNoErrors();
+    $this->asTenant('acme', fn () => expect(JournalLine::query()->where('credit_minor', 3000)->where('account_id', dimAccount('6200')->id)->sole()->output_id)->toBe($output->id));
+
+    // Profit and loss by department.
+    $this->get(dimUrl('reports/profit-and-loss-by-dimension?by=department&from=2026-10-01&to=2026-10-31'))->assertOk();
+});

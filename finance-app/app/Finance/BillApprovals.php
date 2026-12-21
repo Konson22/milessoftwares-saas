@@ -285,6 +285,9 @@ class BillApprovals
                 'activity' => $value(DimensionValue::ACTIVITY),
                 'fund' => $value(DimensionValue::FUND),
                 'grant' => $value(DimensionValue::GRANT),
+                'department' => $value(DimensionValue::DEPARTMENT),
+                'location' => $value(DimensionValue::LOCATION),
+                'output' => $value(DimensionValue::OUTPUT),
             ];
         }
 

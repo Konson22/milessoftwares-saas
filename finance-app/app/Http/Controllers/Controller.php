@@ -235,6 +235,9 @@ abstract class Controller
             DimensionValue::ACTIVITY => $chosen(DimensionValue::ACTIVITY),
             DimensionValue::FUND => $chosen(DimensionValue::FUND),
             DimensionValue::GRANT => $chosen(DimensionValue::GRANT),
+            DimensionValue::DEPARTMENT => $chosen(DimensionValue::DEPARTMENT),
+            DimensionValue::LOCATION => $chosen(DimensionValue::LOCATION),
+            DimensionValue::OUTPUT => $chosen(DimensionValue::OUTPUT),
         ];
     }
 
@@ -260,6 +263,9 @@ abstract class Controller
             'activity_id' => $id($line, 'activity_id'),
             'fund_id' => $id($line, 'fund_id'),
             'grant_id' => $id($line, 'grant_id'),
+            'department_id' => $id($line, 'department_id'),
+            'location_id' => $id($line, 'location_id'),
+            'output_id' => $id($line, 'output_id'),
         ], $lines));
     }
 

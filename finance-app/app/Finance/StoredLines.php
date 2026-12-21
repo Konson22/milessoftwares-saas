@@ -39,6 +39,9 @@ final class StoredLines
                 'activity' => $value('activity_id'),
                 'fund' => $value('fund_id'),
                 'grant' => $value('grant_id'),
+                'department' => $value('department_id'),
+                'location' => $value('location_id'),
+                'output' => $value('output_id'),
             ];
         }
 

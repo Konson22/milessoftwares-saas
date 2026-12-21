@@ -45,11 +45,18 @@ class DimensionValue extends Model
 
     public const GRANT = 'grant';
 
+    public const DEPARTMENT = 'department';
+
+    public const LOCATION = 'location';
+
+    /** What the money delivers: a programme output or deliverable. */
+    public const OUTPUT = 'output';
+
     /** Every kind, in the order they are shown; each has a journal_lines.{kind}_id column. */
-    public const KINDS = [self::COST_CENTRE, self::PROJECT, self::ACTIVITY, self::FUND, self::GRANT];
+    public const KINDS = [self::COST_CENTRE, self::PROJECT, self::ACTIVITY, self::FUND, self::GRANT, self::DEPARTMENT, self::LOCATION, self::OUTPUT];
 
     /** Kinds an organization switches on when it needs them. */
-    public const OPTIONAL = [self::ACTIVITY, self::FUND, self::GRANT];
+    public const OPTIONAL = [self::ACTIVITY, self::FUND, self::GRANT, self::DEPARTMENT, self::LOCATION, self::OUTPUT];
 
     private const LABELS = [
         self::COST_CENTRE => 'Cost centre',
@@ -57,6 +64,9 @@ class DimensionValue extends Model
         self::ACTIVITY => 'Activity',
         self::FUND => 'Fund',
         self::GRANT => 'Grant',
+        self::DEPARTMENT => 'Department',
+        self::LOCATION => 'Location',
+        self::OUTPUT => 'Output',
     ];
 
     protected $guarded = ['organization_id'];

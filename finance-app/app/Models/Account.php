@@ -32,6 +32,9 @@ use Miles\PlatformClient\Tenancy\BelongsToTenant;
  * @property bool $requires_activity
  * @property bool $requires_fund
  * @property bool $requires_grant
+ * @property bool $requires_department
+ * @property bool $requires_location
+ * @property bool $requires_output
  * @property string|null $currency a bank or cash account held in another currency (null: the books')
  */
 class Account extends Model
@@ -141,6 +144,9 @@ class Account extends Model
             'requires_activity' => 'boolean',
             'requires_fund' => 'boolean',
             'requires_grant' => 'boolean',
+            'requires_department' => 'boolean',
+            'requires_location' => 'boolean',
+            'requires_output' => 'boolean',
         ];
     }
 
