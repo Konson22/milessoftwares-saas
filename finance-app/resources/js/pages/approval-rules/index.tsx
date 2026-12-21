@@ -23,7 +23,7 @@ import {
 import { settings as journalSettings } from '@/routes/journal-approvals';
 import { settings as paymentSettings } from '@/routes/payment-requests';
 import { settings as pettyCashSettings } from '@/routes/petty-cash';
-import { levels as levelsRoute } from '@/routes/approval-rules';
+import { levels as levelsRoute, segregation } from '@/routes/approval-rules';
 import { adjustmentApproval } from '@/routes/reconciliation';
 
 type Level = { from: string; approvers: number };
@@ -33,6 +33,7 @@ type Props = {
     journals: { enabled: boolean; threshold: string };
     payments: { threshold: string; review: boolean };
     pettyCash: { max: string };
+    segregation: boolean;
     budgets: { control: boolean; approval: boolean };
     bankAdjustmentApproval: boolean;
     bills: { enabled: boolean; threshold: string };
@@ -62,6 +63,7 @@ export default function ApprovalRules({
     journals,
     payments,
     pettyCash,
+    segregation: strictSegregation,
     budgets,
     bankAdjustmentApproval,
     bills,
@@ -105,6 +107,10 @@ export default function ApprovalRules({
                 canChange={canChange}
             />
             <BudgetRules setting={budgets} canChange={canChange} />
+            <SegregationRules
+                strict={strictSegregation}
+                canChange={canChange}
+            />
             <PettyCashRules setting={pettyCash} canChange={canChange} />
             <BankRules on={bankAdjustmentApproval} canChange={canChange} />
             <History history={history} />
@@ -472,6 +478,49 @@ function BankRules({ on, canChange }: { on: boolean; canChange: boolean }) {
                                         Save bank reconciliation rule
                                     </Button>
                                 </div>
+                            )}
+                        </fieldset>
+                    )}
+                </Form>
+            </PanelBody>
+        </Panel>
+    );
+}
+
+function SegregationRules({
+    strict,
+    canChange,
+}: {
+    strict: boolean;
+    canChange: boolean;
+}) {
+    return (
+        <Panel className="mb-3">
+            <PanelHeader
+                title="Separation of duties"
+                description="Always on: nobody reviews or approves their own request, approves what they reviewed, or pays out what they approved. Strict also stops whoever prepared a request below the approval limit, or prepared, reviewed or approved a payroll, from paying it out."
+            />
+            <PanelBody>
+                <Form {...segregation.form()}>
+                    {({ processing }) => (
+                        <fieldset
+                            disabled={!canChange}
+                            className="flex flex-wrap items-center gap-3"
+                        >
+                            <input type="hidden" name="strict" value="0" />
+                            <label className="flex items-center gap-2 text-sm">
+                                <input
+                                    type="checkbox"
+                                    name="strict"
+                                    value="1"
+                                    defaultChecked={strict}
+                                />
+                                Strict separation of duties
+                            </label>
+                            {canChange && (
+                                <Button type="submit" disabled={processing}>
+                                    Save
+                                </Button>
                             )}
                         </fieldset>
                     )}

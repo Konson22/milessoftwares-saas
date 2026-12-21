@@ -250,6 +250,10 @@ class Runs
             if (! $run->isPayable()) {
                 throw ValidationException::withMessages(['run' => 'Only an approved payroll can be paid.']);
             }
+            // Strictly, whoever prepared or approved a payroll does not pay it out.
+            if (Workspace::strictSegregation() && in_array($payer->id, [$run->prepared_by, $run->reviewed_by, $run->approved_by], true)) {
+                throw ValidationException::withMessages(['run' => "You prepared, reviewed or approved {$run->number}: someone else pays it out."]);
+            }
 
             $unpaid = $run->payslips()
                 ->whereDoesntHave('payment')

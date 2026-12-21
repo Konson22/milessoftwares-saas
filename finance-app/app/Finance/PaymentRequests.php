@@ -18,6 +18,7 @@ use App\Models\Supplier;
 use App\Models\TaxReturn;
 use App\Models\User;
 use App\Models\WithholdingRate;
+use App\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -643,7 +644,8 @@ class PaymentRequests
                 default => null,
             },
             'disburse' => match (true) {
-                $request->approved_by === null => null,
+                // Below the approval limit nobody approved it: strictly, its preparer still does not pay it out.
+                $request->approved_by === null => Workspace::strictSegregation() && $request->prepared_by === $userId ? "{$number} is your own request: someone else disburses it." : null,
                 $request->approved_by === $userId,
                 in_array($userId, ApprovalLevels::approverIds($request), true) => "You approved {$number}: someone else disburses it.",
                 $request->prepared_by === $userId => "{$number} is your own request: someone else disburses it.",

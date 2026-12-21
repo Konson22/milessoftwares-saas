@@ -28,6 +28,9 @@ trait SendsEvents
     {
         $organization = Organization::fromArray($this->platform()->organization($slug));
         $this->asTenant($slug, fn () => app(SetUpWorkspace::class)->provision($organization));
+        // Fixtures stand for organizations that existed before strict separation of duties, which new ones start with;
+        // the tests of that mode switch it on (StrictSegregationTest).
+        $this->asTenant($slug, fn () => Workspace::query()->sole()->forceFill(['strict_segregation' => false])->save());
     }
 
     /**

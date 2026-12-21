@@ -48,3 +48,9 @@ it('refuses unsigned provisioning calls', function () {
     $this->postJson('http://product.internal/finance/platform/tenants', ['organization' => ['id' => (string) Str::uuid(), 'slug' => 'x']], ['Idempotency-Key' => 'k'])
         ->assertUnauthorized();
 });
+
+it('starts a new organization with strict separation of duties on', function () {
+    provisionWorkspace('acme', 'step-strict')->assertCreated();
+
+    expect($this->asTenant('acme', fn () => Workspace::current()->strict_segregation))->toBeTrue();
+});

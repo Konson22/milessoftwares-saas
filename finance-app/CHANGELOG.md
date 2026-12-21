@@ -3,3 +3,4 @@
 ## 1.16.0 (unreleased, branch feature/ecass-gaps)
 
 - **Payroll: percentage split of staff costs (RFQ 5.9.10).** A person's pay can be charged to several cost centre / project / grant lines with shares totalling 100%, from a date. The payroll journal splits gross pay and employer contributions by those shares (to the minor unit); deductions stay untagged. A run is refused when any person's shares do not total 100%. People with no allocation stay untagged, as before. Existing single allocations are carried over as one 100% line.
+- **Strict separation of duties (RFQ 5.14.05, 5.14.18).** New setting on the Approval rules page, on for new organizations and off for existing ones. When on, whoever prepared a payment request below the approval limit, or prepared, reviewed or approved a payroll, cannot pay it out. Enforced on the server and audited. The always-on rules are unchanged.

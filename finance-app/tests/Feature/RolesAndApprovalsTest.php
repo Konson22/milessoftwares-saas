@@ -392,6 +392,23 @@ describe('segregation of duties', function () {
         expect(raRequest()->status)->toBe(PaymentRequest::PENDING_APPROVAL);
     });
 
+    it('under strict separation, stops whoever prepared a request below the limit from paying it, and lets someone else', function () {
+        raRules(['threshold' => '1000']);
+        $this->asTenant('acme', fn () => Workspace::current()->forceFill(['strict_segregation' => true])->save());
+        $preparer = $this->platformUser(['name' => 'Preparer']);
+        $payer = $this->platformUser(['name' => 'Payer']);
+        $this->actingAsMember('acme', ['finance.payments.view', 'finance.payments.prepare', 'finance.payments.disburse'], user: $preparer);
+
+        raExpense('999.99')->assertSessionHasNoErrors();
+        $small = raRequest();
+        $this->post(raUrl("payment-requests/{$small->id}/disburse"), ['paid_on' => '2026-10-20'])->assertSessionHasErrors('request');
+        expect(raRequest()->status)->toBe(PaymentRequest::APPROVED);
+
+        $this->actingAsMember('acme', ['finance.payments.view', 'finance.payments.disburse'], user: $payer);
+        $this->post(raUrl("payment-requests/{$small->id}/disburse"), ['paid_on' => '2026-10-20'])->assertSessionHasNoErrors();
+        expect(raRequest()->status)->toBe(PaymentRequest::DISBURSED);
+    });
+
     it('lets a rejection and a withdrawal stand, and only the right people make them', function () {
         raRules();
         asRole('finance_officer');

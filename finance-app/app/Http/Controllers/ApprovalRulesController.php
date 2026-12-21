@@ -3,11 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Finance\ApprovalLevels;
+use App\Finance\Audit;
 use App\Finance\Money;
 use App\Models\AuditEvent;
 use App\Models\Workspace;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -31,6 +33,7 @@ class ApprovalRulesController extends Controller
                 'enabled' => $workspace->journal_approval ?? false,
                 'threshold' => $major($workspace?->journal_approval_threshold_minor),
             ],
+            'segregation' => Workspace::strictSegregation(),
             'payments' => [
                 'threshold' => $major($workspace?->payment_approval_threshold_minor),
                 'review' => $workspace->payment_review ?? false,
@@ -66,6 +69,7 @@ class ApprovalRulesController extends Controller
                     'by' => $event->actor?->name,
                     'rules' => match ($event->action) {
                         'approval_rules.payments_changed' => 'Payments',
+                        'approval_rules.segregation_changed' => 'Separation of duties',
                         'approval_rules.petty_cash_changed' => 'Petty cash',
                         'approval_rules.budget_changed' => 'Budget control',
                         'approval_rules.budget_approval_changed' => 'Budget approval',
@@ -103,6 +107,23 @@ class ApprovalRulesController extends Controller
         ], $data['levels'] ?? [])));
 
         return back()->with('success', ucfirst($subject).' approvers saved.');
+    }
+
+    /**
+     * Strict separation of duties (RFQ 5.14.05): on closes the cases the always-on rules leave open.
+     */
+    public function segregation(Request $request, Audit $audit): RedirectResponse
+    {
+        $data = $request->validate(['strict' => ['required', 'boolean']]);
+        $workspace = Workspace::current();
+        abort_if($workspace === null, 404);
+        DB::transaction(function () use ($workspace, $data, $audit, $request) {
+            $before = ['strict' => $workspace->strict_segregation];
+            $workspace->forceFill(['strict_segregation' => (bool) $data['strict']])->save();
+            $audit->record('approval_rules.segregation_changed', $workspace, $before, ['strict' => (bool) $data['strict']], $this->user($request));
+        });
+
+        return back()->with('success', 'Separation of duties saved.');
     }
 
     /**

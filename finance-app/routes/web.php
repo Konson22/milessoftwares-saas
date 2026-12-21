@@ -221,6 +221,7 @@ Route::prefix(app(PlatformConfig::class)->path())
             Route::put('budgets/control', [BudgetController::class, 'control'])->name('budgets.control');
             Route::put('budgets/approval', [BudgetController::class, 'approval'])->name('budgets.approval');
             Route::put('reconciliation/adjustment-approval', [BankStatementController::class, 'adjustmentApproval'])->name('reconciliation.adjustment-approval');
+            Route::put('approval-rules/segregation', [ApprovalRulesController::class, 'segregation'])->name('approval-rules.segregation');
             Route::put('petty-cash/settings', [PettyCashController::class, 'limit'])->name('petty-cash.settings');
             Route::put('approval-rules/levels/{subject}', [ApprovalRulesController::class, 'levels'])->whereIn('subject', ApprovalLevels::SUBJECTS)->name('approval-rules.levels');
         });
