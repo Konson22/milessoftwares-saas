@@ -14,8 +14,9 @@ use Illuminate\Validation\ValidationException;
 /**
  * Budget transfers (virements), the usual way: budget moved from one
  * expense account and month of an approved budget in use to another
- * account or month of the same budget, with a reason. Its total never
- * changes. At most what the source month holds, and what the source account
+ * account or month of the same budget, or of another budget of the same
+ * year (cost centre to cost centre, RFQ 5.4.12), with a reason. The
+ * total across the budgets never changes. At most what the source month holds, and what the source account
  * has not spent in the year, less transfers out of it still waiting.
  *
  * While budget approval is on (BudgetApprovals), someone else holding
@@ -33,10 +34,18 @@ class BudgetTransfers
     /**
      * @throws ValidationException
      */
-    public function request(Budget $budget, Account $from, int $fromPeriod, Account $to, int $toPeriod, int $amountMinor, string $reason, User $by): BudgetTransfer
+    public function request(Budget $budget, Account $from, int $fromPeriod, Account $to, int $toPeriod, int $amountMinor, string $reason, User $by, ?Budget $toBudget = null): BudgetTransfer
     {
-        return DB::transaction(function () use ($budget, $from, $fromPeriod, $to, $toPeriod, $amountMinor, $reason, $by) {
+        return DB::transaction(function () use ($budget, $from, $fromPeriod, $to, $toPeriod, $amountMinor, $reason, $by, $toBudget) {
+            $toBudget = $toBudget?->is($budget) ? null : $toBudget;
+            $this->lockBoth($budget->id, $toBudget?->id);
             $locked = $this->inUse($budget);
+            if ($toBudget !== null) {
+                $target = $this->inUse($toBudget);
+                if ($target->fiscal_year_id !== $locked->fiscal_year_id) {
+                    throw ValidationException::withMessages(['to_budget_id' => 'Budget moves between budgets of the same year.']);
+                }
+            }
             $periods = $locked->year->periods()->count();
             if ($from->type !== AccountType::Expense || $to->type !== AccountType::Expense) {
                 throw ValidationException::withMessages(['from_account_id' => 'Budget moves between expense accounts.']);
@@ -44,7 +53,7 @@ class BudgetTransfers
             if ($fromPeriod < 1 || $fromPeriod > $periods || $toPeriod < 1 || $toPeriod > $periods) {
                 throw ValidationException::withMessages(['from_period' => 'Choose months of the budget\'s year.']);
             }
-            if ($from->is($to) && $fromPeriod === $toPeriod) {
+            if ($toBudget === null && $from->is($to) && $fromPeriod === $toPeriod) {
                 throw ValidationException::withMessages(['to_account_id' => 'Move it to another account or month.']);
             }
             if ($amountMinor <= 0) {
@@ -53,6 +62,7 @@ class BudgetTransfers
 
             $transfer = BudgetTransfer::query()->create([
                 'budget_id' => $locked->id,
+                'to_budget_id' => $toBudget?->id,
                 'from_account_id' => $from->id,
                 'from_period' => $fromPeriod,
                 'to_account_id' => $to->id,
@@ -78,7 +88,11 @@ class BudgetTransfers
     {
         return DB::transaction(function () use ($transfer, $by, $note) {
             $locked = $this->waiting($transfer, $by);
+            $this->lockBoth($locked->budget_id, $locked->to_budget_id);
             $budget = $this->inUse($locked->budget);
+            if ($locked->to_budget_id !== null) {
+                $this->inUse(Budget::query()->findOrFail($locked->to_budget_id));
+            }
             $this->assertAvailable($budget, $locked);
 
             return $this->apply($budget, $locked, $by, $note);
@@ -101,10 +115,18 @@ class BudgetTransfers
 
     private function apply(Budget $budget, BudgetTransfer $transfer, User $by, ?string $note): BudgetTransfer
     {
-        $this->move($budget, $transfer->from_account_id, $transfer->from_period, -$transfer->amount_minor);
-        $this->move($budget, $transfer->to_account_id, $transfer->to_period, $transfer->amount_minor);
+        $target = $transfer->to_budget_id === null ? $budget : Budget::query()->findOrFail($transfer->to_budget_id);
+        // Both budgets' lines are locked in one order, so two transfers the other way round cannot deadlock.
+        $moves = [[$budget, $transfer->from_account_id, $transfer->from_period, -$transfer->amount_minor], [$target, $transfer->to_account_id, $transfer->to_period, $transfer->amount_minor]];
+        usort($moves, fn (array $a, array $b) => $a[0]->id <=> $b[0]->id);
+        foreach ($moves as [$moved, $accountId, $period, $delta]) {
+            $this->move($moved, $accountId, $period, $delta);
+        }
         $transfer->forceFill(['status' => BudgetTransfer::APPLIED, 'decided_by' => $by->id, 'decided_at' => now(), 'decision_note' => $note])->save();
         $this->audit->record('budget.transfer_applied', $budget, null, $this->terms($transfer), $by);
+        if ($target->id !== $budget->id) {
+            $this->audit->record('budget.transfer_received', $target, null, $this->terms($transfer), $by);
+        }
 
         return $transfer;
     }
@@ -118,6 +140,12 @@ class BudgetTransfers
             $amount === 0 => $line->delete(),
             default => $line->forceFill(['amount_minor' => $amount])->save(),
         };
+    }
+
+    /** Locks the budgets a transfer touches in one order, whichever way it runs. */
+    private function lockBoth(string $fromId, ?string $toId): void
+    {
+        Budget::query()->whereIn('id', array_filter([$fromId, $toId]))->orderBy('id')->lockForUpdate()->get();
     }
 
     /**
@@ -193,6 +221,7 @@ class BudgetTransfers
     private function terms(BudgetTransfer $transfer): array
     {
         return [
+            'to_budget_id' => $transfer->to_budget_id,
             'from_account_id' => $transfer->from_account_id,
             'from_period' => $transfer->from_period,
             'to_account_id' => $transfer->to_account_id,

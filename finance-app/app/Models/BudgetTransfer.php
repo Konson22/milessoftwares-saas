@@ -14,7 +14,8 @@ use Miles\PlatformClient\Tenancy\BelongsToTenant;
  *
  * @property string $id
  * @property string $organization_id
- * @property string $budget_id
+ * @property string $budget_id the budget the money leaves
+ * @property string|null $to_budget_id the budget it goes to, when another one (null: the same)
  * @property string $from_account_id
  * @property int $from_period
  * @property string $to_account_id

@@ -208,3 +208,49 @@ it('counts bills held for approval as committed, without counting a bill twice w
         ->where('expenses.0.committedMinor', 0)
         ->where('expenses.0.availableMinor', 30_00));
 });
+
+it('moves budget from one cost centre\'s budget to another\'s, approved by someone else, the total unchanged', function () {
+    [$juba, $wau] = $this->asTenant('acme', fn () => [
+        DimensionValue::query()->create(['kind' => DimensionValue::COST_CENTRE, 'code' => 'JUBA', 'name' => 'Juba', 'active' => true]),
+        DimensionValue::query()->create(['kind' => DimensionValue::COST_CENTRE, 'code' => 'WAU', 'name' => 'Wau', 'active' => true]),
+    ]);
+    $from = bvBudget('Juba', [3 => 100_00], ['cost_centre_id' => $juba->id]);
+    $to = bvBudget('Wau', [3 => 40_00], ['cost_centre_id' => $wau->id]);
+    $move = fn (string $amount, array $extra = []) => $this->post(bvUrl("budgets/{$from->id}/transfers"), $extra + [
+        'from_account_id' => bvAccount('6900'), 'from_period' => 3, 'to_account_id' => bvAccount('6900'), 'to_period' => 3,
+        'to_budget_id' => $to->id, 'amount' => $amount, 'reason' => 'Wau clinic needs more',
+    ]);
+    $amount = fn (Budget $budget) => $this->asTenant('acme', fn () => (int) BudgetLine::query()->where('budget_id', $budget->id)->sum('amount_minor'));
+
+    bvAs('system_administrator');
+    $this->put(bvUrl('budgets/approval'), ['budget_approval' => '1'])->assertSessionHasNoErrors();
+    bvAs('finance_manager');
+    $move('150')->assertSessionHasErrors('amount'); // only 100 is budgeted in Juba
+    $move('25')->assertSessionHasNoErrors();
+    $transfer = $this->asTenant('acme', fn () => BudgetTransfer::query()->where('status', 'pending')->sole());
+    expect($transfer->to_budget_id)->toBe($to->id)
+        ->and([$amount($from), $amount($to)])->toBe([100_00, 40_00]); // nothing moves until it is approved
+
+    $this->post(bvUrl("budget-transfers/{$transfer->id}/approve"))->assertSessionHasErrors('transfer'); // not by the requester
+    $this->people['finance_manager'] = $this->platformUser(['name' => 'Second manager', 'email' => 'second@acme.test']);
+    bvAs('finance_manager');
+    $this->post(bvUrl("budget-transfers/{$transfer->id}/approve"))->assertSessionHasNoErrors();
+
+    expect([$amount($from), $amount($to)])->toBe([75_00, 65_00])
+        ->and($this->asTenant('acme', fn () => AuditEvent::query()->whereIn('action', ['budget.transfer_applied', 'budget.transfer_received'])->count()))->toBe(2);
+    // Both budgets list it.
+    $this->get(bvUrl("budgets/{$to->id}"))->assertInertia(fn (Assert $page) => $page->has('transfers', 1)->where('transfers.0.otherBudget.direction', 'from')->where('transfers.0.otherBudget.name', 'Juba'));
+    $this->get(bvUrl("budgets/{$from->id}"))->assertInertia(fn (Assert $page) => $page->where('transfers.0.otherBudget.direction', 'to')->has('otherBudgets', 1));
+});
+
+it('refuses a transfer to a budget of another year or one that is not in use', function () {
+    $from = bvBudget('Juba', [3 => 100_00]);
+    $other = $this->asTenant('acme', fn () => Budget::query()->create(['fiscal_year_id' => FiscalYear::query()->sole()->id, 'name' => 'Draft', 'status' => Budget::DRAFT]));
+    bvAs('finance_manager');
+
+    $this->post(bvUrl("budgets/{$from->id}/transfers"), [
+        'from_account_id' => bvAccount('6900'), 'from_period' => 3, 'to_account_id' => bvAccount('6900'), 'to_period' => 4,
+        'to_budget_id' => $other->id, 'amount' => '10', 'reason' => 'Test',
+    ])->assertSessionHasErrors('budget');
+    expect($this->asTenant('acme', fn () => BudgetTransfer::query()->count()))->toBe(0);
+});

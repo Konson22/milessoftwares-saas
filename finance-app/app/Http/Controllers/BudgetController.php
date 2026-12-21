@@ -145,9 +145,10 @@ class BudgetController extends Controller
                 'type' => $account->type->value,
             ]),
             'amounts' => (object) $amounts,
-            'transfers' => BudgetTransfer::query()->with(['fromAccount', 'toAccount', 'requester', 'decider'])->where('budget_id', $budget->id)->orderByDesc('created_at')->get()
+            'transfers' => BudgetTransfer::query()->with(['fromAccount', 'toAccount', 'requester', 'decider'])->where(fn ($query) => $query->where('budget_id', $budget->id)->orWhere('to_budget_id', $budget->id))->orderByDesc('created_at')->get()
                 ->map(fn (BudgetTransfer $transfer) => [
                     'id' => $transfer->id,
+                    'otherBudget' => $transfer->to_budget_id === null ? null : ['direction' => $transfer->budget_id === $budget->id ? 'to' : 'from', 'name' => Budget::query()->find($transfer->budget_id === $budget->id ? $transfer->to_budget_id : $transfer->budget_id)?->name],
                     'from' => $transfer->fromAccount->label(),
                     'fromPeriod' => $transfer->from_period,
                     'to' => $transfer->toAccount->label(),
@@ -163,6 +164,8 @@ class BudgetController extends Controller
                 ]),
             // Budget moves within an approved budget in use (BudgetTransfers).
             'inUse' => Budget::query()->controlling()->whereKey($budget->id)->exists(),
+            // Other budgets of the year the money may go to (cost centre to cost centre).
+            'otherBudgets' => Budget::query()->controlling()->where('fiscal_year_id', $budget->fiscal_year_id)->whereKeyNot($budget->id)->orderBy('name')->get(['id', 'name'])->map(fn (Budget $other) => ['id' => $other->id, 'name' => $other->name]),
         ]);
     }
 
@@ -178,6 +181,7 @@ class BudgetController extends Controller
             'to_period' => ['required', 'integer', 'min:1', 'max:24'],
             'amount' => ['required', 'string'],
             'reason' => ['required', 'string', 'max:500'],
+            'to_budget_id' => ['nullable', 'uuid', $this->ours('budgets')],
         ]);
         $transfer = $transfers->request(
             $budget,
@@ -188,6 +192,7 @@ class BudgetController extends Controller
             $this->amountIn((string) $data['amount'], null),
             trim((string) $data['reason']),
             $this->user($request),
+            ! empty($data['to_budget_id']) ? Budget::query()->findOrFail((string) $data['to_budget_id']) : null,
         );
 
         return back()->with('success', $transfer->status === BudgetTransfer::APPLIED ? 'Budget moved.' : 'Transfer asked for: someone else approves it.');

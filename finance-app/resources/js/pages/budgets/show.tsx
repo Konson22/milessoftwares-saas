@@ -79,12 +79,15 @@ type Props = {
     /** Account id → period number → amount (minor units). */
     amounts: Record<string, Record<string, number>>;
     transfers: Transfer[];
+    /** Other budgets of the year that budget can be moved to. */
+    otherBudgets: { id: string; name: string }[];
     /** Approved, not a forecast and not replaced: budget can be moved in it. */
     inUse: boolean;
 };
 
 type Transfer = {
     id: string;
+    otherBudget: { direction: 'to' | 'from'; name: string | null } | null;
     from: string;
     fromPeriod: number;
     to: string;
@@ -111,6 +114,7 @@ export default function ShowBudget({
     accounts,
     amounts,
     transfers,
+    otherBudgets,
     inUse,
 }: Props) {
     const can = useCan();
@@ -436,6 +440,7 @@ export default function ShowBudget({
             <Transfers
                 budgetId={budget.id}
                 transfers={transfers}
+                otherBudgets={otherBudgets}
                 periods={periods}
                 accounts={accounts.filter(
                     (account) => account.type === 'expense',
@@ -458,12 +463,14 @@ const TRANSFER: Record<Transfer['status'], { label: string; tone: Tone }> = {
 function Transfers({
     budgetId,
     transfers,
+    otherBudgets,
     periods,
     accounts,
     canMove,
 }: {
     budgetId: string;
     transfers: Transfer[];
+    otherBudgets: Props['otherBudgets'];
     periods: Props['periods'];
     accounts: Props['accounts'];
     canMove: boolean;
@@ -533,6 +540,12 @@ function Transfers({
                                     </TableCell>
                                     <TableCell>
                                         {row.to}
+                                        {row.otherBudget?.direction ===
+                                            'to' && (
+                                            <div className="text-xs">
+                                                in {row.otherBudget.name}
+                                            </div>
+                                        )}
                                         <div className="text-xs text-muted-foreground">
                                             {month(row.toPeriod)}
                                         </div>
@@ -670,6 +683,31 @@ function Transfers({
                                         required
                                     />
                                 </Field>
+                                {otherBudgets.length > 0 && (
+                                    <Field
+                                        id="to_budget_id"
+                                        label="To budget (optional)"
+                                        error={errors.to_budget_id}
+                                    >
+                                        <Select
+                                            id="to_budget_id"
+                                            name="to_budget_id"
+                                            defaultValue=""
+                                        >
+                                            <option value="">
+                                                This budget
+                                            </option>
+                                            {otherBudgets.map((other) => (
+                                                <option
+                                                    key={other.id}
+                                                    value={other.id}
+                                                >
+                                                    {other.name}
+                                                </option>
+                                            ))}
+                                        </Select>
+                                    </Field>
+                                )}
                                 {accountSelect(
                                     'to_account_id',
                                     'To account',
