@@ -61,6 +61,7 @@ import { index as approvalRules } from '@/routes/approval-rules';
 import { index as audit } from '@/routes/audit';
 import { index as budgetTemplates } from '@/routes/budget-templates';
 import { index as dataExportIndex } from '@/routes/data-export';
+import { index as exportsIndex } from '@/routes/exports';
 import { index as journalApprovals } from '@/routes/journal-approvals';
 import { index as journals } from '@/routes/journals';
 import { index as paymentRequests } from '@/routes/payment-requests';
@@ -226,6 +227,12 @@ export const navigation: NavGroup[] = [
                     'finance.approvals.view',
                     'finance.approvals.configure',
                 ],
+            },
+            {
+                title: 'Exports',
+                href: exportsIndex(),
+                icon: History,
+                permission: ['finance.reports.view', 'finance.data.export'],
             },
             {
                 title: 'Export all data',

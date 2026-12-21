@@ -1,6 +1,7 @@
 <?php
 
 use App\Finance\Advances;
+use App\Finance\ExportJobs;
 use App\Finance\PaymentRuns;
 use App\Finance\RecurringJournals;
 use App\Models\PaymentRun;
@@ -61,3 +62,9 @@ Artisan::command('finance:payment-runs', function (PaymentRuns $runs, CurrentTen
     }
 })->purpose('Raise the payment requests of the payment runs that are due');
 Schedule::command('finance:payment-runs')->dailyAt('06:00')->withoutOverlapping();
+
+// Remove large exports a week after they were built (RFQ 6.4.06-08).
+Artisan::command('finance:purge-exports', function (ExportJobs $exports) {
+    $this->info($exports->purgeExpired().' exports removed.');
+})->purpose('Remove the large exports that have passed their week');
+Schedule::command('finance:purge-exports')->dailyAt('03:00')->withoutOverlapping();

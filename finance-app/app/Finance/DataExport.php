@@ -26,7 +26,7 @@ class DataExport
     public const FORMAT_VERSION = 1;
 
     /** Platform bookkeeping, not the organization's data. */
-    private const SKIP = ['platform_provisioned_tenants'];
+    private const SKIP = ['platform_provisioned_tenants', 'export_jobs'];
 
     /**
      * @return string path of a temporary zip file; the caller deletes it
@@ -83,6 +83,7 @@ class DataExport
             $documents[] = ['id' => $attachment->id, 'file' => $entry, 'sha256' => $attachment->sha256, 'size' => $attachment->size];
         }
 
+        $zip->addFromString('README.txt', self::readme($organizationId));
         $zip->addFromString('manifest.json', json_encode([
             'format_version' => self::FORMAT_VERSION,
             'product' => 'finance',
@@ -98,6 +99,23 @@ class DataExport
         }
 
         return $path;
+    }
+
+    /** What a person opening the zip needs to know (the full guide is docs/exit-data-handover.md). */
+    private static function readme(string $organizationId): string
+    {
+        return implode("\n", [
+            'Miles Finance: complete export of the books of organization '.$organizationId,
+            'Generated '.now()->toIso8601String().', format version '.self::FORMAT_VERSION.'.',
+            '',
+            'data/*.csv      one file per record type; the first row names the columns. Amounts are whole minor units',
+            '                (cents, or the currency\'s smallest unit): 12345 is 123.45 in a currency with two decimals.',
+            'documents/      the supporting documents, named <attachment id>-<original name>.',
+            'manifest.json   row counts and SHA-256 checksums of every file, to verify the copy is complete and unaltered.',
+            '',
+            'Not included: passwords, platform credentials, and the payroll (pay is confidential; payroll has its own export).',
+            'Journals are append-only: a correction is a reversing journal, so the files hold the full history.',
+        ])."\n";
     }
 
     /**

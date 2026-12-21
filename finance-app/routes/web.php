@@ -26,6 +26,7 @@ use App\Http\Controllers\BudgetTemplateController;
 use App\Http\Controllers\CurrencyController;
 use App\Http\Controllers\CustomerPaymentController;
 use App\Http\Controllers\DataExportController;
+use App\Http\Controllers\ExportController;
 use App\Http\Controllers\DelegationController;
 use App\Http\Controllers\DepreciationController;
 use App\Http\Controllers\DimensionController;
@@ -146,6 +147,13 @@ Route::prefix(app(PlatformConfig::class)->path())
                 Route::post('settings/rules', [PayrollSettingsController::class, 'storeRule'])->name('settings.rules.store');
             });
         });
+
+        // Large exports built after the response (App\Finance\ExportJobs): a member sees and downloads their own.
+        Route::middleware(RequireAnyPermission::class.':finance.reports.view,finance.data.export')->group(function () {
+            Route::get('exports', [ExportController::class, 'index'])->name('exports.index');
+            Route::get('exports/{job}/download', [ExportController::class, 'download'])->whereUuid('job')->name('exports.download');
+        });
+        Route::post('exports/full', [ExportController::class, 'full'])->middleware(['can:finance.data.export', 'throttle:3,60'])->name('exports.full');
 
         // The complete export: a separate permission, a few downloads an hour.
         Route::middleware('can:finance.data.export')->group(function () {

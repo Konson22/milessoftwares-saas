@@ -7,6 +7,9 @@
     body { font-family: DejaVu Sans, sans-serif; font-size: 9px; color: #111; }
     h1 { font-size: 15px; margin: 0 0 2px; }
     .org { font-size: 11px; font-weight: bold; }
+    .head { width: 100%; margin-bottom: 6px; border-collapse: collapse; }
+    .head td { border: 0; padding: 0; vertical-align: middle; }
+    .logo { max-height: 44px; max-width: 160px; }
     .meta { color: #555; margin-bottom: 8px; }
     table { width: 100%; border-collapse: collapse; }
     thead { display: table-header-group; }
@@ -24,7 +27,7 @@
 <script type="text/php">
     $pdf->page_text($pdf->get_width() - 80, $pdf->get_height() - 28, "Page {PAGE_NUM} of {PAGE_COUNT}", $fontMetrics->get_font("DejaVu Sans"), 8, [0.4, 0.4, 0.4]);
 </script>
-<div class="org">{{ $organization }}</div>
+<table class="head"><tr>@if($logo)<td style="width: 170px"><img class="logo" src="{{ $logo }}"></td>@endif<td><div class="org">{{ $organization }}</div></td><td style="text-align: right; color: #555">@if($part){{ $part }}@endif</td></tr></table>
 <h1>{{ $title }}</h1>
 <div class="meta">Currency: {{ $currency }}@if($filters !== '') &nbsp;·&nbsp; {{ $filters }}@endif</div>
 <table>
@@ -35,7 +38,7 @@
     @endforeach
     </tbody>
 </table>
-@if($truncated)<div class="warn">Only the first {{ number_format($limit) }} rows are shown. The Excel export has every row.</div>@endif
+@if($truncated)<div class="warn">Only the first {{ number_format($limit) }} rows are included. The Excel export has every row.</div>@endif
 <div class="sign"><span>Prepared by</span><span>Approved by</span></div>
 </body>
 </html>
