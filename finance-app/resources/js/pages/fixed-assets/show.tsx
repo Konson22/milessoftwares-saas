@@ -408,7 +408,7 @@ export default function ShowFixedAsset({
                                                     </option>
                                                 </Select>
                                             </Field>
-                                            <div className="grid grid-cols-2 gap-3">
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                                 <Field
                                                     id="adjusted_on"
                                                     label="Date"
@@ -474,7 +474,7 @@ export default function ShowFixedAsset({
                                 >
                                     {({ errors, processing }) => (
                                         <>
-                                            <div className="grid grid-cols-2 gap-3">
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                                 {(
                                                     [
                                                         'tag',
@@ -603,7 +603,7 @@ export default function ShowFixedAsset({
                                 >
                                     {({ errors, processing }) => (
                                         <>
-                                            <div className="grid grid-cols-2 gap-3">
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                                 <Field
                                                     id="disposed_on"
                                                     label="Date"

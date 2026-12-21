@@ -219,7 +219,7 @@ export function LinesEditor({
                                     ))}
                                 </Select>
                                 {dimensioned && (
-                                    <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                                    <div className="mt-1.5 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                                         {shownDimensions.map((dimension) => {
                                             const options = dimension.options;
                                             const required = accounts

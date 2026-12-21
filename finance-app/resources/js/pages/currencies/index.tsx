@@ -180,7 +180,7 @@ export default function Currencies({
                                 >
                                     {({ errors, processing }) => (
                                         <>
-                                            <div className="grid grid-cols-2 gap-3">
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                                 <Field
                                                     id="currency"
                                                     label="Currency"
