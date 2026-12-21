@@ -191,6 +191,22 @@ export default function NewPaymentRequest({
                                             {errors.corrects}
                                         </p>
                                     )}
+                                    {errors.duplicate && (
+                                        <div
+                                            role="alert"
+                                            className="grid gap-2 border border-destructive p-2 text-xs text-destructive"
+                                        >
+                                            <p>{errors.duplicate}</p>
+                                            <label className="flex items-center gap-2">
+                                                <input
+                                                    type="checkbox"
+                                                    name="confirm_duplicate"
+                                                    value="1"
+                                                />
+                                                This is not a duplicate
+                                            </label>
+                                        </div>
+                                    )}
                                     {kind === 'supplier' && supplierId && (
                                         <input
                                             type="hidden"

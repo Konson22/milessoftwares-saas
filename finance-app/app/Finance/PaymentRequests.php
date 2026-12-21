@@ -15,6 +15,7 @@ use App\Models\PettyCashVoucher;
 use App\Models\ProjectSpendingRequest;
 use App\Models\StaffMember;
 use App\Models\Supplier;
+use App\Models\SupplierPayment;
 use App\Models\TaxReturn;
 use App\Models\User;
 use App\Models\WithholdingRate;
@@ -147,6 +148,10 @@ class PaymentRequests
         if ($kind === PaymentRequest::SUPPLIER) {
             $this->checkBills($supplier, $amountMinor, $allocations);
         }
+        $duplicates = $kind === PaymentRequest::SUPPLIER ? $this->possibleDuplicates($supplier, $amountMinor, $payOn, $extra['reference'] ?? null, $extra['corrects'] ?? null) : [];
+        if ($duplicates !== [] && ! ($extra['confirm_duplicate'] ?? false)) {
+            throw ValidationException::withMessages(['duplicate' => 'This looks like a payment already made or requested to '.$supplier->name.': '.implode('; ', $duplicates).'. Add the payment reference, or confirm it is not a duplicate.']);
+        }
         $withholding = $kind === PaymentRequest::SUPPLIER ? ($extra['withholding'] ?? null) : null;
         if ($withholding !== null) {
             Withholding::check($withholding, $extra['currency'] ?? $from->currency, $payOn);
@@ -176,7 +181,7 @@ class PaymentRequests
             'reference' => $extra['reference'] ?? null,
             'rate' => $rate,
             'received_minor' => $extra['received_minor'] ?? null,
-        ] + ($kind === PaymentRequest::ADVANCE ? ['liquidate_by' => $extra['liquidate_by'] ?? null] : []) + ($withholding === null ? [] : ['withholding_rate_id' => $withholding->id]) + ($overBudget === [] ? [] : ['over_budget' => $overBudget]), $needed || $overBudget !== [], [
+        ] + ($duplicates === [] ? [] : ['duplicate_confirmed' => $duplicates]) + ($kind === PaymentRequest::ADVANCE ? ['liquidate_by' => $extra['liquidate_by'] ?? null] : []) + ($withholding === null ? [] : ['withholding_rate_id' => $withholding->id]) + ($overBudget === [] ? [] : ['over_budget' => $overBudget]), $needed || $overBudget !== [], [
             'payee' => $extra['payee'] ?? $supplier?->name,
             'other_account_id' => ($extra['other_account'] ?? null)?->id,
             'supplier_id' => $supplier?->id,
@@ -185,6 +190,37 @@ class PaymentRequests
             'corrects_id' => ($extra['corrects'] ?? null)?->id,
             'staff_member_id' => ($extra['staff'] ?? null)?->id,
         ]);
+    }
+
+    /** Days either side of the date within which the same amount to the same supplier looks like the same payment. */
+    public const DUPLICATE_DAYS = 7;
+
+    /**
+     * Payments or open requests to this supplier for the same amount on or near the same day, when the
+     * payment has no reference to tell them apart (RFQ 5.14.16). With a reference, Payables refuses an exact repeat.
+     *
+     * @return list<string> a line for each, to show the person
+     */
+    private function possibleDuplicates(?Supplier $supplier, int $amountMinor, CarbonImmutable $payOn, ?string $reference, ?PaymentRequest $corrects): array
+    {
+        if ($supplier === null || ($reference !== null && trim($reference) !== '')) {
+            return [];
+        }
+        $from = $payOn->subDays(self::DUPLICATE_DAYS)->toDateString();
+        $to = $payOn->addDays(self::DUPLICATE_DAYS)->toDateString();
+        $found = [];
+        foreach (PaymentRequest::query()->where('supplier_id', $supplier->id)->where('kind', PaymentRequest::SUPPLIER)->where('amount_minor', $amountMinor)
+            ->whereNotIn('status', [PaymentRequest::REJECTED, PaymentRequest::WITHDRAWN, PaymentRequest::RETURNED])
+            ->when($corrects !== null, fn ($query) => $query->whereKeyNot($corrects->id))
+            ->whereDate('pay_on', '>=', $from)->whereDate('pay_on', '<=', $to)->get(['number', 'pay_on']) as $other) {
+            $found[] = "request {$other->number} for {$other->pay_on->toDateString()}";
+        }
+        foreach (SupplierPayment::query()->where('supplier_id', $supplier->id)->where('amount_minor', $amountMinor)
+            ->whereDate('paid_on', '>=', $from)->whereDate('paid_on', '<=', $to)->get(['number', 'paid_on']) as $other) {
+            $found[] = "payment {$other->number} on {$other->paid_on->toDateString()}";
+        }
+
+        return $found;
     }
 
     /**

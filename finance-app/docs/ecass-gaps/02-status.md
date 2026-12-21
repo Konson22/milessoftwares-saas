@@ -13,3 +13,5 @@ Baseline 419 passed / 3 skipped. Now 430 passed / 4 skipped (the new skip is Pos
 | Priority 2 and 3, ops docs | not started | | | |
 
 Deviation recorded for P1.1: the brief says reject a run if any active employee's allocations do not total 100%. People with *no* allocation lines stay untagged (an existing, tested behaviour: "leaves the rest untagged"); people with lines that do not total 100% are rejected. Say the word if you want zero-line people rejected too.
+
+| 5.14.16 duplicate detection | Done: same supplier + amount within 7 days with no reference needs an explicit "not a duplicate" confirmation (kept on the request). Does not cover other kinds (expense, advance) or bills. | commit `5.14.16` | `DuplicatePaymentTest` (4) | Raise a supplier payment of 75 twice with no reference: second is refused until confirmed. |

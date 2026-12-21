@@ -133,6 +133,7 @@ class PaymentRequestController extends Controller
             'received' => ['nullable', 'string', Money::rule()],
             'cost_centre_id' => ['nullable', 'uuid', $this->ours('dimension_values')->where('kind', DimensionValue::COST_CENTRE)],
             'project_id' => ['nullable', 'uuid', $this->ours('dimension_values')->where('kind', DimensionValue::PROJECT)],
+            'confirm_duplicate' => ['nullable', 'boolean'],
             'corrects' => ['nullable', 'uuid', $this->ours('payment_requests')],
         ]);
 
@@ -140,6 +141,7 @@ class PaymentRequestController extends Controller
         $kind = (string) $data['kind'];
         $extra = [
             'corrects' => isset($data['corrects']) ? PaymentRequest::query()->findOrFail((string) $data['corrects']) : null,
+            'confirm_duplicate' => (bool) ($data['confirm_duplicate'] ?? false),
             'reference' => $data['reference'] ?? null,
             'rate' => ($data['rate'] ?? '') === '' ? null : Currencies::normalize((string) $data['rate']),
         ];
