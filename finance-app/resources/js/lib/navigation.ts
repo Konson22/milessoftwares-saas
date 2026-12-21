@@ -77,6 +77,7 @@ import {
     cashFlow,
     cashForecast,
     changesInEquity,
+    schedules,
     exchange,
     cashbook,
     generalLedger,
@@ -463,6 +464,12 @@ export const navigation: NavGroup[] = [
                 icon: Coins,
                 permission: 'finance.reports.view',
                 feature: 'multicurrency',
+            },
+            {
+                title: 'Notes and schedules',
+                href: schedules(),
+                icon: BookOpenText,
+                permission: 'finance.reports.view',
             },
             {
                 title: 'Changes in equity',

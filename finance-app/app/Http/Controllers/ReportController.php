@@ -153,6 +153,33 @@ class ReportController extends Controller
         return Inertia::render('reports/changes-in-equity', ['from' => $from->toDateString(), 'to' => $to->toDateString()] + $report);
     }
 
+    public function schedules(Request $request, Statements $statements): Response|StreamedResponse
+    {
+        [$from, $to] = $this->period($request, CarbonImmutable::today()->startOfYear());
+        $report = $statements->schedules($from, $to);
+
+        if ($this->export($request, ['schedules'])) {
+            $rows = [];
+            foreach ($report['balance'] as $section) {
+                foreach ($section['rows'] as $row) {
+                    $rows[] = ['section' => $section['title'], 'code' => $row['code'], 'name' => $row['name'], 'firstMinor' => $row['openingMinor'], 'secondMinor' => $row['closingMinor']];
+                }
+            }
+            foreach ($report['period'] as $section) {
+                foreach ($section['rows'] as $row) {
+                    $rows[] = ['section' => $section['title'], 'code' => $row['code'], 'name' => $row['name'], 'firstMinor' => $row['previousMinor'], 'secondMinor' => $row['currentMinor']];
+                }
+            }
+
+            // Assets, liabilities, equity: opening then closing. Income and expenditure: previous period then this one.
+            return XlsxExport::download("schedules-{$from->toDateString()}-{$to->toDateString()}", [
+                'Section' => 'section', 'Code' => 'code', 'Account' => 'name', 'Opening / previous period' => 'firstMinor', 'Closing / this period' => 'secondMinor',
+            ], $rows);
+        }
+
+        return Inertia::render('reports/schedules', ['from' => $from->toDateString(), 'to' => $to->toDateString()] + $report);
+    }
+
     public function cashForecast(Request $request, CashForecast $forecast): Response|StreamedResponse
     {
         $weeks = (int) ($request->validate(['weeks' => ['nullable', 'integer', 'between:4,26']])['weeks'] ?? CashForecast::DEFAULT_WEEKS);

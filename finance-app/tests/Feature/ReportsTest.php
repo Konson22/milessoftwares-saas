@@ -328,6 +328,32 @@ it('shows how equity moved: opening, the surplus, other movements and closing ag
     $this->get(reportUrl('reports/changes-in-equity'))->assertForbidden();
 });
 
+it('lists the accounts behind the statements, this period against the one before', function () {
+    entry('2026-09-30', '1010', '3000', '1000', 'Capital');
+    entry('2026-09-10', '6000', '1010', '40', 'Rent last month');
+    entry('2026-10-06', '1010', '4000', '300', 'Sales');
+    entry('2026-10-07', '6000', '1010', '100', 'Rent');
+
+    $this->get(reportUrl('reports/schedules?from=2026-10-01&to=2026-10-31'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('reports/schedules')
+            ->where('balance.0.key', 'assets')
+            ->where('balance.0.rows.0.code', '1010')
+            ->where('balance.0.rows.0.openingMinor', 96000)
+            ->where('balance.0.rows.0.movementMinor', 20000)
+            ->where('balance.0.rows.0.closingMinor', 116000)
+            ->where('period.1.key', 'expenses')
+            ->where('period.1.rows.0.currentMinor', 10000)
+            ->where('period.1.rows.0.previousMinor', 4000));
+
+    expect(xlsxText($this->get(reportUrl('reports/schedules?from=2026-10-01&to=2026-10-31&export=schedules'))->streamedContent()))
+        ->toContain('Expenditure')->toContain('1160');
+
+    $this->actingAsMember('acme', ['finance.journals.view']);
+    $this->get(reportUrl('reports/schedules'))->assertForbidden();
+});
+
 it('exports any Excel report as a PDF from the same route and permission', function () {
     entry('2026-10-01', '1010', '3000', '1000', 'Capital');
 

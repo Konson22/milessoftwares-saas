@@ -199,6 +199,51 @@ class Statements
     }
 
     /**
+     * Supporting schedules for the statements: every account behind each balance sheet line
+     * (opening, closing, movement) and behind income and expenditure (this period against the
+     * period of the same length just before). Built from the same figures as the statements.
+     * Narrative notes (accounting policies, related parties, commitments) are the accountant's.
+     *
+     * @return array{balance: list<array{key: string, title: string, rows: list<array{code: string, name: string, openingMinor: int, closingMinor: int, movementMinor: int}>}>, period: list<array{key: string, title: string, rows: list<array{code: string, name: string, currentMinor: int, previousMinor: int}>}>}
+     */
+    public function schedules(CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $open = $this->balanceSheet($from->subDay());
+        $close = $this->balanceSheet($to);
+        $days = (int) $from->diffInDays($to) + 1;
+        $current = $this->profitAndLoss($from, $to);
+        $previous = $this->profitAndLoss($from->subDays($days), $from->subDay());
+
+        $balance = [];
+        foreach (['assets' => 'Assets', 'liabilities' => 'Liabilities', 'equity' => 'Equity'] as $key => $title) {
+            $rows = [];
+            foreach (['openingMinor' => $open[$key], 'closingMinor' => $close[$key]] as $field => $sheet) {
+                foreach ($sheet as $row) {
+                    $rows[$row['code']] ??= ['code' => $row['code'], 'name' => $row['name'], 'openingMinor' => 0, 'closingMinor' => 0];
+                    $rows[$row['code']][$field] = $row['amountMinor'];
+                }
+            }
+            ksort($rows, SORT_NATURAL);
+            $balance[] = ['key' => $key, 'title' => $title, 'rows' => array_values(array_map(fn (array $row) => $row + ['movementMinor' => $row['closingMinor'] - $row['openingMinor']], $rows))];
+        }
+
+        $period = [];
+        foreach (['revenue' => 'Income', 'expenses' => 'Expenditure'] as $key => $title) {
+            $rows = [];
+            foreach (['currentMinor' => $current[$key], 'previousMinor' => $previous[$key]] as $field => $section) {
+                foreach ($section as $row) {
+                    $rows[$row['code']] ??= ['code' => $row['code'], 'name' => $row['name'], 'currentMinor' => 0, 'previousMinor' => 0];
+                    $rows[$row['code']][$field] = $row['amountMinor'];
+                }
+            }
+            ksort($rows, SORT_NATURAL);
+            $period[] = ['key' => $key, 'title' => $title, 'rows' => array_values($rows)];
+        }
+
+        return ['balance' => $balance, 'period' => $period];
+    }
+
+    /**
      * A statement next to the same statement for another period: each
      * section's rows (every account in either) get compareMinor, and the
      * other period's totals are under "compare".
