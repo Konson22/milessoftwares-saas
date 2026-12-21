@@ -1,6 +1,8 @@
 import { Form, Head, Link } from '@inertiajs/react';
 import { Fragment } from 'react';
 import { Amount } from '@/components/amount';
+import { AssetLog } from '@/components/asset-log';
+import type { AssetEventRow } from '@/components/asset-log';
 import { Field, Select } from '@/components/field';
 import { PageHeader } from '@miles/ui/components/page-header';
 import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
@@ -68,6 +70,7 @@ type Props = {
         reason: string;
         journal: { id: string; number: string } | null;
     }[];
+    events: AssetEventRow[];
     dimensions: {
         kind: string;
         label: string;
@@ -134,6 +137,7 @@ export default function ShowFixedAsset({
     asset,
     schedule,
     adjustments,
+    events,
     dimensions,
     banks,
     today,
@@ -670,6 +674,13 @@ export default function ShowFixedAsset({
                     )}
                 </div>
             </div>
+
+            <AssetLog
+                assetId={asset.id}
+                events={events}
+                today={today}
+                canManage={manage && !asset.disposedOn}
+            />
 
             {adjustments.length > 0 && (
                 <Panel className="mt-3">

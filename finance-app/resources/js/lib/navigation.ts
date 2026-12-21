@@ -48,7 +48,10 @@ import { index as assetCategories } from '@/routes/asset-categories';
 import { index as banking } from '@/routes/banking';
 import { index as billApprovals } from '@/routes/bill-approvals';
 import { index as bills } from '@/routes/bills';
-import { index as purchaseOrders } from '@/routes/purchase-orders';
+import {
+    index as purchaseOrders,
+    raised as raisedOrders,
+} from '@/routes/purchase-orders';
 import { index as budgets } from '@/routes/budgets';
 import { index as currencies } from '@/routes/currencies';
 import { index as customerPayments } from '@/routes/customer-payments';
@@ -285,6 +288,12 @@ export const navigation: NavGroup[] = [
             {
                 title: 'Purchase orders',
                 href: purchaseOrders(),
+                icon: ClipboardList,
+                permission: 'finance.payables.view',
+            },
+            {
+                title: 'Orders raised here',
+                href: raisedOrders(),
                 icon: ClipboardList,
                 permission: 'finance.payables.view',
             },

@@ -158,6 +158,16 @@ class FixedAsset extends Model
     }
 
     /**
+     * Maintenance and verification log, oldest first.
+     *
+     * @return HasMany<AssetEvent, $this>
+     */
+    public function events(): HasMany
+    {
+        return $this->hasMany(AssetEvent::class)->orderBy('event_on')->orderBy('created_at');
+    }
+
+    /**
      * @return BelongsTo<DimensionValue, $this>
      */
     public function costCentre(): BelongsTo

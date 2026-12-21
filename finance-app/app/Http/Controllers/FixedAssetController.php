@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Finance\AssetLog;
 use App\Finance\FixedAssets;
 use App\Finance\Money;
 use App\Models\Account;
 use App\Models\AssetAdjustment;
 use App\Models\AssetCategory;
+use App\Models\AssetEvent;
 use App\Models\Bill;
 use App\Models\DimensionValue;
 use App\Models\FixedAsset;
@@ -104,7 +106,7 @@ class FixedAssetController extends Controller
 
     public function show(FixedAsset $asset, FixedAssets $assets): Response
     {
-        $asset->load(['category.assetAccount', 'category.accumulatedAccount', 'category.expenseAccount', 'acquisitionJournal', 'bill', 'adjustments.journal', 'costCentre', 'project', 'grant']);
+        $asset->load(['category.assetAccount', 'category.accumulatedAccount', 'category.expenseAccount', 'acquisitionJournal', 'bill', 'adjustments.journal', 'events', 'costCentre', 'project', 'grant']);
         $accumulated = $asset->accumulated();
         $names = DimensionValue::query()->whereIn('id', $asset->adjustments->flatMap(fn (AssetAdjustment $adjustment) => [...array_values($adjustment->before ?? []), ...array_values($adjustment->after ?? [])])->filter()->all())
             ->get()->mapWithKeys(fn (DimensionValue $value) => [$value->id => $value->label()]);
@@ -168,10 +170,50 @@ class FixedAssetController extends Controller
                 'reason' => $adjustment->reason,
                 'journal' => $adjustment->journal === null ? null : ['id' => $adjustment->journal->id, 'number' => $adjustment->journal->number],
             ]),
+            'events' => $asset->events->reverse()->values()->map(fn (AssetEvent $event) => [
+                'id' => $event->id,
+                'kind' => $event->kind,
+                'on' => $event->event_on->toDateString(),
+                'summary' => $event->summary,
+                'byWhom' => $event->by_whom,
+                'costMinor' => $event->cost_minor,
+                'nextDueOn' => $event->next_due_on?->toDateString(),
+                'outcome' => $event->outcome,
+                'foundLocation' => $event->found_location,
+            ]),
             'dimensions' => array_values(array_filter($this->dimensionOptions(), fn (array $kind) => in_array($kind['kind'], self::DIMENSIONS, true))),
             'banks' => $this->accountOptions(bank: true),
             'today' => CarbonImmutable::today()->toDateString(),
         ]);
+    }
+
+    /** A maintenance job or a physical verification, added to the asset's log. */
+    public function log(Request $request, FixedAsset $asset, AssetLog $log): RedirectResponse
+    {
+        $data = $request->validate([
+            'kind' => ['required', Rule::in(AssetEvent::KINDS)],
+            'event_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'summary' => ['required', 'string', 'max:1000'],
+            'by_whom' => ['nullable', 'string', 'max:255'],
+            'cost' => ['nullable', 'string', Money::rule()],
+            'next_due_on' => ['nullable', 'date_format:Y-m-d'],
+            'outcome' => ['nullable', Rule::in(AssetEvent::OUTCOMES)],
+            'found_location' => ['nullable', 'string', 'max:255'],
+        ]);
+        $blank = fn (string $field) => ((string) ($data[$field] ?? '')) === '' ? null : trim((string) $data[$field]);
+
+        $log->record($asset, [
+            'kind' => $data['kind'],
+            'event_on' => CarbonImmutable::parse($data['event_on']),
+            'summary' => (string) $data['summary'],
+            'by_whom' => $blank('by_whom'),
+            'cost_minor' => $blank('cost') === null ? null : Money::toMinor((string) $data['cost']),
+            'next_due_on' => $blank('next_due_on') === null ? null : CarbonImmutable::parse($data['next_due_on']),
+            'outcome' => $blank('outcome'),
+            'found_location' => $blank('found_location'),
+        ], $this->user($request));
+
+        return back()->with('success', $data['kind'] === AssetEvent::MAINTENANCE ? "Maintenance on {$asset->number} recorded." : "Verification of {$asset->number} recorded.");
     }
 
     public function revalue(Request $request, FixedAsset $asset, FixedAssets $assets): RedirectResponse

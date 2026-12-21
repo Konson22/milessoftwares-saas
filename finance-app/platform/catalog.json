@@ -6,7 +6,7 @@
         "kind": "shared_module",
         "status": "beta"
     },
-    "version": "1.15.0",
+    "version": "1.16.0",
     "permissions": [
         {
             "key": "finance.accounts.view",
@@ -149,6 +149,18 @@
         {
             "key": "finance.bills.manage",
             "name": "Record suppliers and bills (paying them is separate)",
+            "sensitivity": 3,
+            "scopes": ["organization"]
+        },
+        {
+            "key": "finance.purchase_orders.manage",
+            "name": "Prepare purchase orders, record what was received and match bills to them",
+            "sensitivity": 3,
+            "scopes": ["organization"]
+        },
+        {
+            "key": "finance.purchase_orders.approve",
+            "name": "Approve purchase orders prepared by someone else",
             "sensitivity": 3,
             "scopes": ["organization"]
         },
@@ -333,6 +345,7 @@
                 "finance.payments.view",
                 "finance.payments.approve",
                 "finance.bills.approve",
+                "finance.purchase_orders.approve",
                 "finance.accounts.view",
                 "finance.approvals.view",
                 "finance.audit.view"
@@ -389,6 +402,7 @@
                 "finance.journals.reverse",
                 "finance.payables.view",
                 "finance.bills.manage",
+                "finance.purchase_orders.manage",
                 "finance.receivables.view",
                 "finance.receivables.manage",
                 "finance.receipts.record",

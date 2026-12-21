@@ -51,6 +51,7 @@ use App\Http\Controllers\PeriodController;
 use App\Http\Controllers\PettyCashController;
 use App\Http\Controllers\ProjectSpendingController;
 use App\Http\Controllers\PurchaseOrderController;
+use App\Http\Controllers\RaisedOrderController;
 use App\Http\Controllers\RecurringJournalController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SupplierController;
@@ -333,7 +334,16 @@ Route::prefix(app(PlatformConfig::class)->path())
             Route::get('supplier-payments', [SupplierPaymentController::class, 'index'])->name('supplier-payments.index');
             Route::get('suppliers/{supplier}/statement', [SupplierController::class, 'statement'])->whereUuid('supplier')->name('suppliers.statement');
             Route::get('purchase-orders', [PurchaseOrderController::class, 'index'])->name('purchase-orders.index');
+            Route::get('purchase-orders/raised', [RaisedOrderController::class, 'index'])->name('purchase-orders.raised');
         });
+        // Orders raised in Finance (App\Finance\PurchaseOrders): one person prepares, another approves.
+        Route::middleware('can:finance.purchase_orders.manage')->group(function () {
+            Route::post('purchase-orders/raised', [RaisedOrderController::class, 'store'])->name('purchase-orders.store');
+            Route::post('purchase-orders/raised/{order}/cancel', [RaisedOrderController::class, 'cancel'])->whereUuid('order')->name('purchase-orders.cancel');
+            Route::post('purchase-orders/raised/{order}/receive', [RaisedOrderController::class, 'receive'])->whereUuid('order')->name('purchase-orders.receive');
+            Route::post('purchase-orders/raised/{order}/match', [RaisedOrderController::class, 'match'])->whereUuid('order')->name('purchase-orders.match');
+        });
+        Route::post('purchase-orders/raised/{order}/approve', [RaisedOrderController::class, 'approve'])->middleware('can:finance.purchase_orders.approve')->whereUuid('order')->name('purchase-orders.approve');
         Route::middleware('can:finance.bills.manage')->group(function () {
             // Debit notes and amounts on account set against bills (App\Finance\SupplierAccounts).
             Route::post('suppliers/{supplier}/debit-notes', [SupplierController::class, 'debitNote'])->whereUuid('supplier')->name('suppliers.debit-notes.store');
@@ -539,6 +549,7 @@ Route::prefix(app(PlatformConfig::class)->path())
             Route::post('fixed-assets/{asset}/dispose', [FixedAssetController::class, 'dispose'])->whereUuid('asset')->name('fixed-assets.dispose');
             Route::post('fixed-assets/{asset}/revalue', [FixedAssetController::class, 'revalue'])->whereUuid('asset')->name('fixed-assets.revalue');
             Route::post('fixed-assets/{asset}/transfer', [FixedAssetController::class, 'transfer'])->whereUuid('asset')->name('fixed-assets.transfer');
+            Route::post('fixed-assets/{asset}/log', [FixedAssetController::class, 'log'])->whereUuid('asset')->name('fixed-assets.log');
             Route::post('asset-categories', [AssetCategoryController::class, 'store'])->name('asset-categories.store');
             Route::put('asset-categories/{category}', [AssetCategoryController::class, 'update'])->whereUuid('category')->name('asset-categories.update');
             Route::post('depreciation', [DepreciationController::class, 'store'])->name('depreciation.store');

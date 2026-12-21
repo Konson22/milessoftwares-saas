@@ -4,6 +4,8 @@ use App\Finance\FixedAssets;
 use App\Models\Account;
 use App\Models\AssetAdjustment;
 use App\Models\AssetCategory;
+use App\Models\AssetEvent;
+use App\Models\AuditEvent;
 use App\Models\Bill;
 use App\Models\DepreciationRun;
 use App\Models\DimensionValue;
@@ -373,4 +375,41 @@ it('moves an asset and charges its depreciation to its cost centre, project and 
     $move(['location' => 'Wau'])->assertForbidden();
     faRevalue($id, AssetAdjustment::IMPAIRMENT, '2026-01-31', '1')->assertForbidden();
     expect($this->asTenant('acme', fn () => Account::query()->where('code', '6970')->exists()))->toBeFalse();
+});
+
+it('keeps a log of maintenance and physical verification, only ever added to, audited and for asset managers', function () {
+    $tools = faCategory('Tools', 'straight_line', 60);
+    $drill = faPurchase('2026-01-05', '100.00', 'Drill');
+    faRegister(['asset_category_id' => $tools->id, 'name' => 'Generator', 'acquired_on' => '2026-01-05', 'cost' => '100', 'journal_id' => $drill->id])->assertRedirect();
+    $id = faAsset('Generator')->id;
+    $ledger = faBalance('1500');
+
+    $this->post(faUrl("fixed-assets/{$id}/log"), ['kind' => 'maintenance', 'event_on' => '2026-02-01', 'summary' => 'Oil change', 'by_whom' => 'Juba Motors', 'cost' => '35.50', 'next_due_on' => '2026-08-01'])
+        ->assertSessionHasNoErrors();
+    $this->post(faUrl("fixed-assets/{$id}/log"), ['kind' => 'verification', 'event_on' => '2026-03-01', 'summary' => 'Annual count', 'outcome' => 'moved', 'found_location' => 'Wau field office'])
+        ->assertSessionHasNoErrors();
+
+    $events = $this->asTenant('acme', fn () => AssetEvent::query()->where('fixed_asset_id', $id)->orderBy('event_on')->get());
+    expect($events)->toHaveCount(2)
+        ->and($events[0]->cost_minor)->toBe(3550)
+        ->and($events[0]->next_due_on->toDateString())->toBe('2026-08-01')
+        ->and($events[1]->outcome)->toBe('moved')
+        ->and($events[1]->cost_minor)->toBeNull()
+        ->and(faBalance('1500'))->toBe($ledger);
+    $this->asTenant('acme', fn () => expect(AuditEvent::query()->whereIn('action', ['fixed_asset.maintenance_logged', 'fixed_asset.verification_logged'])->count())->toBe(2));
+    $this->get(faUrl("fixed-assets/{$id}"))->assertInertia(fn (Assert $page) => $page->has('events', 2)->where('events.0.kind', 'verification'));
+
+    // A verification must say what it found; the next service must be after this one.
+    $this->post(faUrl("fixed-assets/{$id}/log"), ['kind' => 'verification', 'event_on' => '2026-03-02', 'summary' => 'Count'])->assertSessionHasErrors('outcome');
+    $this->post(faUrl("fixed-assets/{$id}/log"), ['kind' => 'maintenance', 'event_on' => '2026-03-02', 'summary' => 'Service', 'next_due_on' => '2026-03-01'])->assertSessionHasErrors('next_due_on');
+
+    // Nothing edits or removes an entry.
+    expect(collect(app('router')->getRoutes()->getRoutes())->filter(fn ($route) => str_contains($route->uri(), 'fixed-assets/{asset}/log') && $route->methods()[0] !== 'POST'))->toHaveCount(0);
+
+    // Not for a disposed asset, and not without permission.
+    $this->post(faUrl("fixed-assets/{$id}/dispose"), ['disposed_on' => '2026-04-01', 'proceeds' => '0', 'account_id' => faAccount('1010')->id])->assertSessionHasNoErrors();
+    $this->post(faUrl("fixed-assets/{$id}/log"), ['kind' => 'maintenance', 'event_on' => '2026-04-02', 'summary' => 'Late'])->assertSessionHasErrors('summary');
+
+    $this->actingAsMember('acme', ['finance.accounts.view'], features: [FixedAssets::FEATURE], user: $this->platformUser(['name' => 'Viewer']));
+    $this->post(faUrl("fixed-assets/{$id}/log"), ['kind' => 'maintenance', 'event_on' => '2026-03-03', 'summary' => 'Nope'])->assertForbidden();
 });
