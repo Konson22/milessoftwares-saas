@@ -8,6 +8,7 @@ import {
     BookOpenText,
     Boxes,
     Building2,
+    CalendarClock,
     CalendarRange,
     CheckCheck,
     Coins,
@@ -63,6 +64,7 @@ import { index as dataExportIndex } from '@/routes/data-export';
 import { index as journalApprovals } from '@/routes/journal-approvals';
 import { index as journals } from '@/routes/journals';
 import { index as paymentRequests } from '@/routes/payment-requests';
+import { index as paymentRuns } from '@/routes/payment-runs';
 import { index as periods } from '@/routes/periods';
 import { index as pettyCash } from '@/routes/petty-cash';
 import { index as projectRequests } from '@/routes/project-requests';
@@ -138,6 +140,15 @@ export const navigation: NavGroup[] = [
                 title: 'Payment requests',
                 href: paymentRequests(),
                 icon: Banknote,
+                permission: [
+                    'finance.payments.view',
+                    'finance.payments.prepare',
+                ],
+            },
+            {
+                title: 'Payment runs',
+                href: paymentRuns(),
+                icon: CalendarClock,
                 permission: [
                     'finance.payments.view',
                     'finance.payments.prepare',

@@ -39,6 +39,7 @@ use App\Http\Controllers\JournalApprovalController;
 use App\Http\Controllers\JournalController;
 use App\Http\Controllers\OpeningBalanceController;
 use App\Http\Controllers\PaymentRequestController;
+use App\Http\Controllers\PaymentRunController;
 use App\Http\Controllers\Payroll\EmployeeController as PayrollEmployeeController;
 use App\Http\Controllers\Payroll\EmployeePayController as PayrollEmployeePayController;
 use App\Http\Controllers\Payroll\PayrollAuditController;
@@ -242,6 +243,15 @@ Route::prefix(app(PlatformConfig::class)->path())
         // way their request was raised: the form, a held journal, reversal or tax settlement.
         Route::middleware(RequireAnyPermission::class.':'.PaymentRequests::RAISED_BY)->group(function () {
             Route::post('payment-requests/{paymentRequest}/withdraw', [PaymentRequestController::class, 'withdraw'])->whereUuid('paymentRequest')->name('payment-requests.withdraw');
+        });
+        // Scheduled payment runs (App\Finance\PaymentRuns).
+        Route::middleware(RequireAnyPermission::class.':finance.payments.view,finance.payments.prepare')->group(function () {
+            Route::get('payment-runs', [PaymentRunController::class, 'index'])->name('payment-runs.index');
+        });
+        Route::middleware('can:finance.payments.prepare')->group(function () {
+            Route::post('payment-runs', [PaymentRunController::class, 'store'])->name('payment-runs.store');
+            Route::post('payment-runs/{run}/raise', [PaymentRunController::class, 'raise'])->whereUuid('run')->name('payment-runs.raise');
+            Route::post('payment-runs/{run}/cancel', [PaymentRunController::class, 'cancel'])->whereUuid('run')->name('payment-runs.cancel');
         });
         Route::middleware('can:finance.payments.review')->group(function () {
             Route::post('payment-requests/{paymentRequest}/review', [PaymentRequestController::class, 'review'])->whereUuid('paymentRequest')->name('payment-requests.review');

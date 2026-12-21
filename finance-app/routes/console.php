@@ -1,7 +1,9 @@
 <?php
 
 use App\Finance\Advances;
+use App\Finance\PaymentRuns;
 use App\Finance\RecurringJournals;
+use App\Models\PaymentRun;
 use App\Models\RecurringJournal;
 use App\Models\StaffAdvance;
 use App\Models\Workspace;
@@ -45,3 +47,17 @@ Artisan::command('finance:advance-reminders', function (Advances $advances, Curr
 })->purpose('Mail staff about advances past their date');
 Schedule::command('finance:advance-reminders')->dailyAt('07:00')->withoutOverlapping();
 Schedule::command('finance:recurring')->dailyAt('01:00')->withoutOverlapping();
+
+// Raise the payment runs whose day has come, for every organization (RFQ 5.5.10).
+Artisan::command('finance:payment-runs', function (PaymentRuns $runs, CurrentTenant $tenant) {
+    $organizations = PaymentRun::acrossTenants()->where('status', PaymentRun::SCHEDULED)->whereDate('run_on', '<=', CarbonImmutable::today())->distinct()->pluck('organization_id');
+
+    foreach ($organizations as $organizationId) {
+        $workspace = Workspace::acrossTenants()->where('organization_id', $organizationId)->first();
+        $organization = new Organization((string) $organizationId, (string) $workspace?->getAttribute('slug'), (string) $workspace?->display_name, 'active', null, $workspace?->currency, $workspace?->timezone);
+
+        $raised = $tenant->run($organization, fn () => $runs->raiseDue(CarbonImmutable::today()));
+        $this->info("{$organizationId}: {$raised} payment runs raised.");
+    }
+})->purpose('Raise the payment requests of the payment runs that are due');
+Schedule::command('finance:payment-runs')->dailyAt('06:00')->withoutOverlapping();
