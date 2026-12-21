@@ -3,6 +3,7 @@
 namespace App\Finance;
 
 use App\Models\Account;
+use App\Models\ApprovalDelegation;
 use App\Models\ApprovalStep;
 use App\Models\Bill;
 use App\Models\BillDraft;
@@ -155,21 +156,27 @@ class BillApprovals
      *
      * @throws ValidationException when it is not waiting, is the approver's own or already approved by them, or no longer records (a locked month, a closed account, over budget without a reason)
      */
-    public function approve(BillDraft $draft, User $by, ?string $comment = null, ?string $budgetOverride = null): Bill|BillDraft
+    public function approve(BillDraft $draft, User $by, ?string $comment = null, ?string $budgetOverride = null, ?ApprovalDelegation $delegation = null): Bill|BillDraft
     {
-        return DB::transaction(function () use ($draft, $by, $comment, $budgetOverride) {
+        return DB::transaction(function () use ($draft, $by, $comment, $budgetOverride, $delegation) {
             $locked = $this->pending($draft);
             if ($locked->submitted_by === $by->id) {
                 throw ValidationException::withMessages(['draft' => "{$locked->number} is your own entry: someone else approves it."]);
             }
-            if (in_array($by->id, ApprovalLevels::approverIds($locked), true)) {
+            $approvers = ApprovalLevels::approverIds($locked);
+            if (in_array($by->id, $approvers, true)) {
                 throw ValidationException::withMessages(['draft' => "You already approved {$locked->number}: another person gives the next approval."]);
             }
+            // In someone's place (Delegations): held to the same rules, checked again under the lock.
+            if ($delegation !== null && ($delegation->delegator_id === $locked->submitted_by || in_array($delegation->delegator_id, $approvers, true))) {
+                throw ValidationException::withMessages(['draft' => "{$delegation->delegator->name} entered or already approved {$locked->number}: nobody approves it in their place."]);
+            }
+            $behalf = $delegation === null ? [] : ['on_behalf_of' => $delegation->delegator->name, 'delegation_id' => $delegation->id];
 
             $given = ApprovalLevels::given($locked) + 1;
-            $this->levels->record($locked, ApprovalStep::APPROVED, $by, $comment);
+            $this->levels->record($locked, ApprovalStep::APPROVED, $by, $comment, $delegation?->delegator_id);
             if ($given < $locked->approvals_required) {
-                $this->audit->record('bill_draft.approval_given', $locked, null, ['approvals' => $given, 'of' => $locked->approvals_required], $by);
+                $this->audit->record('bill_draft.approval_given', $locked, null, ['approvals' => $given, 'of' => $locked->approvals_required] + $behalf, $by);
 
                 return $locked;
             }
@@ -188,7 +195,7 @@ class BillApprovals
                 ['draft' => $locked, 'by' => $by],
             );
             $locked->forceFill(['status' => BillDraft::APPROVED, 'reviewed_by' => $by->id, 'reviewed_at' => now(), 'bill_id' => $bill->id])->save();
-            $this->audit->record('bill_draft.approved', $locked, ['status' => BillDraft::PENDING], ['status' => BillDraft::APPROVED, 'bill' => $bill->number], $by);
+            $this->audit->record('bill_draft.approved', $locked, ['status' => BillDraft::PENDING], ['status' => BillDraft::APPROVED, 'bill' => $bill->number] + $behalf, $by);
 
             return $bill;
         });

@@ -256,10 +256,10 @@ Route::prefix(app(PlatformConfig::class)->path())
             Route::post('payment-requests/{paymentRequest}/return', [PaymentRequestController::class, 'returnForCorrection'])->whereUuid('paymentRequest')->name('payment-requests.return');
         });
         // Delegations::create checks the delegator holds the approval being handed over.
-        Route::middleware(RequireAnyPermission::class.':finance.payments.approve,'.JournalApprovals::PERMISSION)->group(function () {
+        Route::middleware(RequireAnyPermission::class.':finance.payments.approve,'.JournalApprovals::PERMISSION.','.BillApprovals::PERMISSION)->group(function () {
             Route::post('delegations', [DelegationController::class, 'store'])->name('delegations.store');
         });
-        Route::middleware(RequireAnyPermission::class.':finance.payments.approve,'.JournalApprovals::PERMISSION.',finance.approvals.configure')->group(function () {
+        Route::middleware(RequireAnyPermission::class.':finance.payments.approve,'.JournalApprovals::PERMISSION.','.BillApprovals::PERMISSION.',finance.approvals.configure')->group(function () {
             Route::post('delegations/{delegation}/revoke', [DelegationController::class, 'revoke'])->whereUuid('delegation')->name('delegations.revoke');
         });
         Route::middleware('can:finance.payments.disburse')->group(function () {
@@ -331,8 +331,11 @@ Route::prefix(app(PlatformConfig::class)->path())
         Route::middleware(RequireAnyPermission::class.':finance.payables.view,'.BillApprovals::PERMISSION)->group(function () {
             Route::get('bill-approvals', [BillApprovalController::class, 'index'])->name('bill-approvals.index');
         });
-        Route::middleware('can:'.BillApprovals::PERMISSION)->group(function () {
+        // Approvers, and members approving in an approver's place (Delegations): the controller checks which.
+        Route::middleware(RequireAnyPermission::class.':finance.payables.view,'.BillApprovals::PERMISSION)->group(function () {
             Route::post('bill-approvals/{draft}/approve', [BillApprovalController::class, 'approve'])->whereUuid('draft')->name('bill-approvals.approve');
+        });
+        Route::middleware('can:'.BillApprovals::PERMISSION)->group(function () {
             Route::post('bill-approvals/{draft}/return', [BillApprovalController::class, 'returnForCorrection'])->whereUuid('draft')->name('bill-approvals.return');
             Route::post('bill-approvals/{draft}/reject', [BillApprovalController::class, 'reject'])->whereUuid('draft')->name('bill-approvals.reject');
         });

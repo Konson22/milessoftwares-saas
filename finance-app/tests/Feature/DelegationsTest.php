@@ -4,8 +4,10 @@ use App\Models\Account;
 use App\Models\ApprovalDelegation;
 use App\Models\ApprovalStep;
 use App\Models\AuditEvent;
+use App\Models\BillDraft;
 use App\Models\JournalDraft;
 use App\Models\PaymentRequest;
+use App\Models\Supplier;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -281,4 +283,71 @@ it('only delegates journal approval to someone who sees journals', function () {
         'scope' => 'other', 'delegate' => 'deputy@acme.test', 'starts_on' => CarbonImmutable::today()->toDateString(),
         'ends_on' => CarbonImmutable::today()->addDays(3)->toDateString(), 'reason' => 'Leave',
     ])->assertSessionHasErrors('scope');
+});
+
+/** A supplier bill waiting for approval, entered by the officer. */
+function dlBillDraft(): BillDraft
+{
+    Cache::flush();
+    test()->actingAsMember('acme', ['finance.approvals.configure', 'finance.approvals.view'], user: test()->platformUser());
+    test()->put(test()->workspaceUrl('acme', 'bill-approvals/settings'), ['bill_approval' => '1', 'threshold' => null])->assertSessionHasNoErrors();
+    test()->actingAsMember('acme', ['finance.payables.view', 'finance.bills.manage', 'finance.accounts.view'], user: test()->officer);
+    $supplier = test()->asTenant('acme', fn () => Supplier::query()->create(['name' => 'Stationers']));
+    test()->post(test()->workspaceUrl('acme', 'bills'), ['supplier_id' => $supplier->id, 'bill_date' => '2026-10-05', 'lines' => [
+        ['account_id' => test()->asTenant('acme', fn () => Account::query()->where('code', '6900')->sole()->id), 'description' => 'Paper', 'amount' => '200'],
+    ]])->assertSessionHasNoErrors();
+
+    return test()->asTenant('acme', fn () => BillDraft::query()->orderByDesc('number')->firstOrFail());
+}
+
+it('delegates bill approval apart from payments and journals, under the same rules', function () {
+    $draft = dlBillDraft();
+    $this->platform()->grant('acme', $this->deputy->id, [['permissions' => ['finance.payables.view', 'finance.payments.view'], 'scope' => ['scope_type' => 'organization']]]);
+    $delegate = fn () => $this->post($this->workspaceUrl('acme', 'delegations'), [
+        'scope' => 'bill', 'delegate' => 'deputy@acme.test', 'starts_on' => CarbonImmutable::today()->toDateString(),
+        'ends_on' => CarbonImmutable::today()->addDays(3)->toDateString(), 'reason' => 'Leave',
+    ]);
+
+    // A payment delegation does not cover bills.
+    dlDelegate()->assertSessionHasNoErrors();
+    $this->actingAsMember('acme', ['finance.payables.view'], user: $this->deputy);
+    $this->post($this->workspaceUrl('acme', "bill-approvals/{$draft->id}/approve"))->assertForbidden();
+
+    // Only a bill approver hands bill approval over.
+    dlAsManager();
+    $delegate()->assertSessionHasErrors('delegate');
+    Cache::flush();
+    $this->actingAsMember('acme', ['finance.payables.view', 'finance.bills.approve'], user: $this->manager);
+    $delegate()->assertSessionHasNoErrors();
+
+    $this->actingAsMember('acme', ['finance.payables.view'], user: $this->deputy);
+    $this->get($this->workspaceUrl('acme', 'bill-approvals'))->assertInertia(fn (Assert $page) => $page
+        ->where('pending.0.approvingFor', 'Mary Manager')->where('delegations.0.toMe', true));
+    // Approving is delegated; rejecting is not.
+    $this->post($this->workspaceUrl('acme', "bill-approvals/{$draft->id}/reject"), ['reason' => 'No'])->assertForbidden();
+    $this->post($this->workspaceUrl('acme', "bill-approvals/{$draft->id}/approve"))->assertSessionHasNoErrors();
+
+    $approved = $this->asTenant('acme', fn () => AuditEvent::query()->where('action', 'bill_draft.approved')->sole());
+    $step = $this->asTenant('acme', fn () => ApprovalStep::query()->where('subject_id', $draft->id)->sole());
+    expect($this->asTenant('acme', fn () => $draft->refresh()->status))->toBe(BillDraft::APPROVED)
+        ->and($approved->after['on_behalf_of'])->toBe('Mary Manager')
+        ->and($step->decided_by)->toBe($this->deputy->id)
+        ->and($step->on_behalf_of)->toBe($this->manager->id);
+});
+
+it('does not let a delegate approve a bill the delegator entered', function () {
+    $draft = dlBillDraft();
+    $this->platform()->grant('acme', $this->deputy->id, [['permissions' => ['finance.payables.view'], 'scope' => ['scope_type' => 'organization']]]);
+    $this->platform()->grant('acme', $this->officer->id, [['permissions' => ['finance.payables.view', 'finance.bills.approve'], 'scope' => ['scope_type' => 'organization']]]);
+    // The officer entered it, then delegates approval to the deputy: the deputy cannot use it on the officer's own bill.
+    Cache::flush();
+    $this->actingAsMember('acme', ['finance.payables.view', 'finance.bills.approve'], user: $this->officer);
+    $this->post($this->workspaceUrl('acme', 'delegations'), [
+        'scope' => 'bill', 'delegate' => 'deputy@acme.test', 'starts_on' => CarbonImmutable::today()->toDateString(),
+        'ends_on' => CarbonImmutable::today()->addDays(3)->toDateString(), 'reason' => 'Leave',
+    ])->assertSessionHasNoErrors();
+
+    $this->actingAsMember('acme', ['finance.payables.view'], user: $this->deputy);
+    $this->post($this->workspaceUrl('acme', "bill-approvals/{$draft->id}/approve"))->assertForbidden();
+    expect($this->asTenant('acme', fn () => $draft->refresh()->status))->toBe(BillDraft::PENDING);
 });

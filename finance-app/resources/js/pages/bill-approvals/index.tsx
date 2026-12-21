@@ -1,4 +1,5 @@
 import { Form, Head, Link } from '@inertiajs/react';
+import { type Delegation, Delegations } from '@/components/delegations';
 import { Check, CornerUpLeft, ShieldCheck, Undo2, X } from 'lucide-react';
 import { useState } from 'react';
 import { Amount } from '@/components/amount';
@@ -50,6 +51,7 @@ type Draft = {
     reviewNote: string | null;
     approvals: ApprovalProgressData;
     approvedByMe: boolean;
+    approvingFor: string | null;
     canCorrect: boolean;
     corrects: string | null;
     bill: { id: string; number: string } | null;
@@ -64,6 +66,9 @@ type Draft = {
 type Props = {
     pending: Draft[];
     decided: Draft[];
+    delegations: Delegation[];
+    canDelegate: boolean;
+    today: string;
 };
 
 const STATUS: Record<string, { label: string; tone: Tone }> = {
@@ -78,7 +83,13 @@ const STATUS: Record<string, { label: string; tone: Tone }> = {
  * Supplier bills entered by hand, waiting for someone else's approval before
  * they are recorded, and recent decisions.
  */
-export default function BillApprovals({ pending, decided }: Props) {
+export default function BillApprovals({
+    pending,
+    decided,
+    delegations,
+    canDelegate,
+    today,
+}: Props) {
     const can = useCan();
 
     return (
@@ -192,6 +203,13 @@ export default function BillApprovals({ pending, decided }: Props) {
                     </Table>
                 )}
             </Panel>
+
+            <Delegations
+                scope="bill"
+                delegations={delegations}
+                canDelegate={canDelegate}
+                today={today}
+            />
         </>
     );
 }
@@ -237,82 +255,96 @@ function PendingDraft({
                             approval.
                         </span>
                     )}
-                    {approver && !draft.own && !draft.approvedByMe && (
-                        <>
-                            <Form
-                                {...approve.form(draft.id)}
-                                className="flex flex-wrap items-start gap-1"
-                            >
-                                {({ processing, errors }) => (
-                                    <>
-                                        <Input
-                                            name="comment"
-                                            maxLength={500}
-                                            placeholder="Comment (optional)"
-                                            aria-label={`Comment on approving ${draft.number}`}
-                                            className="h-8 w-48"
-                                        />
-                                        {last && (
+                    {(approver || draft.approvingFor) &&
+                        !draft.own &&
+                        !draft.approvedByMe && (
+                            <>
+                                {draft.approvingFor && (
+                                    <span className="self-center text-xs text-muted-foreground">
+                                        In {draft.approvingFor}'s place
+                                    </span>
+                                )}
+                                <Form
+                                    {...approve.form(draft.id)}
+                                    className="flex flex-wrap items-start gap-1"
+                                >
+                                    {({ processing, errors }) => (
+                                        <>
                                             <Input
-                                                name="budget_override"
+                                                name="comment"
                                                 maxLength={500}
-                                                placeholder="Reason if over budget"
-                                                aria-label={`Reason for going over budget with ${draft.number}`}
+                                                placeholder="Comment (optional)"
+                                                aria-label={`Comment on approving ${draft.number}`}
                                                 className="h-8 w-48"
                                             />
-                                        )}
-                                        <Button
-                                            size="sm"
-                                            type="submit"
-                                            disabled={processing}
-                                        >
-                                            <Check
-                                                className="size-4"
-                                                aria-hidden
-                                            />
-                                            {last
-                                                ? 'Approve and record'
-                                                : 'Approve'}
-                                        </Button>
-                                        {Object.entries(errors).map(
-                                            ([key, message]) => (
-                                                <p
-                                                    key={key}
-                                                    className="mt-1 w-full text-xs text-destructive"
-                                                >
-                                                    {message}
-                                                </p>
-                                            ),
-                                        )}
-                                    </>
-                                )}
-                            </Form>
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() =>
-                                    setClosing((value) =>
-                                        value === 'return' ? null : 'return',
-                                    )
-                                }
-                            >
-                                <CornerUpLeft className="size-4" aria-hidden />
-                                Return to correct
-                            </Button>
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() =>
-                                    setClosing((value) =>
-                                        value === 'reject' ? null : 'reject',
-                                    )
-                                }
-                            >
-                                <X className="size-4" aria-hidden />
-                                Reject
-                            </Button>
-                        </>
-                    )}
+                                            {last && (
+                                                <Input
+                                                    name="budget_override"
+                                                    maxLength={500}
+                                                    placeholder="Reason if over budget"
+                                                    aria-label={`Reason for going over budget with ${draft.number}`}
+                                                    className="h-8 w-48"
+                                                />
+                                            )}
+                                            <Button
+                                                size="sm"
+                                                type="submit"
+                                                disabled={processing}
+                                            >
+                                                <Check
+                                                    className="size-4"
+                                                    aria-hidden
+                                                />
+                                                {last
+                                                    ? 'Approve and record'
+                                                    : 'Approve'}
+                                            </Button>
+                                            {Object.entries(errors).map(
+                                                ([key, message]) => (
+                                                    <p
+                                                        key={key}
+                                                        className="mt-1 w-full text-xs text-destructive"
+                                                    >
+                                                        {message}
+                                                    </p>
+                                                ),
+                                            )}
+                                        </>
+                                    )}
+                                </Form>
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() =>
+                                        setClosing((value) =>
+                                            value === 'return'
+                                                ? null
+                                                : 'return',
+                                        )
+                                    }
+                                >
+                                    <CornerUpLeft
+                                        className="size-4"
+                                        aria-hidden
+                                    />
+                                    Return to correct
+                                </Button>
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() =>
+                                        setClosing((value) =>
+                                            value === 'reject'
+                                                ? null
+                                                : 'reject',
+                                        )
+                                    }
+                                >
+                                    <X className="size-4" aria-hidden />
+                                    Reject
+                                </Button>
+                            </>
+                        )}
                     {draft.own && enterer && (
                         <Form {...withdraw.form(draft.id)}>
                             {({ processing }) => (

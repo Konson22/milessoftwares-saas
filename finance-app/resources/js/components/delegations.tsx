@@ -33,7 +33,7 @@ export function Delegations({
     canDelegate,
     today,
 }: {
-    scope: 'payment' | 'journal';
+    scope: 'payment' | 'journal' | 'bill';
     delegations: Delegation[];
     canDelegate: boolean;
     today: string;
@@ -48,7 +48,9 @@ export function Delegations({
                 title={
                     scope === 'journal'
                         ? 'Journal approval delegations'
-                        : 'Approval delegations'
+                        : scope === 'bill'
+                          ? 'Bill approval delegations'
+                          : 'Approval delegations'
                 }
             />
             {delegations.length > 0 && (

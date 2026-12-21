@@ -4,10 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Finance\ApprovalLevels;
 use App\Finance\BillApprovals;
+use App\Finance\Delegations;
 use App\Finance\Money;
 use App\Models\Account;
 use App\Models\BillDraft;
 use App\Models\TaxCode;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -20,9 +22,11 @@ use Inertia\Response;
  */
 class BillApprovalController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, Delegations $delegations): Response
     {
-        $me = $this->user($request)->id;
+        $user = $this->user($request);
+        $me = $user->id;
+        $approver = $user->can(BillApprovals::PERMISSION);
         $with = ['supplier', 'submitter', 'reviewer', 'bill', 'corrects', 'approvalSteps.decider', 'approvalSteps.delegator'];
         $pending = BillDraft::query()->with($with)->where('status', BillDraft::PENDING)->orderBy('created_at')->get();
         $decided = BillDraft::query()->with($with)->where('status', '!=', BillDraft::PENDING)->orderByDesc('reviewed_at')->limit(50)->get();
@@ -51,6 +55,9 @@ class BillApprovalController extends Controller
             'reviewNote' => $draft->review_note,
             'approvals' => ApprovalLevels::progress($draft),
             'approvedByMe' => in_array($me, ApprovalLevels::approverIds($draft), true),
+            // Delegates approve in an approver's place; BillApprovals decides.
+            'approvingFor' => $draft->status === BillDraft::PENDING && ! $approver && $draft->submitted_by !== $me
+                ? $delegations->covering($user, $draft)?->delegator->name : null,
             'canCorrect' => $draft->status === BillDraft::RETURNED && $draft->submitted_by === $me && ! in_array($draft->id, $corrected, true),
             'corrects' => $draft->corrects?->number,
             'bill' => $draft->bill === null ? null : ['id' => $draft->bill->id, 'number' => $draft->bill->number],
@@ -65,16 +72,23 @@ class BillApprovalController extends Controller
         return Inertia::render('bill-approvals/index', [
             'pending' => $pending->map($row)->values(),
             'decided' => $decided->map($row)->values(),
+            'delegations' => $delegations->listFor($user, Delegations::BILL),
+            'canDelegate' => $approver,
+            'today' => CarbonImmutable::today()->toDateString(),
         ]);
     }
 
-    public function approve(Request $request, BillDraft $draft, BillApprovals $approvals): RedirectResponse
+    public function approve(Request $request, BillDraft $draft, BillApprovals $approvals, Delegations $delegations): RedirectResponse
     {
         $data = $request->validate([
             'comment' => ['nullable', 'string', 'max:500'],
             'budget_override' => ['nullable', 'string', 'max:500'],
         ]);
-        $result = $approvals->approve($draft, $this->user($request), $data['comment'] ?? null, $data['budget_override'] ?? null);
+        $user = $this->user($request);
+        // An approver in their own right, or someone approving in an approver's place.
+        $delegation = $user->can(BillApprovals::PERMISSION) ? null : $delegations->covering($user, $draft, verify: true);
+        abort_if(! $user->can(BillApprovals::PERMISSION) && $delegation === null, 403);
+        $result = $approvals->approve($draft, $user, $data['comment'] ?? null, $data['budget_override'] ?? null, $delegation);
 
         return back()->with('success', $result instanceof BillDraft
             ? "Your approval of {$draft->number} is recorded (".ApprovalLevels::given($result)." of {$result->approvals_required}); it waits for the next approver."

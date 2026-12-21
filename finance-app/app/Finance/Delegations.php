@@ -3,6 +3,7 @@
 namespace App\Finance;
 
 use App\Models\ApprovalDelegation;
+use App\Models\BillDraft;
 use App\Models\JournalDraft;
 use App\Models\PaymentRequest;
 use App\Models\User;
@@ -18,7 +19,8 @@ use Miles\PlatformClient\Tenancy\CurrentTenant;
  * Delegated approval: an approver away for a while lets another member
  * approve in their place, between two dates, up to an optional amount, for a
  * stated reason. A delegation covers payment requests (from a holder of
- * finance.payments.approve) or manual journals (finance.journals.approve).
+ * finance.payments.approve), manual journals (finance.journals.approve) or
+ * supplier bills held for approval (finance.bills.approve).
  *
  * The delegate approves under every rule an approver does (nobody approves
  * a document they prepared or reviewed, or pays one they approved), and each
@@ -34,8 +36,10 @@ class Delegations
 
     public const JOURNAL = 'journal';
 
+    public const BILL = 'bill';
+
     /** What each kind of delegation hands over: the permission the delegator must hold. */
-    public const SCOPES = [self::PAYMENT => 'finance.payments.approve', self::JOURNAL => JournalApprovals::PERMISSION];
+    public const SCOPES = [self::PAYMENT => 'finance.payments.approve', self::JOURNAL => JournalApprovals::PERMISSION, self::BILL => BillApprovals::PERMISSION];
 
     /** Payment approval: the delegations made before journals could be delegated. */
     public const PERMISSION = self::SCOPES[self::PAYMENT];
@@ -54,7 +58,7 @@ class Delegations
      */
     public function create(User $delegator, User $delegate, CarbonImmutable $startsOn, CarbonImmutable $endsOn, ?int $maxMinor, string $reason, string $scope = self::PAYMENT): ApprovalDelegation
     {
-        $permission = self::SCOPES[$scope] ?? throw ValidationException::withMessages(['scope' => 'Choose payments or journals.']);
+        $permission = self::SCOPES[$scope] ?? throw ValidationException::withMessages(['scope' => 'Choose payments, journals or bills.']);
         if (! $delegator->can($permission)) {
             throw ValidationException::withMessages(['delegate' => 'Only an approver can delegate approval.']);
         }
@@ -133,12 +137,14 @@ class Delegations
      *
      * @throws ValidationException when the platform cannot be reached to verify
      */
-    public function covering(User $user, PaymentRequest|JournalDraft $document, bool $verify = false): ?ApprovalDelegation
+    public function covering(User $user, PaymentRequest|JournalDraft|BillDraft $document, bool $verify = false): ?ApprovalDelegation
     {
         $today = CarbonImmutable::today();
-        [$scope, $preparer, $reviewer, $amount] = $document instanceof PaymentRequest
-            ? [self::PAYMENT, $document->prepared_by, $document->reviewed_by, $document->books_minor]
-            : [self::JOURNAL, $document->submitted_by, null, $document->total_minor];
+        [$scope, $preparer, $reviewer, $amount] = match (true) {
+            $document instanceof PaymentRequest => [self::PAYMENT, $document->prepared_by, $document->reviewed_by, $document->books_minor],
+            $document instanceof BillDraft => [self::BILL, $document->submitted_by, null, $document->total_minor],
+            default => [self::JOURNAL, $document->submitted_by, null, $document->total_minor],
+        };
         $approvers = ApprovalLevels::approverIds($document);
 
         return ApprovalDelegation::query()

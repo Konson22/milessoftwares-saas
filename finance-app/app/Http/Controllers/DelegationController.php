@@ -44,7 +44,11 @@ class DelegationController extends Controller
             $data['reason'],
             $scope,
         );
-        $what = $scope === Delegations::JOURNAL ? 'journals' : 'payments';
+        $what = match ($scope) {
+            Delegations::JOURNAL => 'journals',
+            Delegations::BILL => 'bills',
+            default => 'payments',
+        };
 
         return back()->with('success', "{$delegate->name} may approve {$what} in your place until {$delegation->ends_on->toDateString()}.");
     }
@@ -59,7 +63,11 @@ class DelegationController extends Controller
     /** A member who has signed in to Finance and sees what they would approve. */
     private function member(string $email, PlatformApi $platform, string $scope): User
     {
-        [$sees, $what] = $scope === Delegations::JOURNAL ? ['finance.journals.view', 'journals'] : ['finance.payments.view', 'payment requests'];
+        [$sees, $what] = match ($scope) {
+            Delegations::JOURNAL => ['finance.journals.view', 'journals'],
+            Delegations::BILL => ['finance.payables.view', 'bills'],
+            default => ['finance.payments.view', 'payment requests'],
+        };
         $user = User::query()->whereRaw('lower(email) = ?', [$email])->first();
         $refused = ValidationException::withMessages(['delegate' => "They must be a member who has signed in to Finance and can see {$what}."]);
         if ($user === null) {
