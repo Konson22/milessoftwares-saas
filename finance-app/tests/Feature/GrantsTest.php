@@ -6,6 +6,7 @@ use App\Models\AuditEvent;
 use App\Models\DimensionValue;
 use App\Models\Donor;
 use App\Models\Grant;
+use App\Models\GrantEligibilityRule;
 use App\Models\GrantRecognition;
 use App\Models\Journal;
 use Illuminate\Http\UploadedFile;
@@ -327,4 +328,42 @@ it('lists spending on a grant that has no document, and drops it once one is att
     $this->post(grUrl("journals/{$journal->id}/attachments"), ['file' => UploadedFile::fake()->create('receipt.pdf', 20, 'application/pdf')])->assertSessionHasNoErrors();
 
     $report()->assertInertia(fn (Assert $page) => $page->has('unsupported', 1)->where('unsupported.0.amountMinor', 120_00));
+});
+
+it('flags spending that breaks the donor eligibility rules, and audits the rules', function () {
+    $grant = grGrant('HF-01');
+    grSpend($grant, '2026-10-05', '300');
+    grSpend($grant, '2026-10-06', '40');
+    $report = fn () => $this->get(grUrl("grants/{$grant->id}/report?from=2026-10-01&to=2026-10-31"));
+
+    $report()->assertInertia(fn (Assert $page) => $page->has('ineligible', 0)->has('rules', 0));
+
+    $this->post(grUrl("grants/{$grant->id}/eligibility-rules"), ['kind' => 'max_line', 'amount' => '100', 'note' => 'Donor cap'])->assertSessionHasNoErrors();
+    $this->post(grUrl("grants/{$grant->id}/eligibility-rules"), ['kind' => 'document_over', 'amount' => '200'])->assertSessionHasNoErrors();
+    $this->post(grUrl("grants/{$grant->id}/eligibility-rules"), ['kind' => 'max_line'])->assertSessionHasErrors('amount');
+    $this->post(grUrl("grants/{$grant->id}/eligibility-rules"), ['kind' => 'account'])->assertSessionHasErrors('account_id');
+
+    $report()->assertInertia(fn (Assert $page) => $page
+        ->has('ineligible', 1)
+        ->where('ineligible.0.amountMinor', 300_00)
+        ->has('ineligible.0.reasons', 2));
+
+    $this->post(grUrl("grants/{$grant->id}/eligibility-rules"), ['kind' => 'account', 'account_id' => grAccount('6900')])->assertSessionHasNoErrors();
+    $report()->assertInertia(fn (Assert $page) => $page->has('ineligible', 2));
+
+    // Spending outside the grant's own period is always flagged.
+    $this->asTenant('acme', fn () => $grant->forceFill(['ends_on' => '2026-10-05'])->save());
+    $report()->assertInertia(fn (Assert $page) => $page->where('ineligible.1.reasons.0', 'Dated outside the grant period'));
+
+    $rule = $this->asTenant('acme', fn () => GrantEligibilityRule::query()->where('kind', 'document_over')->sole());
+    $this->delete(grUrl("grant-eligibility-rules/{$rule->id}"))->assertSessionHasNoErrors();
+    expect(AuditEvent::query()->where('action', 'grant_eligibility.added')->count())->toBe(3)
+        ->and(AuditEvent::query()->where('action', 'grant_eligibility.removed')->count())->toBe(1);
+});
+
+it('needs the right to manage grants to change eligibility rules', function () {
+    $grant = grGrant('HF-01');
+    $this->actingAsMember('acme', grRole('accountant'));
+
+    $this->post(grUrl("grants/{$grant->id}/eligibility-rules"), ['kind' => 'max_line', 'amount' => '100'])->assertForbidden();
 });

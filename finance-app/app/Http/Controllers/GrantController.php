@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Finance\Currencies;
+use App\Finance\GrantEligibility;
 use App\Finance\Grants;
 use App\Finance\Money;
 use App\Finance\UnsupportedSpending;
@@ -10,6 +11,7 @@ use App\Models\Account;
 use App\Models\DimensionValue;
 use App\Models\Donor;
 use App\Models\Grant;
+use App\Models\GrantEligibilityRule;
 use App\Models\GrantReceipt;
 use App\Models\GrantRecognition;
 use App\Support\XlsxExport;
@@ -42,7 +44,7 @@ class GrantController extends Controller
     /**
      * The donor's report for a period (?export=1: XLSX).
      */
-    public function report(Request $request, Grant $grant, Grants $grants, UnsupportedSpending $unsupported): Response|StreamedResponse
+    public function report(Request $request, Grant $grant, Grants $grants, UnsupportedSpending $unsupported, GrantEligibility $eligibility): Response|StreamedResponse
     {
         [$from, $to] = $this->period($request, $grant->starts_on ?? CarbonImmutable::today()->startOfYear());
         $export = $request->boolean('export');
@@ -64,6 +66,10 @@ class GrantController extends Controller
             'to' => $to->toDateString(),
             'books' => Money::currency(),
             'unsupported' => $unsupported->forGrant($grant->dimension_value_id, $from, $to),
+            'ineligible' => $eligibility->review($grant, $from, $to),
+            'rules' => GrantEligibilityRule::query()->where('grant_id', $grant->id)->with('account')->orderBy('created_at')->get()->map(fn (GrantEligibilityRule $rule) => ['id' => $rule->id, 'kind' => $rule->kind, 'account' => $rule->account === null ? null : "{$rule->account->code} {$rule->account->name}", 'amountMinor' => $rule->amount_minor, 'note' => $rule->note]),
+            'expenseAccounts' => Account::query()->where('type', 'expense')->where('active', true)->orderBy('code')->get()->map(fn (Account $account) => ['id' => $account->id, 'label' => $account->label()]),
+            'canManage' => $request->user()->can(Grants::PERMISSION),
         ] + $report);
     }
 

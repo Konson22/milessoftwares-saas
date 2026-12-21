@@ -1,4 +1,4 @@
-import { Head, Link } from '@inertiajs/react';
+import { Form, Head, Link } from '@inertiajs/react';
 import { PageHeader } from '@miles/ui/components/page-header';
 import {
     Panel,
@@ -19,7 +19,11 @@ import {
 import { Amount } from '@/components/amount';
 import { PeriodFilter } from '@/components/period-filter';
 import { ReportActions } from '@/components/report-actions';
+import { Field, Select } from '@/components/field';
+import { destroy, store } from '@/routes/grants/eligibility';
 import { report, show } from '@/routes/grants';
+import { Button } from '@miles/ui/components/ui/button';
+import { Input } from '@miles/ui/components/ui/input';
 import type { GrantRow } from './index';
 
 type Props = {
@@ -54,6 +58,24 @@ type Props = {
         account: string;
         amountMinor: number;
     }[];
+    ineligible: {
+        journalId: string;
+        number: string;
+        date: string;
+        memo: string | null;
+        account: string;
+        amountMinor: number;
+        reasons: string[];
+    }[];
+    rules: {
+        id: string;
+        kind: 'account' | 'max_line' | 'document_over';
+        account: string | null;
+        amountMinor: number | null;
+        note: string | null;
+    }[];
+    expenseAccounts: { id: string; label: string }[];
+    canManage: boolean;
 };
 
 /**
@@ -75,6 +97,10 @@ export default function GrantReport({
     receivedInPeriodMinor,
     receivedInPeriodInGrantMinor,
     unsupported,
+    ineligible,
+    rules,
+    expenseAccounts,
+    canManage,
 }: Props) {
     const currency = position.currency;
     const inGrant = currency !== null && position.rate !== null;
@@ -299,6 +325,160 @@ export default function GrantReport({
                                     <TableCell>{line.date}</TableCell>
                                     <TableCell>{line.account}</TableCell>
                                     <TableCell>{line.memo}</TableCell>
+                                    <TableCell className="text-right">
+                                        <Amount minor={line.amountMinor} />
+                                    </TableCell>
+                                </TableRow>
+                            ))
+                        )}
+                    </TableBody>
+                </Table>
+            </Panel>
+            <Panel className="mt-3">
+                <PanelHeader
+                    title="Donor eligibility"
+                    description="Rules the donor sets on this grant's spending, and the lines in the period that break them. Spending dated outside the grant period is always flagged."
+                />
+                <PanelBody className="grid gap-2 text-sm">
+                    {rules.length === 0 && (
+                        <p className="text-muted-foreground">No rules yet.</p>
+                    )}
+                    {rules.map((rule) => (
+                        <div
+                            key={rule.id}
+                            className="flex items-center justify-between gap-2"
+                        >
+                            <span>
+                                {rule.kind === 'account' &&
+                                    `Does not fund ${rule.account}`}
+                                {rule.kind === 'max_line' && (
+                                    <>
+                                        No single line above{' '}
+                                        <Amount minor={rule.amountMinor ?? 0} />
+                                    </>
+                                )}
+                                {rule.kind === 'document_over' && (
+                                    <>
+                                        A document for lines above{' '}
+                                        <Amount minor={rule.amountMinor ?? 0} />
+                                    </>
+                                )}
+                                {rule.note ? ` · ${rule.note}` : ''}
+                            </span>
+                            {canManage && (
+                                <Form {...destroy.form(rule.id)}>
+                                    {({ processing }) => (
+                                        <Button
+                                            type="submit"
+                                            variant="outline"
+                                            size="sm"
+                                            disabled={processing}
+                                        >
+                                            Remove
+                                        </Button>
+                                    )}
+                                </Form>
+                            )}
+                        </div>
+                    ))}
+                    {canManage && (
+                        <Form
+                            {...store.form(grant.id)}
+                            className="flex flex-wrap items-end gap-2"
+                        >
+                            {({ processing, errors }) => (
+                                <>
+                                    <Field id="kind" label="Rule">
+                                        <Select
+                                            id="kind"
+                                            name="kind"
+                                            defaultValue="account"
+                                        >
+                                            <option value="account">
+                                                Account not funded
+                                            </option>
+                                            <option value="max_line">
+                                                Ceiling on one line
+                                            </option>
+                                            <option value="document_over">
+                                                Document above an amount
+                                            </option>
+                                        </Select>
+                                    </Field>
+                                    <Field
+                                        id="account_id"
+                                        label="Account"
+                                        error={errors.account_id}
+                                    >
+                                        <Select
+                                            id="account_id"
+                                            name="account_id"
+                                        >
+                                            <option value="">Not needed</option>
+                                            {expenseAccounts.map((account) => (
+                                                <option
+                                                    key={account.id}
+                                                    value={account.id}
+                                                >
+                                                    {account.label}
+                                                </option>
+                                            ))}
+                                        </Select>
+                                    </Field>
+                                    <Field
+                                        id="amount"
+                                        label={`Amount (${books})`}
+                                        error={errors.amount}
+                                    >
+                                        <Input
+                                            id="amount"
+                                            name="amount"
+                                            inputMode="decimal"
+                                        />
+                                    </Field>
+                                    <Field id="note" label="Note">
+                                        <Input
+                                            id="note"
+                                            name="note"
+                                            maxLength={200}
+                                        />
+                                    </Field>
+                                    <Button type="submit" disabled={processing}>
+                                        Add rule
+                                    </Button>
+                                </>
+                            )}
+                        </Form>
+                    )}
+                </PanelBody>
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>Entry</TableHead>
+                            <TableHead>Date</TableHead>
+                            <TableHead>Account</TableHead>
+                            <TableHead>Why</TableHead>
+                            <TableHead className="text-right">Amount</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {ineligible.length === 0 ? (
+                            <TableEmpty colSpan={5}>
+                                No line in the period breaks a rule.
+                            </TableEmpty>
+                        ) : (
+                            ineligible.map((line) => (
+                                <TableRow
+                                    key={`${line.journalId}-${line.account}-${line.amountMinor}`}
+                                >
+                                    <TableCell className="font-mono text-xs">
+                                        {line.number}
+                                    </TableCell>
+                                    <TableCell>{line.date}</TableCell>
+                                    <TableCell>{line.account}</TableCell>
+                                    <TableCell>
+                                        {line.reasons.join('; ')}
+                                    </TableCell>
                                     <TableCell className="text-right">
                                         <Amount minor={line.amountMinor} />
                                     </TableCell>

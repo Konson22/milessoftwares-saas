@@ -7,6 +7,7 @@ use App\Enums\BankKind;
 use App\Finance\Budgets;
 use App\Finance\ChartOfAccounts;
 use App\Finance\Currencies;
+use App\Finance\DonorLayouts;
 use App\Finance\Grants;
 use App\Finance\Ledger;
 use App\Finance\Payables;
@@ -165,7 +166,7 @@ class SeedEcassDemo extends Command
             ['account' => $bank, 'credit' => 250_000],
         ], [], $preparer);
 
-        $layouts = app(\App\Finance\DonorLayouts::class);
+        $layouts = app(DonorLayouts::class);
         $layouts->fromTemplate($eu, 'eu', $preparer);
         $layouts->fromTemplate($us, 'usaid', $preparer);
 
