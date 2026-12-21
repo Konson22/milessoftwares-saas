@@ -165,6 +165,10 @@ class SeedEcassDemo extends Command
             ['account' => $bank, 'credit' => 250_000],
         ], [], $preparer);
 
+        $layouts = app(\App\Finance\DonorLayouts::class);
+        $layouts->fromTemplate($eu, 'eu', $preparer);
+        $layouts->fromTemplate($us, 'usaid', $preparer);
+
         // Payroll, split between the two grants, prepared, approved and paid by three different people.
         $this->payroll($month, $preparer, $approver, $payer, $centres->all(), $grantTag($eu), $grantTag($us), $project);
     }

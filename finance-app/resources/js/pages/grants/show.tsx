@@ -20,6 +20,7 @@ import {
 } from '@miles/ui/components/ui/table';
 import { useCan } from '@/lib/access';
 import { useAmountStep } from '@/lib/format';
+import { index as layouts } from '@/routes/grants/layouts';
 import { close, receive, refund, report, schedule } from '@/routes/grants';
 import { show as journalRoute } from '@/routes/journals';
 import { RECOGNITION, type GrantRow } from './index';
@@ -108,9 +109,14 @@ export default function ShowGrant({
                     )
                 }
                 actions={
-                    <Button variant="outline" asChild>
-                        <Link href={report(grant.id)}>Donor report</Link>
-                    </Button>
+                    <div className="flex gap-2">
+                        <Button variant="outline" asChild>
+                            <Link href={report(grant.id)}>Donor report</Link>
+                        </Button>
+                        <Button variant="outline" asChild>
+                            <Link href={layouts(grant.id)}>Donor layouts</Link>
+                        </Button>
+                    </div>
                 }
             />
 

@@ -28,6 +28,7 @@ use App\Http\Controllers\CustomerPaymentController;
 use App\Http\Controllers\DataExportController;
 use App\Http\Controllers\DelegationController;
 use App\Http\Controllers\DepreciationController;
+use App\Http\Controllers\DonorLayoutController;
 use App\Http\Controllers\DimensionController;
 use App\Http\Controllers\FixedAssetController;
 use App\Http\Controllers\GrantController;
@@ -457,10 +458,15 @@ Route::prefix(app(PlatformConfig::class)->path())
             Route::get('grants/{grant}', [GrantController::class, 'show'])->whereUuid('grant')->name('grants.show');
             Route::get('grants/{grant}/report', [GrantController::class, 'report'])->whereUuid('grant')->name('grants.report');
             Route::get('grants/funds', [GrantController::class, 'funds'])->name('grants.funds');
+            Route::get('grants/{grant}/layouts', [DonorLayoutController::class, 'index'])->whereUuid('grant')->name('grants.layouts.index');
+            Route::get('grant-layouts/{layout}', [DonorLayoutController::class, 'show'])->whereUuid('layout')->name('grants.layouts.show');
         });
         Route::middleware('can:'.Grants::PERMISSION)->group(function () {
             Route::post('donors', [GrantController::class, 'storeDonor'])->name('donors.store');
             Route::post('grants', [GrantController::class, 'store'])->name('grants.store');
+            Route::post('grants/{grant}/layouts', [DonorLayoutController::class, 'storeTemplate'])->whereUuid('grant')->name('grants.layouts.store');
+            Route::put('grant-layouts/{layout}', [DonorLayoutController::class, 'update'])->whereUuid('layout')->name('grants.layouts.update');
+            Route::delete('grant-layouts/{layout}', [DonorLayoutController::class, 'destroy'])->whereUuid('layout')->name('grants.layouts.destroy');
             Route::post('grants/recognise', [GrantController::class, 'recognise'])->name('grants.recognise');
             Route::post('grants/{grant}/receipts', [GrantController::class, 'receive'])->whereUuid('grant')->name('grants.receive');
             Route::post('grants/{grant}/refunds', [GrantController::class, 'refund'])->whereUuid('grant')->name('grants.refund');
