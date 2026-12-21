@@ -32,3 +32,5 @@ Deviation recorded for P1.1: the brief says reject a run if any active employee'
 | 6.4.06-08 full export / exit | Done: complete export as a background job (Exports page, 7-day expiry, checksums, audit, requester-only download), README in the zip, `docs/exit-data-handover.md`. Partial: runs after the response in the web process (no queue worker); payroll excluded by design. | commit `6.4.06-08` | `ExportJobsTest`, `DataExportTest` | Export all data > Prepare in the background > Exports > Download. |
 
 | 6.1.04 responsive UI | Partial: two-column form grids now stack on phones (7 places); tables already scroll horizontally in the shared Table. Not checked in a browser at phone width. | commit `6.1.04` | none (visual) | Open Finance on a phone-width window: forms are one column. |
+
+| Ops docs | Written: `docs/ops/*` (5 documents + load-test). Honest gaps: marked **verify** where the live server was not inspected (off-site backups, disk encryption, schedule); no restore test or load test has been run, so RPO/RTO and 20-user capacity are targets, not demonstrated. | commit `ops docs` | n/a | Open docs/ops. |
