@@ -346,11 +346,25 @@ function AllocationPanel({
     const [lines, setLines] = useState(
         allocation.lines.length > 0
             ? allocation.lines
-            : [{ cost_centre_id: null, project_id: null, grant_id: null, percent: 100 }],
+            : [
+                  {
+                      cost_centre_id: null,
+                      project_id: null,
+                      grant_id: null,
+                      percent: 100,
+                  },
+              ],
     );
-    const total = lines.reduce((sum, line) => sum + Number(line.percent || 0), 0);
+    const total = lines.reduce(
+        (sum, line) => sum + Number(line.percent || 0),
+        0,
+    );
     const set = (index: number, key: string, value: string | number) =>
-        setLines(lines.map((line, i) => (i === index ? { ...line, [key]: value } : line)));
+        setLines(
+            lines.map((line, i) =>
+                i === index ? { ...line, [key]: value } : line,
+            ),
+        );
 
     return (
         <Panel>
@@ -365,37 +379,61 @@ function AllocationPanel({
                                     className="grid items-end gap-3 sm:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]"
                                 >
                                     {allocation.dimensions.map((dimension) => {
-                                        const column = `${dimension.kind}_id` as
-                                            | 'cost_centre_id'
-                                            | 'project_id'
-                                            | 'grant_id';
+                                        const column =
+                                            `${dimension.kind}_id` as
+                                                | 'cost_centre_id'
+                                                | 'project_id'
+                                                | 'grant_id';
 
                                         return (
                                             <Field
                                                 key={dimension.kind}
                                                 id={`lines-${index}-${column}`}
                                                 label={dimension.label}
-                                                error={errors[`lines.${index}.${column}`]}
+                                                error={
+                                                    errors[
+                                                        `lines.${index}.${column}`
+                                                    ]
+                                                }
                                             >
                                                 <select
                                                     id={`lines-${index}-${column}`}
                                                     name={`lines[${index}][${column}]`}
                                                     value={line[column] ?? ''}
-                                                    onChange={(event) => set(index, column, event.target.value)}
+                                                    onChange={(event) =>
+                                                        set(
+                                                            index,
+                                                            column,
+                                                            event.target.value,
+                                                        )
+                                                    }
                                                     disabled={!canEdit}
                                                     className={selectClass}
                                                 >
-                                                    <option value="">None</option>
-                                                    {dimension.options.map((option) => (
-                                                        <option key={option.id} value={option.id}>
-                                                            {option.label}
-                                                        </option>
-                                                    ))}
+                                                    <option value="">
+                                                        None
+                                                    </option>
+                                                    {dimension.options.map(
+                                                        (option) => (
+                                                            <option
+                                                                key={option.id}
+                                                                value={
+                                                                    option.id
+                                                                }
+                                                            >
+                                                                {option.label}
+                                                            </option>
+                                                        ),
+                                                    )}
                                                 </select>
                                             </Field>
                                         );
                                     })}
-                                    <Field id={`lines-${index}-percent`} label="Share %" error={errors[`lines.${index}.percent`]}>
+                                    <Field
+                                        id={`lines-${index}-percent`}
+                                        label="Share %"
+                                        error={errors[`lines.${index}.percent`]}
+                                    >
                                         <input
                                             id={`lines-${index}-percent`}
                                             name={`lines[${index}][percent]`}
@@ -404,7 +442,13 @@ function AllocationPanel({
                                             min="0.01"
                                             max="100"
                                             value={line.percent}
-                                            onChange={(event) => set(index, 'percent', event.target.value)}
+                                            onChange={(event) =>
+                                                set(
+                                                    index,
+                                                    'percent',
+                                                    event.target.value,
+                                                )
+                                            }
                                             disabled={!canEdit}
                                             className={selectClass}
                                         />
@@ -413,25 +457,42 @@ function AllocationPanel({
                                         <Button
                                             type="button"
                                             variant="outline"
-                                            onClick={() => setLines(lines.filter((_, i) => i !== index))}
+                                            onClick={() =>
+                                                setLines(
+                                                    lines.filter(
+                                                        (_, i) => i !== index,
+                                                    ),
+                                                )
+                                            }
                                         >
                                             Remove
                                         </Button>
                                     )}
                                 </div>
                             ))}
-                            {errors.lines && <p className="text-sm text-destructive">{errors.lines}</p>}
+                            {errors.lines && (
+                                <p className="text-sm text-destructive">
+                                    {errors.lines}
+                                </p>
+                            )}
                             <p className="text-sm text-muted-foreground">
-                                Shares total {Math.round(total * 100) / 100}%. They must total 100%.
+                                Shares total {Math.round(total * 100) / 100}%.
+                                They must total 100%.
                             </p>
                             {canEdit && (
                                 <div className="grid gap-3 sm:grid-cols-[12rem_auto_auto]">
-                                    <Field id="effective_from" label="From" error={errors.effective_from}>
+                                    <Field
+                                        id="effective_from"
+                                        label="From"
+                                        error={errors.effective_from}
+                                    >
                                         <input
                                             id="effective_from"
                                             name="effective_from"
                                             type="date"
-                                            defaultValue={new Date().toISOString().slice(0, 10)}
+                                            defaultValue={new Date()
+                                                .toISOString()
+                                                .slice(0, 10)}
                                             className={selectClass}
                                         />
                                     </Field>
@@ -442,13 +503,21 @@ function AllocationPanel({
                                             onClick={() =>
                                                 setLines([
                                                     ...lines,
-                                                    { cost_centre_id: null, project_id: null, grant_id: null, percent: 0 },
+                                                    {
+                                                        cost_centre_id: null,
+                                                        project_id: null,
+                                                        grant_id: null,
+                                                        percent: 0,
+                                                    },
                                                 ])
                                             }
                                         >
                                             Add a line
                                         </Button>
-                                        <Button type="submit" disabled={processing}>
+                                        <Button
+                                            type="submit"
+                                            disabled={processing}
+                                        >
                                             Save
                                         </Button>
                                     </div>

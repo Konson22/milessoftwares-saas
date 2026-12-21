@@ -19,6 +19,7 @@ use App\Models\StaffMember;
 use App\Models\StatutoryRule;
 use App\Models\TimesheetEntry;
 use App\Models\User;
+use App\Models\Workspace;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -323,6 +324,8 @@ class Runs
         $totals = ['headcount' => 0, 'earnings_minor' => 0, 'income_tax_minor' => 0, 'social_security_employee_minor' => 0, 'social_security_employer_minor' => 0, 'other_deductions_minor' => 0, 'net_minor' => 0];
         $refused = [];
         $unbalanced = [];
+        $unallocated = [];
+        $requireAllocation = Workspace::current()?->payroll_require_allocation === true;
 
         $employees = Employee::query()
             ->whereDate('hired_on', '<=', $end->toDateString())
@@ -401,6 +404,11 @@ class Runs
 
                 continue;
             }
+            if ($shares->isEmpty() && $requireAllocation) {
+                $unallocated[] = "{$employee->name()} ({$employee->employee_number})";
+
+                continue;
+            }
             $single = $shares->count() === 1 ? $shares->first() : null;
 
             $slip = new Payslip([
@@ -432,6 +440,9 @@ class Runs
             }
         }
 
+        if ($unallocated !== []) {
+            throw ValidationException::withMessages(['run' => 'Pay must be charged somewhere: no allocation for '.implode(', ', $unallocated).'. Allocate them, then prepare again.']);
+        }
         if ($unbalanced !== []) {
             throw ValidationException::withMessages(['run' => 'Where pay is charged does not total 100% for: '.implode(', ', $unbalanced).'. Correct their allocation, then prepare again.']);
         }

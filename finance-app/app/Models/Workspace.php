@@ -24,6 +24,7 @@ use Miles\PlatformClient\Tenancy\BelongsToTenant;
  * @property bool $budget_control spending over budget needs an override (App\Finance\BudgetControl)
  * @property bool $budget_approval budgets need someone else's approval before they count (App\Finance\BudgetApprovals)
  * @property bool $bank_adjustment_approval statement lines entered in the books need someone else's approval (App\Finance\Reconciliation)
+ * @property bool $payroll_require_allocation a payroll run is refused while anyone paid has no allocation (RFQ 5.9.10)
  * @property int|null $petty_cash_max_minor the most one petty cash voucher may be (null: none may be recorded)
  */
 class Workspace extends Model
@@ -47,6 +48,7 @@ class Workspace extends Model
             'budget_approval' => 'boolean',
             'bank_adjustment_approval' => 'boolean',
             'dimensions' => 'array',
+            'payroll_require_allocation' => 'boolean',
         ];
     }
 

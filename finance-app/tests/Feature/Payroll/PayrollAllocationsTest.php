@@ -1,14 +1,20 @@
 <?php
 
+use App\Finance\Grants;
 use App\Finance\Payroll\Allocations;
 use App\Models\DimensionValue;
+use App\Models\Donor;
+use App\Models\Grant;
 use App\Models\Journal;
 use App\Models\JournalLine;
 use App\Models\PayrollAuditEvent;
 use App\Models\PayrollRun;
 use App\Models\Payslip;
 use App\Models\PayslipAllocation;
+use App\Models\User;
 use App\Models\Workspace;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -32,17 +38,17 @@ beforeEach(function () {
     $this->grant = $this->asTenant('acme', fn () => DimensionValue::query()->create(['kind' => DimensionValue::GRANT, 'code' => 'EU-1', 'name' => 'EU grant', 'active' => true]));
 });
 
-function allocationUrl($employee): string
+function allocUrl($employee): string
 {
     return test()->workspaceUrl('acme', "payroll/employees/{$employee->id}/allocation");
 }
 
-function allocateSplit($employee, array $lines, ?string $from = null)
+function allocSplit($employee, array $lines, ?string $from = null)
 {
-    return test()->put(allocationUrl($employee), ['lines' => $lines, ...($from === null ? [] : ['effective_from' => $from])]);
+    return test()->put(allocUrl($employee), ['lines' => $lines, ...($from === null ? [] : ['effective_from' => $from])]);
 }
 
-function approvedRun(): PayrollRun
+function allocApprovedRun(): PayrollRun
 {
     test()->actingAsMember('acme', PAYROLL_ALL, user: test()->officer, features: ['finance.payroll']);
     test()->post(test()->workspaceUrl('acme', 'payroll/runs'), ['month' => '2026-03', 'pay_date' => '2026-03-28'])->assertSessionHasNoErrors();
@@ -63,12 +69,12 @@ it('divides shares to the minor unit so the parts always add up', function () {
 it('splits gross pay and employer contributions by the allocation and posts one balanced journal', function () {
     $akol = payrollEmployee('Akol');
     payrollEmployee('Nyandeng', salary: '50000');
-    allocateSplit($akol, [
+    allocSplit($akol, [
         ['project_id' => $this->project->id, 'cost_centre_id' => $this->centre->id, 'percent' => '60'],
         ['grant_id' => $this->grant->id, 'cost_centre_id' => $this->centre->id, 'percent' => '40'],
     ])->assertSessionHasNoErrors();
 
-    $run = approvedRun();
+    $run = allocApprovedRun();
     $slip = $this->asTenant('acme', fn () => Payslip::query()->where('employee_id', $akol->id)->sole());
     $journal = $this->asTenant('acme', fn () => Journal::query()->where('source_type', 'finance.payroll.posted')->sole());
     $lines = $this->asTenant('acme', fn () => JournalLine::query()->where('journal_id', $journal->id)->get());
@@ -89,12 +95,12 @@ it('splits gross pay and employer contributions by the allocation and posts one 
 
 it('keeps what a past run cost when the allocation changes later', function () {
     $akol = payrollEmployee('Akol');
-    allocateSplit($akol, [['project_id' => $this->project->id, 'percent' => '100']])->assertSessionHasNoErrors();
-    $run = approvedRun();
+    allocSplit($akol, [['project_id' => $this->project->id, 'percent' => '100']])->assertSessionHasNoErrors();
+    $run = allocApprovedRun();
     $before = $this->asTenant('acme', fn () => JournalLine::query()->where('project_id', $this->project->id)->sum('debit_minor'));
 
     $this->actingAsMember('acme', PAYROLL_ALL, user: $this->officer, features: ['finance.payroll']);
-    allocateSplit($akol, [['grant_id' => $this->grant->id, 'percent' => '100']], '2026-03-21')->assertSessionHasNoErrors();
+    allocSplit($akol, [['grant_id' => $this->grant->id, 'percent' => '100']], '2026-03-21')->assertSessionHasNoErrors();
 
     expect($this->asTenant('acme', fn () => JournalLine::query()->where('project_id', $this->project->id)->sum('debit_minor')))->toBe($before)
         ->and($this->asTenant('acme', fn () => PayslipAllocation::query()->where('project_id', $this->project->id)->count()))->toBe(1)
@@ -104,10 +110,10 @@ it('keeps what a past run cost when the allocation changes later', function () {
 it('refuses shares that do not total 100%, repeat a charge or charge nothing', function () {
     $akol = payrollEmployee('Akol');
 
-    allocateSplit($akol, [['project_id' => $this->project->id, 'percent' => '60'], ['grant_id' => $this->grant->id, 'percent' => '30']])->assertSessionHasErrors('lines');
-    allocateSplit($akol, [['project_id' => $this->project->id, 'percent' => '50'], ['project_id' => $this->project->id, 'percent' => '50']])->assertSessionHasErrors('lines');
-    allocateSplit($akol, [['percent' => '100']])->assertSessionHasErrors('lines');
-    allocateSplit($akol, [['project_id' => $this->project->id, 'percent' => '100.005']])->assertSessionHasErrors('lines');
+    allocSplit($akol, [['project_id' => $this->project->id, 'percent' => '60'], ['grant_id' => $this->grant->id, 'percent' => '30']])->assertSessionHasErrors('lines');
+    allocSplit($akol, [['project_id' => $this->project->id, 'percent' => '50'], ['project_id' => $this->project->id, 'percent' => '50']])->assertSessionHasErrors('lines');
+    allocSplit($akol, [['percent' => '100']])->assertSessionHasErrors('lines');
+    allocSplit($akol, [['project_id' => $this->project->id, 'percent' => '100.005']])->assertSessionHasErrors('lines');
 
     expect($this->asTenant('acme', fn () => DB::table('payroll_allocations')->count()))->toBe(0);
 });
@@ -127,7 +133,7 @@ it('refuses to prepare a run for someone whose shares do not total 100%', functi
 
 it('leaves people without an allocation untagged, as before', function () {
     payrollEmployee('Nyandeng');
-    approvedRun();
+    allocApprovedRun();
 
     $lines = $this->asTenant('acme', fn () => JournalLine::query()->where('debit_minor', '>', 0)->get());
     expect($lines->whereNotNull('project_id')->count())->toBe(0)->and($lines->sum('debit_minor'))->toBeGreaterThan(0);
@@ -137,11 +143,11 @@ it('lets only those who manage people change an allocation, and audits it', func
     $akol = payrollEmployee('Akol');
 
     $this->actingAsMember('acme', ['finance.payroll.employees.view'], user: $this->platformUser(['name' => 'Viewer']), features: ['finance.payroll']);
-    allocateSplit($akol, [['project_id' => $this->project->id, 'percent' => '100']])->assertForbidden();
+    allocSplit($akol, [['project_id' => $this->project->id, 'percent' => '100']])->assertForbidden();
 
     $this->actingAsMember('acme', PAYROLL_ALL, user: $this->officer, features: ['finance.payroll']);
-    allocateSplit($akol, [['project_id' => $this->project->id, 'percent' => '100']])->assertSessionHasNoErrors();
-    allocateSplit($akol, [['project_id' => $this->project->id, 'percent' => '70'], ['grant_id' => $this->grant->id, 'percent' => '30']], '2026-04-01')->assertSessionHasNoErrors();
+    allocSplit($akol, [['project_id' => $this->project->id, 'percent' => '100']])->assertSessionHasNoErrors();
+    allocSplit($akol, [['project_id' => $this->project->id, 'percent' => '70'], ['grant_id' => $this->grant->id, 'percent' => '30']], '2026-04-01')->assertSessionHasNoErrors();
 
     $events = $this->asTenant('acme', fn () => PayrollAuditEvent::query()->where('action', 'employee.allocated')->orderBy('created_at')->get());
     expect($events)->toHaveCount(2)
@@ -156,8 +162,8 @@ it('lets only those who manage people change an allocation, and audits it', func
 it('still accepts the single allocation the page used to send', function () {
     $akol = payrollEmployee('Akol');
 
-    $this->put(allocationUrl($akol), ['project_id' => $this->project->id])->assertSessionHasNoErrors();
-    $this->put(allocationUrl($akol), ['project_id' => (string) Str::uuid()])->assertSessionHasErrors('project_id');
+    $this->put(allocUrl($akol), ['project_id' => $this->project->id])->assertSessionHasNoErrors();
+    $this->put(allocUrl($akol), ['project_id' => (string) Str::uuid()])->assertSessionHasErrors('project_id');
 
     expect($this->asTenant('acme', fn () => DB::table('payroll_allocations')->where('employee_id', $akol->id)->value('percent_bp')))->toBe(10000);
 });
@@ -178,3 +184,45 @@ it('carries the single allocation people had into one line at 100% when migrated
         ->and($rows[0]->project_id)->toBe($this->project->id)
         ->and($rows[0]->percent_bp)->toBe(10000);
 });
+
+it('refuses a run while someone has no allocation when the organization requires everyone to have one', function () {
+    $akol = payrollEmployee('Akol');
+    payrollEmployee('Nyandeng');
+    allocSplit($akol, [['project_id' => $this->project->id, 'percent' => '100']])->assertSessionHasNoErrors();
+    $this->asTenant('acme', fn () => Workspace::current()->forceFill(['payroll_require_allocation' => true])->save());
+
+    $this->post($this->workspaceUrl('acme', 'payroll/runs'), ['month' => '2026-03', 'pay_date' => '2026-03-28'])
+        ->assertSessionHasErrors('run');
+    expect(session('errors')->first('run'))->toContain('Nyandeng');
+    expect($this->asTenant('acme', fn () => PayrollRun::query()->count()))->toBe(0);
+
+    $this->asTenant('acme', fn () => Workspace::current()->forceFill(['payroll_require_allocation' => false])->save());
+    $this->post($this->workspaceUrl('acme', 'payroll/runs'), ['month' => '2026-03', 'pay_date' => '2026-03-28'])->assertSessionHasNoErrors();
+});
+
+it('shows the staff cost of a grant in its donor report, by the share allocated to it', function () {
+    $donor = $this->asTenant('acme', fn () => Donor::query()->create(['name' => 'EU']));
+    $this->asTenant('acme', fn () => app(Grants::class)->create($donor, 'EU-9', 'Health', 100000000, null, null, 'on_spending', User::query()->firstOrFail()));
+    $grantDimension = $this->asTenant('acme', fn () => DimensionValue::query()->where('code', 'EU-9')->sole());
+    $akol = payrollEmployee('Akol');
+    allocSplit($akol, [['project_id' => $this->project->id, 'percent' => '60'], ['grant_id' => $grantDimension->id, 'percent' => '40']])->assertSessionHasNoErrors();
+
+    allocApprovedRun();
+    $slip = $this->asTenant('acme', fn () => Payslip::query()->sole());
+    $this->actingAsMember('acme', PAYROLL_ALL, user: $this->officer, features: ['finance.payroll']);
+    $grant = $this->asTenant('acme', fn () => Grant::query()->sole());
+    $report = $this->asTenant('acme', fn () => app(Grants::class)->donorReport($grant, CarbonImmutable::parse('2026-03-01'), CarbonImmutable::parse('2026-03-31')));
+
+    $row = collect($report['rows'])->firstWhere('code', '6100');
+    $employer = collect($report['rows'])->firstWhere('code', '6110');
+    expect($row['periodMinor'])->toBe((int) round($slip->earnings_minor * 0.4))
+        ->and(($employer['periodMinor'] ?? 0) + $row['periodMinor'])->toBe((int) round($slip->earnings_minor * 0.4) + (int) round($slip->social_security_employer_minor * 0.4));
+});
+
+it('refuses to change what an approved run was split by in the database itself', function () {
+    $akol = payrollEmployee('Akol');
+    allocSplit($akol, [['project_id' => $this->project->id, 'percent' => '100']])->assertSessionHasNoErrors();
+    allocApprovedRun();
+
+    expect(fn () => DB::table('payroll_payslip_allocations')->update(['percent_bp' => 1]))->toThrow(QueryException::class, 'never change');
+})->skip(fn () => DB::getDriverName() !== 'pgsql', 'PostgreSQL only');

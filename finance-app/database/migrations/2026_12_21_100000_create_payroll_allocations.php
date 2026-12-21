@@ -44,6 +44,23 @@ return new class extends Migration
             $table->timestamps();
         });
 
+        if (DB::getDriverName() === 'pgsql') {
+            // How an approved run was split is evidence for the posted journal: it never changes (as the payslips do not).
+            DB::statement(<<<'SQL'
+                CREATE OR REPLACE FUNCTION payroll_payslip_allocations_locked() RETURNS trigger AS $$
+                DECLARE run_status varchar;
+                BEGIN
+                    SELECT r.status INTO run_status FROM payroll_payslips p JOIN payroll_runs r ON r.id = p.payroll_run_id WHERE p.id = COALESCE(OLD.payroll_payslip_id, NEW.payroll_payslip_id);
+                    IF run_status IS NOT NULL AND run_status NOT IN ('draft', 'reviewed') THEN
+                        RAISE EXCEPTION 'payslip allocations of an approved payroll run never change';
+                    END IF;
+                    RETURN COALESCE(NEW, OLD);
+                END;
+                $$ LANGUAGE plpgsql
+            SQL);
+            DB::statement('CREATE TRIGGER payroll_payslip_allocations_locked BEFORE INSERT OR UPDATE OR DELETE ON payroll_payslip_allocations FOR EACH ROW EXECUTE FUNCTION payroll_payslip_allocations_locked()');
+        }
+
         // The one allocation people have today becomes one line at 100%.
         $now = now();
         DB::table('payroll_employees')
@@ -69,6 +86,10 @@ return new class extends Migration
 
     public function down(): void
     {
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement('DROP TRIGGER IF EXISTS payroll_payslip_allocations_locked ON payroll_payslip_allocations');
+            DB::statement('DROP FUNCTION IF EXISTS payroll_payslip_allocations_locked()');
+        }
         Schema::dropIfExists('payroll_payslip_allocations');
         Schema::dropIfExists('payroll_allocations');
     }
