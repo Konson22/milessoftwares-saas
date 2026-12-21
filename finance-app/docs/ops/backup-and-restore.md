@@ -1,58 +1,55 @@
 # Backup and restore
 
-Targets: **RPO 24 hours** (at most one day of data lost), **RTO 8 hours** (service restored within a working day).
+Targets: **RPO 24 hours** (at most one day of data lost) and **RTO 8 hours** (service back within a working day). These are targets. No timed restore has been recorded yet (see the test report at the end).
 
-## What is backed up
-| Item | How | Frequency | Retention |
-|---|---|---|---|
-| Finance database | `pg_dump -Fc finance` | daily 02:00 | 14 daily, 8 weekly, 12 monthly |
-| Platform database (Central) | `pg_dump -Fc` | daily 02:10 | same |
-| Documents | `storage/app/private` (rsync/tar) | daily 02:30 | same |
-| Server config | `.env` files, nginx, php-fpm | on change + weekly | 12 |
-| Complete export per organization | Finance > Exports (zip + manifest) | on request | 7 days on server |
+This document describes how Finance is covered by the platform's backup tooling. The authoritative runbook is `docs/runbooks/backup-restore.md` and the scripts are in `ops/backup/`; read those first. Nothing here replaces them.
 
-Backups are encrypted (`gpg --symmetric` or `age`), checksummed, and copied **off the server** (a different provider or region) after each run. **verify:** at the time of writing the schedule, the off-site copy and the encryption step must be configured by the operator; scripts below show the intended procedure. Do not rely on the provider's snapshot alone.
+## What the repository provides
 
-## Example script (daily)
-```bash
-set -euo pipefail
-d=/root/backups/$(date +%Y%m%d-%H%M)
-mkdir -p "$d"
-sudo -u postgres pg_dump -Fc finance > "$d/finance.dump"
-sudo -u postgres pg_dump -Fc miles_platform > "$d/platform.dump"
-tar -C /srv/miles/shared/products/finance -czf "$d/documents.tgz" storage/app/private
-( cd "$d" && sha256sum * > SHA256SUMS )
-tar -C "$(dirname "$d")" -cf - "$(basename "$d")" | age -p -o "$d.tar.age"   # or gpg --symmetric
-rclone copy "$d.tar.age" offsite:miles-backups/        # off-site
-find /root/backups -maxdepth 1 -mtime +14 -exec rm -rf {} +
-```
+| Item | Where | Detail |
+|---|---|---|
+| Nightly logical dump | `ops/backup/backup.sh`, `ops/systemd/miles-backup.timer` | 02:15 UTC; `pg_dump` custom format; GPG-encrypted (the script refuses to run in production without `BACKUP_GPG_RECIPIENT`); `.sha256` next to each file; unencrypted dump removed on any failure |
+| Off-site copy | `BACKUP_UPLOAD_CMD` in `/etc/miles/backup.env` | Runs after each dump with the file path appended (the runbook example is an S3 bucket with KMS) |
+| Retention | runbook | 14 days local (`BACKUP_RETENTION_DAYS`), 35 days in the bucket |
+| Point-in-time recovery | runbook | WAL archiving on the PostgreSQL server, 7 days of WAL |
+| Audit trail copy | `platform:audit-export` | Hourly, hash-chained NDJSON on a write-once disk |
+| Restore | `ops/backup/restore.sh` | Verifies the checksum, decrypts, refuses to restore over an existing database, `pg_restore --exit-on-error`, then checks migrations and the audit chain |
+| Complete export per organization | Finance > Exports | Zip of CSV + documents + manifest, kept 7 days; a customer-side copy, not a substitute for server backups |
 
-## Restore procedure (RTO 8 h)
-1. Provision a server (same OS) or use the existing one. Install the stack (see `hosting-architecture.md`).
-2. Fetch and decrypt the newest good backup; verify `sha256sum -c SHA256SUMS`.
-3. `createdb finance` and `pg_restore --clean --if-exists -d finance finance.dump` (and the platform database).
-4. Restore documents to `storage/app/private`; restore `.env` and nginx config.
-5. `php artisan migrate --force` (only adds what the release needs), `php artisan config:cache`, reload PHP-FPM.
-6. Check: sign in, trial balance balances, `select sum(debit_minor)-sum(credit_minor) from journal_lines` = 0, open a document, run a report.
-7. Point DNS/Cloudflare at the new server if the IP changed.
+## What is not shown by the repository
 
-Single-organization recovery: restore into a scratch database and use the organization's complete export format to compare, never overwrite live data blindly.
+- The runbook's `backup.env` names `PGDATABASE=miles_platform`. `backup.sh` dumps one database per run. **Whether the Finance database (and the Finance private documents directory) has its own timer and upload is not shown in the repo.** The operator must confirm that the Finance database is dumped (one run per database, as for each other product) and that Finance documents (`storage/app/private`, outside the releases) are archived with `ops/backup/backup-files.sh`, as is done for HR documents.
+- Whether the off-site upload and WAL archiving are enabled on the live server.
+- Whether any restore has been performed.
 
-## Restore test (do at least quarterly; first one before go-live)
-Report template, copy per test:
+## Restore procedure for Finance (target: under 8 hours)
+
+Do this on a scratch server first; for production, only with the incident lead's approval (`docs/runbooks/backup-restore.md`, "Restoring production").
+
+1. Fetch the newest `finance-<stamp>.dump.gpg` and its `.sha256` from the off-site bucket.
+2. `ops/backup/restore.sh finance-<stamp>.dump.gpg finance_restore_<yyyymmdd>` (checks, decrypts, restores into a new database).
+3. Restore the documents archive into `storage/app/private` of the Finance release, owner `miles`.
+4. Check the books: `select sum(debit_minor) - sum(credit_minor) from journal_lines;` must be 0; open the trial balance and compare with the last one printed before the incident; open three documents and compare their SHA-256 with `attachments.sha256`.
+5. Switch `DB_DATABASE` in the Finance `.env`, `php artisan optimize`, reload PHP-FPM, `php artisan queue:restart`.
+6. If a single organization is affected, restore into a scratch database and compare against that organization's complete export (Finance > Exports); never overwrite live rows by hand.
+
+## Restore test report (copy per test; at least quarterly and before go-live)
 
 | Field | Value |
 |---|---|
-| Date / operator | |
-| Backup used (name, age) | |
-| Checksums verified | yes / no |
-| Time to restore database | |
+| Date and operator | |
+| Dump used (name, timestamp) | |
+| Checksum verified | yes / no |
+| Time to fetch and decrypt | |
+| Time to restore the database | |
 | Time to restore documents | |
-| Total elapsed (target < 8 h) | |
-| Journals debit = credit | yes / no |
-| Trial balance matches production on backup date | yes / no |
-| Sample documents open and match SHA-256 | yes / no |
-| Problems found / fixes | |
+| Total elapsed (target under 8 h) | |
+| Data-loss window (time of dump to time of test event; target under 24 h) | |
+| Debits equal credits | yes / no |
+| Trial balance matches | yes / no |
+| Sample documents match their checksums | yes / no |
+| Audit chain verified | yes / no |
+| Problems and fixes | |
 | Result | pass / fail |
 
-No restore test has been recorded yet. Until one passes, the RPO/RTO are targets, not demonstrated results.
+**No restore test has been recorded.** Until one passes, state the RPO and RTO as targets only.
