@@ -8,6 +8,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -24,11 +25,11 @@ class AttachmentController extends Controller
         $user = $this->user($request);
         abort_unless(Attachments::canAdd($user, $subjects), 403);
         $subject = $entry['model']::query()->findOrFail($id);
-        $request->validate(['file' => Attachments::RULES]);
+        $request->validate(['file' => Attachments::RULES, 'document_type' => ['nullable', Rule::in(array_keys(Attachments::TYPES))]]);
         $file = $request->file('file');
         abort_unless($file instanceof UploadedFile, 422);
 
-        $attachment = $attachments->add($subject, $file, $user);
+        $attachment = $attachments->add($subject, $file, $user, $request->input('document_type') ?: null);
 
         return back()->with('success', "{$attachment->name} attached.");
     }

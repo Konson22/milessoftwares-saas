@@ -92,13 +92,19 @@ class Attachments
         ],
     ];
 
+    /** What a document is, for the documents register. */
+    public const TYPES = ['contract' => 'Contract', 'delivery_note' => 'Delivery note', 'receipt' => 'Receipt', 'approval' => 'Approval', 'other' => 'Other'];
+
+    /** Kinds of record with a page of their own, so the register can link to them. */
+    public const LINKED = ['journals', 'bills', 'invoices', 'grants', 'budgets'];
+
     public function __construct(private readonly Audit $audit) {}
 
     /**
      * Stores the file first, then the row and the audit entry together; a
      * failed row removes the file again.
      */
-    public function add(Model $subject, UploadedFile $file, User $by): Attachment
+    public function add(Model $subject, UploadedFile $file, User $by, ?string $documentType = null): Attachment
     {
         $type = self::typeOf($subject);
         $path = 'attachments/'.$subject->getAttribute('organization_id').'/'.Str::uuid7().'.'.($file->guessExtension() ?? 'bin');
@@ -107,7 +113,7 @@ class Attachments
         }
 
         try {
-            return DB::transaction(function () use ($subject, $type, $file, $path, $by) {
+            return DB::transaction(function () use ($subject, $type, $file, $path, $by, $documentType) {
                 $attachment = Attachment::query()->create([
                     'subject_type' => $type,
                     'subject_id' => $subject->getKey(),
@@ -117,8 +123,9 @@ class Attachments
                     'size' => (int) $file->getSize(),
                     'sha256' => hash_file('sha256', (string) $file->getRealPath()),
                     'uploaded_by' => $by->id,
+                    'document_type' => $documentType,
                 ]);
-                $this->audit->record('attachment.added', $subject, null, ['document' => $attachment->name, 'attachment_id' => $attachment->id], $by);
+                $this->audit->record('attachment.added', $subject, null, ['document' => $attachment->name, 'attachment_id' => $attachment->id, 'type' => $documentType], $by);
 
                 return $attachment;
             });
@@ -132,7 +139,7 @@ class Attachments
     /**
      * The record's documents, oldest first, as the pages show them.
      *
-     * @return list<array{id: string, name: string, size: int, uploadedBy: string, uploadedAt: string}>
+     * @return list<array{id: string, name: string, type: string|null, size: int, uploadedBy: string, uploadedAt: string}>
      */
     public function listFor(Model $subject): array
     {
@@ -145,7 +152,7 @@ class Attachments
      * Documents of many records of one kind at once (lists), by record id.
      *
      * @param  list<string>  $ids
-     * @return array<string, list<array{id: string, name: string, size: int, uploadedBy: string, uploadedAt: string}>>
+     * @return array<string, list<array{id: string, name: string, type: string|null, size: int, uploadedBy: string, uploadedAt: string}>>
      */
     public function listForMany(string $type, array $ids): array
     {
@@ -164,6 +171,7 @@ class Attachments
             $byRecord[$attachment->subject_id][] = [
                 'id' => $attachment->id,
                 'name' => $attachment->name,
+                'type' => self::TYPES[$attachment->document_type] ?? null,
                 'size' => $attachment->size,
                 'uploadedBy' => $attachment->uploader->name,
                 'uploadedAt' => $attachment->created_at->toDateTimeString(),

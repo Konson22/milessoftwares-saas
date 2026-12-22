@@ -20,6 +20,7 @@ use Miles\PlatformClient\Tenancy\BelongsToTenant;
  * @property string $path
  * @property string $mime
  * @property int $size
+ * @property string|null $document_type one of App\Finance\Attachments::TYPES (null: not said)
  * @property string|null $sha256 of the file as uploaded (null: stored before it was kept)
  * @property string $uploaded_by
  * @property CarbonImmutable $created_at

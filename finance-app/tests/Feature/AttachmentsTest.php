@@ -1,5 +1,6 @@
 <?php
 
+use App\Finance\Attachments;
 use App\Models\Account;
 use App\Models\Attachment;
 use App\Models\AuditEvent;
@@ -166,4 +167,18 @@ it('attaches documents to supplier payments and grants, by those who may, and au
     $this->actingAsMember('acme', ['finance.payments.view', 'finance.reports.view'], user: $this->platformUser(['name' => 'Reader']));
     $this->post($this->workspaceUrl('acme', "grants/{$grant->id}/attachments"), ['file' => UploadedFile::fake()->create('x.pdf', 5, 'application/pdf')])->assertForbidden();
     $this->post($this->workspaceUrl('acme', "supplier-payments/{$payment->id}/attachments"), ['file' => UploadedFile::fake()->create('x.pdf', 5, 'application/pdf')])->assertForbidden();
+});
+
+it('records what kind of document it is, and lists contracts across records the member may see', function () {
+    Storage::fake(Attachments::DISK);
+    $bill = attBill();
+    $this->actingAsMember('acme', ['finance.payables.view', 'finance.bills.manage', 'finance.reports.view']);
+    $url = fn (string $path) => $this->workspaceUrl('acme', $path);
+    $this->post($url("bills/{$bill->id}/attachments"), ['file' => UploadedFile::fake()->create('supply.pdf', 20, 'application/pdf'), 'document_type' => 'contract'])->assertSessionHasNoErrors();
+    $this->post($url("bills/{$bill->id}/attachments"), ['file' => UploadedFile::fake()->create('note.pdf', 20, 'application/pdf'), 'document_type' => 'delivery_note'])->assertSessionHasNoErrors();
+    $this->post($url("bills/{$bill->id}/attachments"), ['file' => UploadedFile::fake()->create('x.pdf', 20, 'application/pdf'), 'document_type' => 'bogus'])->assertSessionHasErrors('document_type');
+
+    $this->get($url('documents'))->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->component('documents/index')->where('type', 'contract')->has('documents', 1)->where('documents.0.name', 'supply.pdf'));
+    $this->get($url('documents?type=delivery_note'))->assertInertia(fn (Assert $page) => $page->has('documents', 1)->where('documents.0.name', 'note.pdf'));
 });

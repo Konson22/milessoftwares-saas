@@ -40,6 +40,7 @@ import {
     Settings,
     Wallet,
     Waves,
+    Paperclip,
 } from 'lucide-react';
 import type { ShellNavItem } from '@miles/ui/shell/navigation';
 import { home } from '@/routes';
@@ -93,6 +94,7 @@ import {
     ratios,
     trialBalance,
 } from '@/routes/reports';
+import { index as documentsIndex } from '@/routes/documents';
 import { index as supplierPayments } from '@/routes/supplier-payments';
 import { index as suppliers } from '@/routes/suppliers';
 import {
@@ -454,6 +456,12 @@ export const navigation: NavGroup[] = [
                 title: 'Profit & loss',
                 href: profitAndLoss(),
                 icon: TrendingUp,
+                permission: 'finance.reports.view',
+            },
+            {
+                title: 'Documents register',
+                href: documentsIndex(),
+                icon: Paperclip,
                 permission: 'finance.reports.view',
             },
             {

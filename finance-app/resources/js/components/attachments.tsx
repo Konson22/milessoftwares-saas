@@ -3,11 +3,13 @@ import { Paperclip, Upload } from 'lucide-react';
 import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
 import { Button } from '@miles/ui/components/ui/button';
 import { Input } from '@miles/ui/components/ui/input';
+import { Select } from '@/components/field';
 import { download, store } from '@/routes/attachments';
 
 export type Attachment = {
     id: string;
     name: string;
+    type: string | null;
     size: number;
     uploadedBy: string | null;
     uploadedAt: string;
@@ -63,6 +65,7 @@ export function AttachmentList({
                                 {attachment.name}
                             </a>{' '}
                             <span className="text-xs text-muted-foreground">
+                                {attachment.type && `${attachment.type} · `}
                                 {sizeLabel(attachment.size)}
                                 {attachment.uploadedBy &&
                                     ` · ${attachment.uploadedBy}`}{' '}
@@ -95,6 +98,21 @@ export function AttachmentList({
                                 required
                                 className="h-8 max-w-xs text-xs"
                             />
+                            <Select
+                                name="document_type"
+                                aria-label="Document type"
+                                className="h-8 w-36 text-xs"
+                                defaultValue=""
+                            >
+                                <option value="">Document type</option>
+                                <option value="contract">Contract</option>
+                                <option value="delivery_note">
+                                    Delivery note
+                                </option>
+                                <option value="receipt">Receipt</option>
+                                <option value="approval">Approval</option>
+                                <option value="other">Other</option>
+                            </Select>
                             <Button
                                 type="submit"
                                 size="sm"
