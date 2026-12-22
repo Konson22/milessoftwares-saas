@@ -46,6 +46,8 @@ type Props = {
         number: string;
         staff: string;
         purpose: string;
+        costCentre: string;
+        project: string;
         paidOn: string;
         dueOn: string;
         daysOverdue: number;
@@ -54,6 +56,8 @@ type Props = {
         outstandingMinor: number;
     }[];
     buckets: Record<string, number>;
+    byCostCentre: Record<string, number>;
+    byProject: Record<string, number>;
     labels: Record<string, string>;
     registerMinor: number;
     ledgerMinor: number;
@@ -85,6 +89,8 @@ type Props = {
 export default function Advances({
     rows,
     buckets,
+    byCostCentre,
+    byProject,
     labels,
     registerMinor,
     ledgerMinor,
@@ -140,6 +146,29 @@ export default function Advances({
                         </TableBody>
                     </Table>
                 </div>
+                <div className="grid gap-4 border-t px-4 py-3 text-sm sm:grid-cols-2">
+                    {[
+                        ['Outstanding by field office', byCostCentre],
+                        ['Outstanding by project', byProject],
+                    ].map(([title, totals]) => (
+                        <dl key={title as string}>
+                            <dt className="mb-1 text-xs font-medium text-muted-foreground">
+                                {title as string}
+                            </dt>
+                            {Object.entries(
+                                totals as Record<string, number>,
+                            ).map(([name, minor]) => (
+                                <dd
+                                    key={name}
+                                    className="flex justify-between gap-4"
+                                >
+                                    <span>{name}</span>
+                                    <Amount minor={minor} />
+                                </dd>
+                            ))}
+                        </dl>
+                    ))}
+                </div>
                 <PanelBody>
                     <p className="text-sm text-muted-foreground">
                         Employee advances in the ledger:{' '}
@@ -172,6 +201,8 @@ export default function Advances({
                                     <TableHead>Advance</TableHead>
                                     <TableHead>Staff</TableHead>
                                     <TableHead>Purpose</TableHead>
+                                    <TableHead>Field office</TableHead>
+                                    <TableHead>Project</TableHead>
                                     <TableHead>Paid</TableHead>
                                     <TableHead>Account for by</TableHead>
                                     <TableHead className="text-right">
@@ -195,6 +226,8 @@ export default function Advances({
                                         </TableCell>
                                         <TableCell>{row.staff}</TableCell>
                                         <TableCell>{row.purpose}</TableCell>
+                                        <TableCell>{row.costCentre}</TableCell>
+                                        <TableCell>{row.project}</TableCell>
                                         <TableCell>{row.paidOn}</TableCell>
                                         <TableCell>
                                             {row.dueOn}{' '}
@@ -340,6 +373,8 @@ export default function Advances({
                                     <TableHead>Advance</TableHead>
                                     <TableHead>Staff</TableHead>
                                     <TableHead>Purpose</TableHead>
+                                    <TableHead>Field office</TableHead>
+                                    <TableHead>Project</TableHead>
                                     <TableHead>Settled</TableHead>
                                     <TableHead className="text-right">
                                         Amount

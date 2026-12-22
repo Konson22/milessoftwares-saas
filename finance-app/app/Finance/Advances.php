@@ -135,6 +135,8 @@ class Advances
             'staff_member_id' => $request->staff_member_id,
             'payment_request_id' => $request->id,
             'purpose' => mb_substr($request->description, 0, 255),
+            'cost_centre_id' => $request->cost_centre_id,
+            'project_id' => $request->project_id,
             'amount_minor' => $amount,
             'paid_on' => $paidOn,
             'due_on' => $dueOn->lessThan($paidOn) ? $paidOn : $dueOn,
@@ -262,13 +264,19 @@ class Advances
      * Open advances by how long they are past their accounting date, with
      * the register compared with the Employee advances balance.
      *
-     * @return array{rows: list<array{id: string, number: string, staff: string, purpose: string, paidOn: string, dueOn: string, daysOverdue: int, bucket: string, amountMinor: int, outstandingMinor: int}>, buckets: array<string, int>, registerMinor: int, ledgerMinor: int}
+     * @return array{rows: list<array{id: string, number: string, staff: string, purpose: string, costCentre: string, project: string, paidOn: string, dueOn: string, daysOverdue: int, bucket: string, amountMinor: int, outstandingMinor: int}>, buckets: array<string, int>, byCostCentre: array<string, int>, byProject: array<string, int>, registerMinor: int, ledgerMinor: int}
      */
     public function ageing(CarbonImmutable $today): array
     {
         $buckets = array_fill_keys(array_keys(self::BUCKETS), 0);
         $rows = [];
+        $byCostCentre = $byProject = [];
+        $dimensions = DimensionValue::query()->whereIn('kind', [DimensionValue::COST_CENTRE, DimensionValue::PROJECT])->get()->keyBy('id');
         foreach (StaffAdvance::query()->with('staffMember')->where('status', StaffAdvance::OPEN)->orderBy('due_on')->get() as $advance) {
+            $costCentre = $dimensions->get($advance->cost_centre_id)?->label() ?? 'None';
+            $project = $dimensions->get($advance->project_id)?->label() ?? 'None';
+            $byCostCentre[$costCentre] = ($byCostCentre[$costCentre] ?? 0) + $advance->outstandingMinor();
+            $byProject[$project] = ($byProject[$project] ?? 0) + $advance->outstandingMinor();
             $days = max(0, (int) $advance->due_on->diffInDays($today, false));
             $bucket = match (true) {
                 $days === 0 => 'not_due',
@@ -283,6 +291,8 @@ class Advances
                 'number' => $advance->number,
                 'staff' => $advance->staffMember->name,
                 'purpose' => $advance->purpose,
+                'costCentre' => $costCentre,
+                'project' => $project,
                 'paidOn' => $advance->paid_on->toDateString(),
                 'dueOn' => $advance->due_on->toDateString(),
                 'daysOverdue' => $days,
@@ -298,6 +308,8 @@ class Advances
             'rows' => $rows,
             'buckets' => $buckets,
             'registerMinor' => array_sum($buckets),
+            'byCostCentre' => $byCostCentre,
+            'byProject' => $byProject,
             'ledgerMinor' => (int) ($ledger?->getAttribute('debits') ?? 0) - (int) ($ledger?->getAttribute('credits') ?? 0),
         ];
     }

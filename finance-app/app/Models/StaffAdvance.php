@@ -20,6 +20,8 @@ use Miles\PlatformClient\Tenancy\BelongsToTenant;
  * @property string $staff_member_id
  * @property string $payment_request_id
  * @property string $purpose
+ * @property string|null $cost_centre_id field office the advance was requested for
+ * @property string|null $project_id
  * @property int $amount_minor
  * @property int $settled_minor accounted for, returned or written off (approved)
  * @property CarbonImmutable $paid_on

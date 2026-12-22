@@ -7,6 +7,7 @@ use App\Models\AdvanceSettlement;
 use App\Models\AuditEvent;
 use App\Models\Budget;
 use App\Models\BudgetLine;
+use App\Models\DimensionValue;
 use App\Models\FiscalYear;
 use App\Models\Journal;
 use App\Models\PayrollRun;
@@ -236,4 +237,21 @@ it('recovers an advance from pay when the payroll is approved, and gives it back
     $advance = $this->asTenant('acme', fn () => $advance->fresh());
     expect($advance->settled_minor)->toBe(0)->and($advance->status)->toBe(StaffAdvance::OPEN)
         ->and($this->asTenant('acme', fn () => AdvanceSettlement::query()->sole()->status))->toBe(AdvanceSettlement::REVERSED);
+});
+
+it('reports outstanding advances by the field office and project they were requested for', function () {
+    $amina = advStaff('Amina');
+    [$office, $project] = $this->asTenant('acme', fn () => [
+        DimensionValue::query()->create(['kind' => DimensionValue::COST_CENTRE, 'code' => 'JUB', 'name' => 'Juba office']),
+        DimensionValue::query()->create(['kind' => DimensionValue::PROJECT, 'code' => 'P1', 'name' => 'Water']),
+    ]);
+    advAs(ADV_PREPARER, 'Preparer');
+    $this->payThroughRequest(['kind' => 'advance', 'account_id' => advAccount('1010'), 'amount' => '100', 'pay_on' => '2026-10-01', 'description' => 'Trip', 'staff_member_id' => $amina->id, 'liquidate_by' => '2026-11-15', 'cost_centre_id' => $office->id, 'project_id' => $project->id])->assertSessionHasNoErrors();
+    advPay($amina, '40', '2026-10-02', '2026-11-15')->assertSessionHasNoErrors();
+
+    advAs(['finance.payments.view'], 'Viewer');
+    $this->get(advUrl('advances'))->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('byCostCentre', ['JUB · Juba office' => 100_00, 'None' => 40_00])
+        ->where('byProject', ['P1 · Water' => 100_00, 'None' => 40_00])
+        ->where('rows.0.costCentre', 'JUB · Juba office'));
 });

@@ -29,7 +29,7 @@ class AdvanceController extends Controller
         $ageing = $advances->ageing($today);
         if ($request->boolean('export')) {
             return XlsxExport::download("staff-advances-{$today->toDateString()}", [
-                'Advance' => 'number', 'Staff' => 'staff', 'Purpose' => 'purpose', 'Paid' => 'paidOn', 'Account for by' => 'dueOn',
+                'Advance' => 'number', 'Staff' => 'staff', 'Purpose' => 'purpose', 'Field office' => 'costCentre', 'Project' => 'project', 'Paid' => 'paidOn', 'Account for by' => 'dueOn',
                 'Days overdue' => 'daysOverdue', 'Amount' => 'amountMinor', 'Outstanding' => 'outstandingMinor',
             ], $ageing['rows']);
         }
