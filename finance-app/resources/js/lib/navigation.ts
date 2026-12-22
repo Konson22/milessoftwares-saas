@@ -86,6 +86,7 @@ import {
     schedules,
     exchange,
     cashbook,
+    directIndirect,
     generalLedger,
     profitAndLoss,
     profitAndLossByDimension,
@@ -453,6 +454,12 @@ export const navigation: NavGroup[] = [
                 title: 'Profit & loss',
                 href: profitAndLoss(),
                 icon: TrendingUp,
+                permission: 'finance.reports.view',
+            },
+            {
+                title: 'Direct & indirect costs',
+                href: directIndirect(),
+                icon: Columns3,
                 permission: 'finance.reports.view',
             },
             {

@@ -45,6 +45,7 @@ class AccountController extends Controller
                 'description' => $account->description,
                 'cashFlow' => $account->cash_flow?->value,
                 'cashFlowLabel' => $account->cashFlowActivity()?->label(),
+                'costNature' => $account->cost_nature,
                 'requires' => array_values(array_filter(DimensionValue::KINDS, $account->requires(...))),
                 'system' => $account->system_key !== null,
                 'active' => $account->active,
@@ -174,6 +175,7 @@ class AccountController extends Controller
             'currency' => ['nullable', 'string', 'size:3', 'alpha'],
             'description' => ['nullable', 'string', 'max:255'],
             'cash_flow' => ['nullable', Rule::enum(CashFlowActivity::class)],
+            'cost_nature' => ['nullable', Rule::in(['direct', 'indirect'])],
             ...array_fill_keys(array_map(fn (string $kind) => "requires_{$kind}", DimensionValue::KINDS), ['sometimes', 'boolean']),
             'active' => ['sometimes', 'boolean'],
         ]);
@@ -213,6 +215,8 @@ class AccountController extends Controller
             'description' => $data['description'] ?? null,
             // Only balance sheet accounts other than banks are classified.
             'cash_flow' => $balanceSheet ? ($data['cash_flow'] ?? null) : null,
+            // Only expense accounts are direct or indirect (RFQ 5.2.11).
+            'cost_nature' => $data['type'] === AccountType::Expense->value ? ($data['cost_nature'] ?? null) : null,
             'active' => (bool) ($data['active'] ?? true),
         ] + $requires;
     }

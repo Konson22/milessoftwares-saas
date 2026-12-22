@@ -436,3 +436,27 @@ it('counts a bill on the cash basis when it is paid, in proportion', function ()
     $this->get(reportUrl('reports/profit-and-loss?from=2026-10-01&to=2026-10-31&basis=cash'))->assertInertia(fn (Assert $page) => $page->where('expensesMinor', 25000));
     $this->get(reportUrl('reports/profit-and-loss?from=2026-09-01&to=2026-09-30'))->assertInertia(fn (Assert $page) => $page->where('expensesMinor', 100000));
 });
+
+it('splits expenses into direct, indirect and unclassified, and only expense accounts can be classified', function () {
+    entry('2026-09-30', '1010', '3000', '10000');
+    entry('2026-10-05', '6000', '1010', '300');
+    entry('2026-10-07', '6200', '1010', '100');
+    entry('2026-10-08', '6100', '1010', '600');
+    $account = fn (string $code) => $this->asTenant('acme', fn () => Account::query()->where('code', $code)->sole());
+    $classify = fn (string $code, string $nature) => $this->put(reportUrl('accounts/'.accountIdFor($code)), [
+        'code' => $code, 'name' => $account($code)->name, 'type' => $account($code)->type->value, 'cost_nature' => $nature,
+    ])->assertSessionHasNoErrors();
+    $classify('6000', 'indirect');
+    $classify('6100', 'direct');
+
+    $this->get(reportUrl('reports/direct-indirect?from=2026-10-01&to=2026-10-31'))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->component('reports/direct-indirect')
+            ->where('totals.direct', 60000)->where('totals.indirect', 30000)->where('totals.unclassified', 10000)
+            ->where('totalMinor', 100000)->where('indirectBp', 3000));
+
+    $this->post(reportUrl('accounts'), ['code' => '1900', 'name' => 'Deposits', 'type' => 'asset', 'cost_nature' => 'direct'])->assertSessionHasNoErrors();
+    expect($account('1900')->cost_nature)->toBeNull();
+    $this->put(reportUrl('accounts/'.accountIdFor('6000')), ['code' => '6000', 'name' => 'Rent', 'type' => 'expense', 'cost_nature' => 'other'])->assertSessionHasErrors('cost_nature');
+    $this->actingAsMember('acme', ['finance.journals.view'], user: $this->platformUser(['name' => 'No reports']));
+    $this->get(reportUrl('reports/direct-indirect'))->assertForbidden();
+});

@@ -573,6 +573,7 @@ Route::prefix(app(PlatformConfig::class)->path())
             Route::get('reports/trial-balance', [ReportController::class, 'trialBalance'])->name('reports.trial-balance');
             Route::get('reports/profit-and-loss', [ReportController::class, 'profitAndLoss'])->name('reports.profit-and-loss');
             Route::get('reports/profit-and-loss-by-dimension', [ReportController::class, 'profitAndLossByDimension'])->name('reports.profit-and-loss-by-dimension');
+            Route::get('reports/direct-indirect', [ReportController::class, 'directIndirect'])->name('reports.direct-indirect');
             Route::get('reports/balance-sheet', [ReportController::class, 'balanceSheet'])->name('reports.balance-sheet');
             Route::get('reports/schedules', [ReportController::class, 'schedules'])->name('reports.schedules');
             Route::get('reports/changes-in-equity', [ReportController::class, 'changesInEquity'])->name('reports.changes-in-equity');

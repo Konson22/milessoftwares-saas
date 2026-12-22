@@ -32,6 +32,7 @@ type Account = {
     description: string | null;
     cashFlow: string | null;
     cashFlowLabel: string | null;
+    costNature: string | null;
     /** Dimensions lines on it must name (cost_centre, project, ...). */
     requires: string[];
     system: boolean;
@@ -220,6 +221,23 @@ function AccountFields({
                         </Select>
                     </Field>
                 )}
+            {type === 'expense' && (
+                <Field
+                    id={`${id}-cost-nature`}
+                    label="Cost is"
+                    error={errors.cost_nature}
+                >
+                    <Select
+                        id={`${id}-cost-nature`}
+                        name="cost_nature"
+                        defaultValue={account?.costNature ?? ''}
+                    >
+                        <option value="">Not classified</option>
+                        <option value="direct">Direct (programme)</option>
+                        <option value="indirect">Indirect (overhead)</option>
+                    </Select>
+                </Field>
+            )}
             <Field
                 id={`${id}-description`}
                 label="Description"

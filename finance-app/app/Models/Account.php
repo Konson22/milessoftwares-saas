@@ -25,6 +25,7 @@ use Miles\PlatformClient\Tenancy\BelongsToTenant;
  * @property array<string, mixed>|null $bank_import how the bank's CSV export is laid out
  * @property string|null $system_key
  * @property CashFlowActivity|null $cash_flow
+ * @property string|null $cost_nature 'direct' or 'indirect' (expense accounts), null when not classified
  * @property string|null $description
  * @property bool $active
  * @property bool $requires_cost_centre lines entered by hand must name a cost centre

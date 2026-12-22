@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\AccountType;
 use App\Finance\Balances;
 use App\Finance\CashForecast;
 use App\Finance\Money;
@@ -111,6 +112,39 @@ class ReportController extends Controller
             'by' => $kind,
             'kinds' => array_map(fn (string $kind) => ['kind' => $kind, 'label' => DimensionValue::kindLabel($kind)], DimensionValue::enabledKinds()),
         ] + $report);
+    }
+
+    /**
+     * Expenses split into direct, indirect and not yet classified (RFQ 5.2.11), with the indirect share.
+     */
+    public function directIndirect(Request $request, Statements $statements): Response|StreamedResponse
+    {
+        [$from, $to] = $this->period($request, CarbonImmutable::today()->startOfYear());
+        $nature = Account::query()->where('type', AccountType::Expense)->pluck('cost_nature', 'id');
+        $groups = ['direct' => [], 'indirect' => [], 'unclassified' => []];
+        foreach ($statements->profitAndLoss($from, $to)['expenses'] as $row) {
+            $groups[$nature[$row['id']] ?? 'unclassified'][] = $row;
+        }
+        $totals = array_map(fn (array $rows) => array_sum(array_column($rows, 'amountMinor')), $groups);
+        $totalMinor = array_sum($totals);
+
+        if ($this->export($request, ['statement'])) {
+            return XlsxExport::download("direct-indirect-{$from->toDateString()}-{$to->toDateString()}", $this->statementColumns(false), [
+                ...$this->sectionRows('Direct', $groups['direct']),
+                ...$this->sectionRows('Indirect', $groups['indirect']),
+                ...$this->sectionRows('Not classified', $groups['unclassified']),
+            ]);
+        }
+
+        return Inertia::render('reports/direct-indirect', [
+            'from' => $from->toDateString(),
+            'to' => $to->toDateString(),
+            'groups' => $groups,
+            'totals' => $totals,
+            'totalMinor' => $totalMinor,
+            // Basis points of all spending, so the page and the tests agree on rounding.
+            'indirectBp' => $totalMinor === 0 ? 0 : intdiv($totals['indirect'] * 10000, $totalMinor),
+        ]);
     }
 
     public function balanceSheet(Request $request, Statements $statements): Response|StreamedResponse
