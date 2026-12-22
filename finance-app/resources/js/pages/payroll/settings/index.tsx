@@ -25,7 +25,10 @@ import {
     store as storeComponent,
     update as updateComponent,
 } from '@/routes/payroll/settings/components';
-import { store as storeRule } from '@/routes/payroll/settings/rules';
+import {
+    confirm as confirmRule,
+    store as storeRule,
+} from '@/routes/payroll/settings/rules';
 
 type Band = { up_to_minor: number | null; rate_bp: number };
 
@@ -48,6 +51,9 @@ type Rule = {
     capMinor: number | null;
     deductible: boolean;
     by: string;
+    confirmedOn: string | null;
+    confirmedBy: string | null;
+    source: string | null;
 };
 
 type Preset = {
@@ -266,6 +272,7 @@ function RulesPanel({ rules, presets }: { rules: Rule[]; presets: Preset[] }) {
                             <TableHead>Income tax a month</TableHead>
                             <TableHead>Social security</TableHead>
                             <TableHead>Saved by</TableHead>
+                            <TableHead>Checked against the law</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -295,6 +302,53 @@ function RulesPanel({ rules, presets }: { rules: Rule[]; presets: Preset[] }) {
                                     )}
                                 </TableCell>
                                 <TableCell>{rule.by}</TableCell>
+                                <TableCell className="text-xs">
+                                    {rule.confirmedOn ? (
+                                        <>
+                                            <StatusBadge tone="success">
+                                                Confirmed
+                                            </StatusBadge>
+                                            <div>
+                                                {rule.confirmedBy},{' '}
+                                                {formatDate(rule.confirmedOn)}
+                                            </div>
+                                            <div className="text-muted-foreground">
+                                                {rule.source}
+                                            </div>
+                                        </>
+                                    ) : (
+                                        <Form
+                                            {...confirmRule.form(rule.id)}
+                                            className="flex items-center gap-1"
+                                        >
+                                            {({ errors }) => (
+                                                <>
+                                                    <StatusBadge tone="warning">
+                                                        Not confirmed
+                                                    </StatusBadge>
+                                                    <Input
+                                                        name="source_note"
+                                                        placeholder="Checked against (law, gazette, notice)"
+                                                        aria-label="Source"
+                                                        required
+                                                    />
+                                                    <Button
+                                                        type="submit"
+                                                        size="sm"
+                                                        variant="outline"
+                                                    >
+                                                        Confirm
+                                                    </Button>
+                                                    {errors.source_note && (
+                                                        <span className="text-destructive">
+                                                            {errors.source_note}
+                                                        </span>
+                                                    )}
+                                                </>
+                                            )}
+                                        </Form>
+                                    )}
+                                </TableCell>
                             </TableRow>
                         ))}
                     </TableBody>

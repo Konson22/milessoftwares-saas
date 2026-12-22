@@ -61,6 +61,7 @@ const ACTIONS: Record<string, string> = {
     'settings.component_added': 'Added an allowance or deduction type',
     'settings.component_changed': 'Changed an allowance or deduction type',
     'settings.rule_added': 'Added income tax and social security rules',
+    'settings.rule_confirmed': 'Confirmed income tax and social security rates against the law',
 };
 
 const METHODS: Record<string, string> = {

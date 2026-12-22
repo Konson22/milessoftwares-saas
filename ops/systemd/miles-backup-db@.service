@@ -1,0 +1,19 @@
+# Nightly encrypted dump of one product database (ops/backup/backup.sh), via
+# miles-backup-db@<database>.timer. The platform database has its own unit
+# (miles-backup.service); this one is for the product databases, e.g. Finance:
+#   systemctl enable --now miles-backup-db@finance.timer
+# /etc/miles/backup.env holds the PG* connection settings, BACKUP_GPG_RECIPIENT
+# and BACKUP_UPLOAD_CMD. PGDATABASE is set on the command line (as in
+# miles-backup-files@.service) because the file would override Environment=.
+# The backup role needs CONNECT and pg_read_all_data, which is cluster-wide.
+[Unit]
+Description=Miles %i database backup
+
+[Service]
+Type=oneshot
+User=miles-backup
+EnvironmentFile=/etc/miles/backup.env
+Environment=APP_ENV=production
+ExecStart=/usr/bin/env PGDATABASE=%i /bin/bash /srv/miles/current/ops/backup/backup.sh
+NoNewPrivileges=true
+PrivateTmp=true

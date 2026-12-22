@@ -9,6 +9,7 @@ use App\Finance\Payroll\Presets;
 use App\Http\Controllers\Controller;
 use App\Models\PayComponent;
 use App\Models\StatutoryRule;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -44,6 +45,9 @@ class PayrollSettingsController extends Controller
                 'capMinor' => $rule->social_security_cap_minor,
                 'deductible' => $rule->social_security_deductible,
                 'by' => $rule->creator->name,
+                'confirmedOn' => $rule->confirmed_on?->toDateString(),
+                'confirmedBy' => $rule->confirmed_by === null ? null : User::query()->whereKey($rule->confirmed_by)->value('name'),
+                'source' => $rule->source_note,
             ]),
             'presets' => collect(Presets::all())->map(fn (array $preset, string $code) => [
                 'code' => $code,
@@ -92,6 +96,20 @@ class PayrollSettingsController extends Controller
         }
 
         return back()->with('success', 'Saved.');
+    }
+
+    /**
+     * Records that the rates were checked against the law: by whom, when, and against what.
+     * Changing the rates afterwards means a new rule, which starts unconfirmed.
+     */
+    public function confirmRule(Request $request, StatutoryRule $rule, AuditTrail $audit): RedirectResponse
+    {
+        $data = $request->validate(['source_note' => ['required', 'string', 'max:255']], [], ['source_note' => 'source']);
+        $user = $this->user($request);
+        $rule->forceFill(['confirmed_by' => $user->id, 'confirmed_on' => now()->toDateString(), 'source_note' => trim((string) $data['source_note'])])->save();
+        $audit->record('settings.rule_confirmed', $rule, $user, ['source' => $rule->source_note]);
+
+        return back()->with('success', "Rates from {$rule->effective_from->toDateString()} confirmed.");
     }
 
     public function storeRule(Request $request, AuditTrail $audit): RedirectResponse

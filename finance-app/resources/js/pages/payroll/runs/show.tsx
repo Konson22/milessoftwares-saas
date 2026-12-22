@@ -46,6 +46,12 @@ type Props = {
     attachments: Attachment[];
     canAttach: boolean;
     currency: string | null;
+    rates: {
+        name: string;
+        effectiveFrom: string;
+        confirmedOn: string | null;
+        source: string | null;
+    } | null;
     run: {
         id: string;
         number: string;
@@ -144,6 +150,7 @@ const when = (iso: string | null) =>
 export default function ShowRun({
     attachments,
     canAttach,
+    rates,
     openAdvances,
     currency,
     run,
@@ -207,6 +214,15 @@ export default function ShowRun({
                     {errors.run}
                 </p>
             )}
+
+            {run.status !== 'reversed' &&
+                (rates === null || rates.confirmedOn === null) && (
+                    <p className="mb-3 border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                        {rates === null
+                            ? 'No tax or social security rules apply to this period: pay is calculated without them.'
+                            : `The tax and social security rates used (${rates.name}, from ${rates.effectiveFrom}) have not been confirmed against the law. Confirm them under Payroll settings.`}
+                    </p>
+                )}
 
             {run.status === 'reversed' && (
                 <p className="mb-3 border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">

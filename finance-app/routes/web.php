@@ -146,6 +146,7 @@ Route::prefix(app(PlatformConfig::class)->path())
                 Route::post('settings/components', [PayrollSettingsController::class, 'storeComponent'])->name('settings.components.store');
                 Route::put('settings/components/{component}', [PayrollSettingsController::class, 'updateComponent'])->whereUuid('component')->name('settings.components.update');
                 Route::post('settings/rules', [PayrollSettingsController::class, 'storeRule'])->name('settings.rules.store');
+                Route::post('settings/rules/{rule}/confirm', [PayrollSettingsController::class, 'confirmRule'])->whereUuid('rule')->name('settings.rules.confirm');
             });
         });
 

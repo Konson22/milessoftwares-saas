@@ -15,6 +15,7 @@ use App\Models\Payslip;
 use App\Models\PayslipPayment;
 use App\Models\RunAdjustment;
 use App\Models\StaffAdvance;
+use App\Models\StatutoryRule;
 use App\Models\Workspace;
 use App\Support\XlsxExport;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -87,6 +88,11 @@ class RunController extends Controller
             'attachments' => app(Attachments::class)->listFor($run),
             'canAttach' => Attachments::canAdd($request->user(), 'payroll-runs'),
             'currency' => $run->currency ?? Workspace::current()?->currency,
+            'rates' => (function () use ($run) {
+                $rule = StatutoryRule::inForceOn($run->period_end);
+
+                return $rule === null ? null : ['name' => $rule->name, 'effectiveFrom' => $rule->effective_from->toDateString(), 'confirmedOn' => $rule->confirmed_on?->toDateString(), 'source' => $rule->source_note];
+            })(),
             'run' => [
                 ...$this->summary($run),
                 'periodStart' => $run->period_start->toDateString(),

@@ -21,6 +21,9 @@ use Miles\PlatformClient\Tenancy\BelongsToTenant;
  * @property int|null $social_security_cap_minor
  * @property bool $social_security_deductible
  * @property string $created_by
+ * @property string|null $confirmed_by who checked the rates against the law
+ * @property CarbonImmutable|null $confirmed_on
+ * @property string|null $source_note the law, gazette or authority notice they were checked against
  * @property-read User $creator
  */
 class StatutoryRule extends Model
@@ -36,12 +39,18 @@ class StatutoryRule extends Model
     {
         return [
             'effective_from' => 'immutable_date',
+            'confirmed_on' => 'immutable_date',
             'income_tax_bands' => 'array',
             'social_security_employee_bp' => 'integer',
             'social_security_employer_bp' => 'integer',
             'social_security_cap_minor' => 'integer',
             'social_security_deductible' => 'boolean',
         ];
+    }
+
+    public function confirmed(): bool
+    {
+        return $this->confirmed_on !== null;
     }
 
     public static function inForceOn(CarbonImmutable $date): ?self

@@ -16,12 +16,22 @@ This document describes how Finance is covered by the platform's backup tooling.
 | Restore | `ops/backup/restore.sh` | Verifies the checksum, decrypts, refuses to restore over an existing database, `pg_restore --exit-on-error`, then checks migrations and the audit chain |
 | Complete export per organization | Finance > Exports | Zip of CSV + documents + manifest, kept 7 days; a customer-side copy, not a substitute for server backups |
 
+## Finance backup jobs (added 2026-12-22)
+
+The platform's `backup.env` names only the platform database, so Finance has its own jobs, provided as systemd templates in `ops/systemd/`:
+
+```
+systemctl enable --now miles-backup-db@finance.timer           # database, 02:25 UTC, ops/backup/backup.sh
+systemctl enable --now miles-backup-files@finance.timer        # documents (storage/app), 02:30 UTC, ops/backup/backup-files.sh
+systemctl list-timers 'miles-backup*'                          # check they are scheduled
+```
+
+Both are GPG-encrypted and use the same upload command and retention as the platform backup (`docs/runbooks/backup-restore.md`).
+
 ## What is not shown by the repository
 
-- The runbook's `backup.env` names `PGDATABASE=miles_platform`. `backup.sh` dumps one database per run. **Whether the Finance database (and the Finance private documents directory) has its own timer and upload is not shown in the repo.** The operator must confirm that the Finance database is dumped (one run per database, as for each other product) and that Finance documents (`storage/app/private`, outside the releases) are archived with `ops/backup/backup-files.sh`, as is done for HR documents.
-- Whether the off-site upload and WAL archiving are enabled on the live server.
-- Whether any restore has been performed.
-
+- **That those two timers are enabled on the live server**, that the off-site upload and WAL archiving work there, and that a restore has been done from the real off-site copy. An operator must check and record this.
+- A local drill with the same script is recorded in `restore-drill-2026-12-21.md` (passed; development data only).
 ## Restore procedure for Finance (target: under 8 hours)
 
 Do this on a scratch server first; for production, only with the incident lead's approval (`docs/runbooks/backup-restore.md`, "Restoring production").
@@ -52,4 +62,4 @@ Do this on a scratch server first; for production, only with the incident lead's
 | Problems and fixes | |
 | Result | pass / fail |
 
-**No restore test has been recorded.** Until one passes, state the RPO and RTO as targets only.
+**Only a local drill has been recorded** (`restore-drill-2026-12-21.md`: passed on development data in seconds; not production, no RTO or RPO evidence). Until a drill on the production off-site backup passes, state the RPO and RTO as targets only.

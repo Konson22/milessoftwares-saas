@@ -8,7 +8,14 @@
 | Database (point in time) | WAL archiving on the PostgreSQL server (e.g. pgBackRest/WAL-G)  | Off-site bucket                                            | 7 days of WAL               |
 | Audit trail              | `platform:audit-export` hourly, NDJSON with hashes              | `audit` disk: write-once (S3 Object Lock, compliance mode) | 7 years                     |
 | HR staff documents       | `ops/backup/backup-files.sh` nightly 02:30 UTC (`miles-backup-files@hr.timer`) | Off-site bucket, GPG-encrypted              | 35 days in bucket, 14 local |
+| Product databases (Finance and the others) | `ops/backup/backup.sh` nightly 02:25 UTC, one `miles-backup-db@<database>.timer` per database (`systemctl enable --now miles-backup-db@finance.timer`) | Off-site bucket, GPG-encrypted | 35 days in bucket, 14 local |
+| Finance documents        | `ops/backup/backup-files.sh` nightly 02:30 UTC (`miles-backup-files@finance.timer`, archives the product's `storage/app`) | Off-site bucket, GPG-encrypted | 35 days in bucket, 14 local |
 | Passport keys, `.env`    | Secret store                                                    | —                                                          | —                           |
+
+`backup.env` names the platform database only; every product database needs its own
+`miles-backup-db@` timer enabled, and a product's files its own `miles-backup-files@` timer. **Enabling
+them on the server is an operator step: the repository cannot show that it has been done** (check
+`systemctl list-timers 'miles-backup*'`).
 
 The Asset Management app (logbook-app) also makes its own encrypted backup of each organization,
 with a restoration test in the app: see [asset-backups.md](asset-backups.md).
