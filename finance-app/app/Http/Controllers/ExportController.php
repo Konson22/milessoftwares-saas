@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Finance\Audit;
 use App\Finance\ExportJobs;
+use App\Finance\Payroll\StaffScope;
 use App\Models\ExportJob;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -38,9 +39,9 @@ class ExportController extends Controller
     }
 
     /** Asks for the complete export of the books, built after the response. */
-    public function full(Request $request, ExportJobs $jobs): RedirectResponse
+    public function full(Request $request, ExportJobs $jobs, StaffScope $scope): RedirectResponse
     {
-        $jobs->queueFull($this->organizationId(), $this->user($request));
+        $jobs->queueFull($this->organizationId(), $this->user($request), $scope->organizationWide('finance.payroll.pay.view'));
 
         return to_route('exports.index')->with('success', 'Your export is being prepared. Refresh this page in a few minutes.');
     }

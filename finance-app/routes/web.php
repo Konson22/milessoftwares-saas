@@ -55,6 +55,7 @@ use App\Http\Controllers\PurchaseOrderController;
 use App\Http\Controllers\RaisedOrderController;
 use App\Http\Controllers\RecurringJournalController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\StatementNoteController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\SupplierPaymentController;
 use App\Http\Controllers\TaxCodeController;
@@ -318,6 +319,9 @@ Route::prefix(app(PlatformConfig::class)->path())
             Route::get('periods', [PeriodController::class, 'index'])->name('periods.index');
         });
         Route::middleware('can:finance.periods.manage')->group(function () {
+            Route::post('reports/notes', [StatementNoteController::class, 'store'])->name('notes.store');
+            Route::put('reports/notes/{note}', [StatementNoteController::class, 'update'])->whereUuid('note')->name('notes.update');
+            Route::delete('reports/notes/{note}', [StatementNoteController::class, 'destroy'])->whereUuid('note')->name('notes.destroy');
             Route::post('periods/years', [PeriodController::class, 'storeYear'])->name('periods.years.store');
             Route::post('periods/{period}/lock', [PeriodController::class, 'lock'])->whereUuid('period')->name('periods.lock');
             Route::post('periods/{period}/unlock', [PeriodController::class, 'unlock'])->whereUuid('period')->name('periods.unlock');
@@ -579,6 +583,7 @@ Route::prefix(app(PlatformConfig::class)->path())
             Route::get('reports/profit-and-loss-by-dimension', [ReportController::class, 'profitAndLossByDimension'])->name('reports.profit-and-loss-by-dimension');
             Route::get('documents', [DocumentRegisterController::class, 'index'])->name('documents.index');
             Route::get('reports/direct-indirect', [ReportController::class, 'directIndirect'])->name('reports.direct-indirect');
+            Route::get('reports/notes', [StatementNoteController::class, 'index'])->name('reports.notes');
             Route::get('reports/balance-sheet', [ReportController::class, 'balanceSheet'])->name('reports.balance-sheet');
             Route::get('reports/schedules', [ReportController::class, 'schedules'])->name('reports.schedules');
             Route::get('reports/changes-in-equity', [ReportController::class, 'changesInEquity'])->name('reports.changes-in-equity');

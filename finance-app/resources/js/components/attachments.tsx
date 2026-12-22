@@ -28,7 +28,8 @@ export type AttachmentSubjects =
     | 'budgets'
     | 'petty-cash-vouchers'
     | 'advances'
-    | 'customer-payments';
+    | 'customer-payments'
+    | 'delivery-notes';
 
 function sizeLabel(bytes: number): string {
     return bytes >= 1024 * 1024

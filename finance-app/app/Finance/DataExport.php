@@ -29,9 +29,10 @@ class DataExport
     private const SKIP = ['platform_provisioned_tenants', 'export_jobs'];
 
     /**
+     * @param  bool  $withPayroll  include the payroll tables (the caller has checked finance.payroll.pay.view)
      * @return string path of a temporary zip file; the caller deletes it
      */
-    public function build(string $organizationId): string
+    public function build(string $organizationId, bool $withPayroll = false): string
     {
         $path = tempnam(sys_get_temp_dir(), 'finexp');
         $zip = new ZipArchive;
@@ -42,8 +43,8 @@ class DataExport
         $staged = [];
         $tables = [];
         foreach (array_column(Schema::getTables(), 'name') as $table) {
-            // Pay is confidential: the payroll has its own permissions and is never in this export.
-            if (in_array($table, self::SKIP, true) || str_starts_with($table, 'payroll_')) {
+            // Pay is confidential: the payroll tables come only when the person asking may see everyone's pay.
+            if (in_array($table, self::SKIP, true) || (! $withPayroll && str_starts_with($table, 'payroll_'))) {
                 continue;
             }
             $query = $this->query($table, $organizationId);
@@ -72,7 +73,7 @@ class DataExport
         }
 
         $documents = [];
-        foreach (Attachment::query()->get() as $attachment) {
+        foreach (Attachment::query()->when(! $withPayroll, fn ($query) => $query->where('subject_type', '!=', 'payroll_run'))->get() as $attachment) {
             if (! Storage::disk(Attachments::DISK)->exists($attachment->path)) {
                 $documents[] = ['id' => $attachment->id, 'name' => $attachment->name, 'missing' => true];
 
@@ -113,7 +114,7 @@ class DataExport
             'documents/      the supporting documents, named <attachment id>-<original name>.',
             'manifest.json   row counts and SHA-256 checksums of every file, to verify the copy is complete and unaltered.',
             '',
-            'Not included: passwords, platform credentials, and the payroll (pay is confidential; payroll has its own export).',
+            'Not included: passwords and platform credentials. Payroll files (payroll_*.csv) are present only when the export was requested by someone allowed to see all pay.',
             'Journals are append-only: a correction is a reversing journal, so the files hold the full history.',
         ])."\n";
     }

@@ -92,6 +92,7 @@ import {
     exchange,
     cashbook,
     directIndirect,
+    notes,
     generalLedger,
     profitAndLoss,
     profitAndLossByDimension,
@@ -472,6 +473,12 @@ export const navigation: NavGroup[] = [
             {
                 title: 'Documents register',
                 href: documentsIndex(),
+                icon: Paperclip,
+                permission: 'finance.reports.view',
+            },
+            {
+                title: 'Notes to the statements',
+                href: notes(),
                 icon: Paperclip,
                 permission: 'finance.reports.view',
             },

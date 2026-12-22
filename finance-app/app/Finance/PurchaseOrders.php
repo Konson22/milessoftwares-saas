@@ -133,9 +133,9 @@ class PurchaseOrders
      *
      * @throws ValidationException
      */
-    public function receive(PurchaseOrder $order, int $amountMinor, User $by): PurchaseOrder
+    public function receive(PurchaseOrder $order, int $amountMinor, User $by, ?string $reference = null, ?CarbonImmutable $on = null): PurchaseOrder
     {
-        return DB::transaction(function () use ($order, $amountMinor, $by) {
+        return DB::transaction(function () use ($order, $amountMinor, $by, $reference, $on) {
             $locked = $this->lock($order);
             if ($locked->status !== PurchaseOrder::APPROVED) {
                 throw ValidationException::withMessages(['amount' => "{$locked->number} is not an approved order."]);
@@ -147,6 +147,7 @@ class PurchaseOrders
                 throw ValidationException::withMessages(['amount' => 'Received must be more than nothing and not more than the order.']);
             }
             $locked->forceFill(['received_minor' => $locked->received_minor + $amountMinor])->save();
+            $this->recordReceipt($locked, $amountMinor, null, $reference, $on, $by);
             $this->audit->record('purchase_order.received', $locked, null, ['number' => $locked->number, 'amount_minor' => $amountMinor, 'received_minor' => $locked->received_minor], $by);
 
             return $locked;
@@ -161,9 +162,9 @@ class PurchaseOrders
      *
      * @throws ValidationException
      */
-    public function receiveLines(PurchaseOrder $order, array $received, User $by): PurchaseOrder
+    public function receiveLines(PurchaseOrder $order, array $received, User $by, ?string $reference = null, ?CarbonImmutable $on = null): PurchaseOrder
     {
-        return DB::transaction(function () use ($order, $received, $by) {
+        return DB::transaction(function () use ($order, $received, $by, $reference, $on) {
             $locked = $this->lock($order);
             if ($locked->status !== PurchaseOrder::APPROVED) {
                 throw ValidationException::withMessages(['quantities' => "{$locked->number} is not an approved order."]);
@@ -180,11 +181,25 @@ class PurchaseOrders
                 }
                 $line->forceFill(['received_milli' => $line->received_milli + $milli])->save();
             }
+            $before = $locked->received_minor;
             $locked->forceFill(['received_minor' => $lines->sum(fn ($line) => $line->valueOf($line->received_milli))])->save();
+            $this->recordReceipt($locked, $locked->received_minor - $before, $received, $reference, $on, $by);
             $this->audit->record('purchase_order.received', $locked, null, ['number' => $locked->number, 'lines' => $received, 'received_minor' => $locked->received_minor], $by);
 
             return $locked;
         });
+    }
+
+    /** @param  array<string, int>|null  $lines */
+    private function recordReceipt(PurchaseOrder $order, int $amountMinor, ?array $lines, ?string $reference, ?CarbonImmutable $on, User $by): void
+    {
+        $order->receipts()->create([
+            'reference' => $reference === null || trim($reference) === '' ? null : trim($reference),
+            'received_on' => $on ?? CarbonImmutable::today(),
+            'amount_minor' => $amountMinor,
+            'lines' => $lines,
+            'received_by' => $by->id,
+        ]);
     }
 
     /** "2.5" as thousandths; null when it is not a quantity. */

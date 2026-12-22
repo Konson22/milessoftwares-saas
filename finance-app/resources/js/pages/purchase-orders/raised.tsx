@@ -1,6 +1,8 @@
 import { Form, Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 import { Amount } from '@/components/amount';
+import { AttachmentList } from '@/components/attachments';
+import type { Attachment } from '@/components/attachments';
 import { Field, Select } from '@/components/field';
 import { PageHeader } from '@miles/ui/components/page-header';
 import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
@@ -42,6 +44,14 @@ type Order = {
     cancelledReason: string | null;
     mine: boolean;
     bills: { id: string; number: string; totalMinor: number }[];
+    receipts: {
+        id: string;
+        reference: string | null;
+        receivedOn: string;
+        amountMinor: number;
+        receivedBy: string;
+        attachments: Attachment[];
+    }[];
 };
 
 const quantity = (milli: number) => String(milli / 1000);
@@ -365,6 +375,40 @@ export default function RaisedOrders({
                                 </tbody>
                             </table>
                         )}
+                        {order.receipts.length > 0 && (
+                            <div className="grid gap-2">
+                                <p className="text-xs font-medium text-muted-foreground">
+                                    Delivery notes
+                                </p>
+                                <ul className="grid gap-3 text-sm">
+                                    {order.receipts.map((receipt) => (
+                                        <li
+                                            key={receipt.id}
+                                            className="grid gap-1"
+                                        >
+                                            <span>
+                                                {receipt.receivedOn}
+                                                {receipt.reference &&
+                                                    ` · ${receipt.reference}`}
+                                                {' · '}
+                                                <Amount
+                                                    minor={receipt.amountMinor}
+                                                />
+                                                {` · ${receipt.receivedBy}`}
+                                            </span>
+                                            <AttachmentList
+                                                subjects="delivery-notes"
+                                                id={receipt.id}
+                                                attachments={
+                                                    receipt.attachments
+                                                }
+                                                canAttach={manage}
+                                            />
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
                         <div>
                             <Button asChild variant="outline" size="sm">
                                 <a href={print.url(order.id)}>
@@ -414,6 +458,29 @@ export default function RaisedOrders({
                                                         </Field>
                                                     ))}
                                                 </div>
+                                                <Field
+                                                    id={`ref-${order.id}`}
+                                                    label="Delivery note no."
+                                                    error={errors.reference}
+                                                >
+                                                    <Input
+                                                        id={`ref-${order.id}`}
+                                                        name="reference"
+                                                        maxLength={100}
+                                                    />
+                                                </Field>
+                                                <Field
+                                                    id={`on-${order.id}`}
+                                                    label="Received on"
+                                                    error={errors.received_on}
+                                                >
+                                                    <Input
+                                                        id={`on-${order.id}`}
+                                                        name="received_on"
+                                                        type="date"
+                                                        defaultValue={today}
+                                                    />
+                                                </Field>
                                                 <Button
                                                     type="submit"
                                                     variant="outline"
@@ -434,6 +501,29 @@ export default function RaisedOrders({
                                                         inputMode="decimal"
                                                         className="text-right tabular-nums"
                                                         required
+                                                    />
+                                                </Field>
+                                                <Field
+                                                    id={`ref-${order.id}`}
+                                                    label="Delivery note no."
+                                                    error={errors.reference}
+                                                >
+                                                    <Input
+                                                        id={`ref-${order.id}`}
+                                                        name="reference"
+                                                        maxLength={100}
+                                                    />
+                                                </Field>
+                                                <Field
+                                                    id={`on-${order.id}`}
+                                                    label="Received on"
+                                                    error={errors.received_on}
+                                                >
+                                                    <Input
+                                                        id={`on-${order.id}`}
+                                                        name="received_on"
+                                                        type="date"
+                                                        defaultValue={today}
                                                     />
                                                 </Field>
                                                 <Button

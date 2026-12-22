@@ -48,13 +48,13 @@ class ExportJobs
         return $job;
     }
 
-    public function queueFull(string $organizationId, User $by): ExportJob
+    public function queueFull(string $organizationId, User $by, bool $withPayroll = false): ExportJob
     {
         $job = ExportJob::query()->create([
             'kind' => 'full', 'name' => 'finance-export-'.now()->format('Ymd-His'), 'status' => ExportJob::QUEUED,
-            'params' => ['organization_id' => $organizationId], 'requested_by' => $by->id, 'expires_at' => now()->addDays(self::KEEP_DAYS),
+            'params' => ['organization_id' => $organizationId, 'payroll' => $withPayroll], 'requested_by' => $by->id, 'expires_at' => now()->addDays(self::KEEP_DAYS),
         ]);
-        $this->audit->record('export.requested', $job, null, ['kind' => 'full', 'name' => $job->name, 'format_version' => DataExport::FORMAT_VERSION], $by);
+        $this->audit->record('export.requested', $job, null, ['kind' => 'full', 'name' => $job->name, 'format_version' => DataExport::FORMAT_VERSION, 'payroll' => $withPayroll], $by);
         $this->dispatch($job);
 
         return $job;
@@ -171,7 +171,7 @@ class ExportJobs
     private function buildFull(ExportJob $job): string
     {
         $disk = Storage::disk(self::DISK);
-        $built = $this->data->build((string) ($job->params['organization_id'] ?? $job->organization_id));
+        $built = $this->data->build((string) ($job->params['organization_id'] ?? $job->organization_id), (bool) ($job->params['payroll'] ?? false));
         $target = self::directory($job->organization_id).'/'.$job->id.'.zip';
         $disk->makeDirectory(dirname($target));
         if (! @rename($built, $disk->path($target))) {

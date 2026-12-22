@@ -13,6 +13,7 @@ use App\Models\Journal;
 use App\Models\PaymentRequest;
 use App\Models\PayrollRun;
 use App\Models\PettyCashVoucher;
+use App\Models\PurchaseOrderReceipt;
 use App\Models\StaffAdvance;
 use App\Models\SupplierPayment;
 use App\Models\User;
@@ -98,6 +99,12 @@ class Attachments
             'type' => 'petty_cash_voucher', 'model' => PettyCashVoucher::class,
             'view' => ['finance.banking.view'],
             'add' => ['finance.pettycash.record'],
+        ],
+        // The supplier's delivery note for one receipt on an order (RFQ 5.13.08).
+        'delivery-notes' => [
+            'type' => 'purchase_order_receipt', 'model' => PurchaseOrderReceipt::class,
+            'view' => ['finance.payables.view'],
+            'add' => ['finance.purchase_orders.manage'],
         ],
         'advances' => [
             'type' => 'staff_advance', 'model' => StaffAdvance::class,

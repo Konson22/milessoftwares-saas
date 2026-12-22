@@ -56,15 +56,33 @@ it('refuses anyone without the export permission', function () {
     $this->post($this->workspaceUrl('acme', 'data-export'))->assertForbidden();
 });
 
-it('leaves the payroll out: pay is not Finance data', function () {
+it('leaves the payroll out unless the person asking may see everyone\'s pay', function () {
     $this->asTenant('acme', fn () => Employee::query()->create([
         'employee_number' => 'E-1', 'first_name' => 'Akol', 'last_name' => 'Deng', 'hired_on' => '2025-01-01', 'pay_basis' => 'monthly', 'status' => 'active',
     ]));
-    $this->actingAsMember('acme', ['finance.data.export']);
+    $user = $this->actingAsMember('acme', ['finance.data.export']);
+    $this->asTenant('acme', fn () => Attachment::query()->create([
+        'subject_type' => 'payroll_run', 'subject_id' => (string) Str::uuid(), 'name' => 'schedule.txt', 'path' => 'attachments/x/schedule.txt',
+        'mime' => 'text/plain', 'size' => 1, 'sha256' => hash('sha256', 'x'), 'uploaded_by' => $user->id,
+    ]));
 
     $zip = exportZip();
     $manifest = json_decode($zip->getFromName('manifest.json'), true);
 
-    expect(array_filter(array_keys($manifest['tables']), fn ($table) => str_starts_with($table, 'payroll_')))->toBe([])
+    expect($manifest['documents'])->toBe([])->and(array_filter(array_keys($manifest['tables']), fn ($table) => str_starts_with($table, 'payroll_')))->toBe([])
         ->and($zip->locateName('data/payroll_employees.csv'))->toBeFalse();
+});
+
+it('includes the payroll, with its checksum, for someone who may see all pay', function () {
+    $this->asTenant('acme', fn () => Employee::query()->create([
+        'employee_number' => 'E-1', 'first_name' => 'Akol', 'last_name' => 'Deng', 'hired_on' => '2025-01-01', 'pay_basis' => 'monthly', 'status' => 'active',
+    ]));
+    $this->actingAsMember('acme', ['finance.data.export', 'finance.payroll.pay.view']);
+
+    $zip = exportZip();
+    $manifest = json_decode($zip->getFromName('manifest.json'), true);
+    $csv = $zip->getFromName('data/payroll_employees.csv');
+
+    expect($csv)->toContain('Akol')
+        ->and($manifest['tables']['payroll_employees']['sha256'])->toBe(hash('sha256', $csv));
 });

@@ -6,6 +6,7 @@ use App\Models\Bill;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderCommitment;
 use App\Models\Supplier;
+use Illuminate\Http\UploadedFile;
 
 /*
 | Purchase orders raised in Finance (App\Finance\PurchaseOrders, RFQ 5.13.05, 5.5.15): prepared by
@@ -178,4 +179,22 @@ it('prices an order by its lines, takes receipts line by line and prints it', fu
 
     $this->get(roUrl("/{$order->id}/print"))->assertOk()->assertDownload("{$order->number}.pdf");
     expect($this->asTenant('acme', fn () => AuditEvent::query()->where('action', 'purchase_order.received')->count()))->toBe(2);
+});
+
+it('keeps a delivery-note record for each receipt, with the note attached', function () {
+    $order = roOrder(['total' => '300']);
+    roApprove($order);
+    $this->actingAsMember('acme', ['finance.payables.view', 'finance.purchase_orders.manage'], user: $this->roPreparer);
+
+    $this->post(roUrl("/{$order->id}/receive"), ['amount' => '100', 'reference' => 'DN-77', 'received_on' => '2026-10-06'])->assertSessionHasNoErrors();
+    $this->post(roUrl("/{$order->id}/receive"), ['amount' => '50', 'received_on' => '2999-01-01'])->assertSessionHasErrors('received_on');
+
+    $receipt = $this->asTenant('acme', fn () => $order->receipts()->get());
+    expect($receipt)->toHaveCount(1)
+        ->and($receipt[0]->reference)->toBe('DN-77')
+        ->and($receipt[0]->amount_minor)->toBe(100_00)
+        ->and($receipt[0]->received_on->toDateString())->toBe('2026-10-06');
+
+    $this->post($this->workspaceUrl('acme', "delivery-notes/{$receipt[0]->id}/attachments"), ['file' => UploadedFile::fake()->create('dn-77.pdf', 20, 'application/pdf'), 'document_type' => 'delivery_note'])->assertSessionHasNoErrors();
+    $this->get(roUrl())->assertInertia(fn ($page) => $page->where('orders.0.receipts.0.attachments.0.name', 'dn-77.pdf')->where('orders.0.receipts.0.reference', 'DN-77'));
 });

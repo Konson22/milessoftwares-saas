@@ -88,4 +88,10 @@ class PurchaseOrder extends Model
     {
         return $this->hasMany(PurchaseOrderLine::class)->orderBy('position');
     }
+
+    /** @return HasMany<PurchaseOrderReceipt, $this> */
+    public function receipts(): HasMany
+    {
+        return $this->hasMany(PurchaseOrderReceipt::class)->orderBy('received_on')->orderBy('created_at');
+    }
 }

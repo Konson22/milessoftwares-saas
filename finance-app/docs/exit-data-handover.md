@@ -30,8 +30,8 @@ join by `*_id` columns (for example `journal_lines.journal_id` to `journals.id`,
 to `accounts.id`, dimension columns to `dimension_values.id`).
 
 **Not included:** passwords and platform credentials (Finance holds none: sign-in is through Miles
-Central), platform internals, and the **payroll** (`payroll_*` tables): pay is confidential and the Payroll
-module has its own permissions and export. Request that separately from the payroll administrator.
+Central) and platform internals. The **payroll** (`payroll_*` tables) is in the package only when the person who
+requested the export may see everyone's pay (`finance.payroll.pay.view`, organization-wide); otherwise ask a payroll administrator (payroll documents are left out the same way).
 
 ## Checking the copy
 

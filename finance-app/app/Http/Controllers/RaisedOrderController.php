@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Finance\Attachments;
 use App\Finance\Money;
 use App\Finance\PurchaseOrders;
 use App\Models\Account;
@@ -30,7 +31,9 @@ class RaisedOrderController extends Controller
     public function index(Request $request): Response
     {
         $user = $this->user($request);
-        $orders = PurchaseOrder::query()->with(['supplier', 'account', 'commitment', 'lines'])->orderByDesc('created_at')->limit(200)->get();
+        $orders = PurchaseOrder::query()->with(['supplier', 'account', 'commitment', 'lines', 'receipts'])->orderByDesc('created_at')->limit(200)->get();
+        $documents = app(Attachments::class)->listForMany('purchase_order_receipt', $orders->flatMap(fn (PurchaseOrder $order) => $order->receipts->pluck('id'))->all());
+        $receivers = User::query()->whereIn('id', $orders->flatMap(fn (PurchaseOrder $order) => $order->receipts->pluck('received_by'))->unique())->pluck('name', 'id');
         $open = Bill::query()->whereNull('purchase_order_commitment_id')->whereNull('currency')->where('source_app', 'finance')->orderBy('bill_date')->get(['id', 'number', 'supplier_id', 'total_minor']);
 
         return Inertia::render('purchase-orders/raised', [
@@ -49,6 +52,14 @@ class RaisedOrderController extends Controller
                 'status' => $order->status,
                 'cancelledReason' => $order->cancelled_reason,
                 'mine' => $order->prepared_by === $user->id,
+                'receipts' => $order->receipts->map(fn ($receipt) => [
+                    'id' => $receipt->id,
+                    'reference' => $receipt->reference,
+                    'receivedOn' => $receipt->received_on->toDateString(),
+                    'amountMinor' => $receipt->amount_minor,
+                    'receivedBy' => (string) ($receivers[$receipt->received_by] ?? ''),
+                    'attachments' => $documents[$receipt->id] ?? [],
+                ])->values(),
                 'bills' => $order->status === PurchaseOrder::APPROVED
                     ? $open->where('supplier_id', $order->supplier_id)->map(fn (Bill $bill) => ['id' => $bill->id, 'number' => $bill->number, 'totalMinor' => $bill->total_minor])->values()
                     : [],
@@ -114,7 +125,7 @@ class RaisedOrderController extends Controller
     public function receive(Request $request, PurchaseOrder $order, PurchaseOrders $orders): RedirectResponse
     {
         if ($order->lines()->exists()) {
-            $data = $request->validate(['quantities' => ['required', 'array'], 'quantities.*' => ['nullable', 'string']]);
+            $data = $request->validate(['quantities' => ['required', 'array'], 'quantities.*' => ['nullable', 'string'], ...$this->noteRules()]);
             $received = [];
             foreach ($data['quantities'] as $lineId => $quantity) {
                 if (($quantity ?? '') === '') {
@@ -122,13 +133,25 @@ class RaisedOrderController extends Controller
                 }
                 $received[(string) $lineId] = PurchaseOrders::quantityMilli((string) $quantity) ?? throw ValidationException::withMessages(['quantities' => 'Quantities have up to three decimals.']);
             }
-            $orders->receiveLines($order, $received, $this->user($request));
+            $orders->receiveLines($order, $received, $this->user($request), $data['reference'] ?? null, $this->receivedOn($data));
         } else {
-            $data = $request->validate(['amount' => ['required', 'string', Money::rule()]]);
-            $orders->receive($order, Money::toMinor((string) $data['amount']), $this->user($request));
+            $data = $request->validate(['amount' => ['required', 'string', Money::rule()], ...$this->noteRules()]);
+            $orders->receive($order, Money::toMinor((string) $data['amount']), $this->user($request), $data['reference'] ?? null, $this->receivedOn($data));
         }
 
         return back()->with('success', "Receipt recorded on {$order->number}.");
+    }
+
+    /** @return array<string, list<string>> */
+    private function noteRules(): array
+    {
+        return ['reference' => ['nullable', 'string', 'max:100'], 'received_on' => ['nullable', 'date', 'before_or_equal:today']];
+    }
+
+    /** @param  array<string, mixed>  $data */
+    private function receivedOn(array $data): ?CarbonImmutable
+    {
+        return empty($data['received_on']) ? null : CarbonImmutable::parse((string) $data['received_on']);
     }
 
     /** The order as a PDF to send to the supplier (RFQ 5.13.05). */
