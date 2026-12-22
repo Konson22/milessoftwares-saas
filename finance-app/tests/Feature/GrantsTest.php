@@ -367,3 +367,34 @@ it('needs the right to manage grants to change eligibility rules', function () {
 
     $this->post(grUrl("grants/{$grant->id}/eligibility-rules"), ['kind' => 'max_line', 'amount' => '100'])->assertForbidden();
 });
+
+it('refuses hand-made spending that breaks the rules once the grant blocks it, and says why', function () {
+    $grant = grGrant('HF-02');
+    $this->post(grUrl("grants/{$grant->id}/eligibility-rules"), ['kind' => 'max_line', 'amount' => '100'])->assertSessionHasNoErrors();
+    $this->post(grUrl("grants/{$grant->id}/eligibility-rules"), ['kind' => 'account', 'account_id' => grAccount('6900')])->assertSessionHasNoErrors();
+    $post = fn (string $date, string $amount, string $account = '6900') => $this->post(grUrl('journals'), [
+        'entry_date' => $date, 'memo' => 'Workshop',
+        'lines' => [
+            ['account_id' => grAccount($account), 'debit' => $amount, 'grant_id' => $grant->dimension_value_id],
+            ['account_id' => grAccount('2000'), 'credit' => $amount],
+        ],
+    ]);
+
+    // Flag only by default: it posts.
+    $post('2026-10-05', '300')->assertSessionHasNoErrors();
+
+    $this->put(grUrl("grants/{$grant->id}/eligibility-blocking"), ['block' => '1'])->assertSessionHasNoErrors();
+    expect($this->asTenant('acme', fn () => $grant->fresh()->block_ineligible))->toBeTrue();
+    $post('2026-10-06', '40')->assertSessionHasErrors('lines.0');
+    $post('2026-10-06', '40', '6000')->assertSessionHasNoErrors();
+    $post('2026-10-06', '400', '6000')->assertSessionHasErrors('lines.0');
+    expect($this->asTenant('acme', fn () => Journal::query()->count()))->toBe(2);
+
+    $this->put(grUrl("grants/{$grant->id}/eligibility-blocking"), ['block' => '0'])->assertSessionHasNoErrors();
+    $post('2026-10-07', '400', '6000')->assertSessionHasNoErrors();
+    expect(AuditEvent::query()->whereIn('action', ['grant_eligibility.blocking_on', 'grant_eligibility.blocking_off'])->count())->toBe(2);
+
+    // Only those who manage grants may switch it.
+    $this->actingAsMember('acme', ['finance.grants.view'], user: $this->platformUser(['name' => 'Viewer', 'email' => 'v@acme.test']));
+    $this->put(grUrl("grants/{$grant->id}/eligibility-blocking"), ['block' => '1'])->assertForbidden();
+});

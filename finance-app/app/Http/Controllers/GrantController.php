@@ -264,6 +264,7 @@ class GrantController extends Controller
             'recognition' => $grant->recognition,
             'closedAt' => $grant->closed_at?->toIso8601String(),
             'closeNote' => $grant->close_note,
+            'blockIneligible' => $grant->block_ineligible,
         ];
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Finance;
 
 use App\Enums\AccountType;
+use App\Models\Account;
 use App\Models\Grant;
 use App\Models\GrantEligibilityRule;
 use App\Models\JournalLine;
@@ -51,6 +52,57 @@ class GrantEligibility
     }
 
     /**
+     * Why one expense line breaks a rule that can be judged on the line alone: dated outside the grant
+     * period, an account the donor does not fund, or above the single-line ceiling.
+     *
+     * @param  iterable<GrantEligibilityRule>  $rules
+     * @return list<string>
+     */
+    public function breaches(Grant $grant, Account $account, int $debitMinor, CarbonImmutable $date, iterable $rules): array
+    {
+        $reasons = [];
+        if (($grant->starts_on !== null && $date->lt($grant->starts_on)) || ($grant->ends_on !== null && $date->gt($grant->ends_on))) {
+            $reasons[] = 'Dated outside the grant period';
+        }
+        foreach ($rules as $rule) {
+            $reason = match ($rule->kind) {
+                GrantEligibilityRule::ACCOUNT => $account->id === $rule->account_id ? 'The donor does not fund '.$account->code.' '.$account->name : null,
+                GrantEligibilityRule::MAX_LINE => $debitMinor > (int) $rule->amount_minor ? 'Above the single-line ceiling of '.Money::toMajor((int) $rule->amount_minor) : null,
+                default => null,
+            };
+            if ($reason !== null) {
+                $reasons[] = $reason.($rule->note ? " ({$rule->note})" : '');
+            }
+        }
+
+        return $reasons;
+    }
+
+    /**
+     * Refuses a hand-made expense line charged to a grant that blocks ineligible spending (called by
+     * Ledger::check for entries made by hand). The "document needed" rule cannot be judged before the
+     * entry exists and stays a report flag.
+     *
+     * @throws ValidationException
+     */
+    public function enforce(Grant $grant, Account $account, int $debitMinor, CarbonImmutable $date, string $field): void
+    {
+        $reasons = $this->breaches($grant, $account, $debitMinor, $date, GrantEligibilityRule::query()->where('grant_id', $grant->id)->get());
+        if ($reasons !== []) {
+            throw ValidationException::withMessages([$field => "Grant {$grant->dimension->code} does not allow this: ".implode('; ', $reasons).'.']);
+        }
+    }
+
+    public function setBlocking(Grant $grant, bool $block, User $by): void
+    {
+        if ($grant->block_ineligible === $block) {
+            return;
+        }
+        $grant->forceFill(['block_ineligible' => $block])->save();
+        $this->audit->record('grant_eligibility.blocking_'.($block ? 'on' : 'off'), $grant, ['block_ineligible' => ! $block], ['block_ineligible' => $block], $by);
+    }
+
+    /**
      * Expense lines charged to the grant that break a rule.
      *
      * @return list<array{journalId: string, number: string, date: string, account: string, memo: string|null, amountMinor: int, reasons: list<string>}>
@@ -67,20 +119,11 @@ class GrantEligibility
 
         $found = [];
         foreach ($lines as $line) {
-            $reasons = [];
             $date = $line->journal->entry_date;
-            if (($grant->starts_on !== null && $date->lt($grant->starts_on)) || ($grant->ends_on !== null && $date->gt($grant->ends_on))) {
-                $reasons[] = 'Dated outside the grant period';
-            }
-            foreach ($rules as $rule) {
-                $reason = match ($rule->kind) {
-                    GrantEligibilityRule::ACCOUNT => $line->account_id === $rule->account_id ? 'The donor does not fund '.$line->account->code.' '.$line->account->name : null,
-                    GrantEligibilityRule::MAX_LINE => $line->debit_minor > (int) $rule->amount_minor ? 'Above the single-line ceiling of '.Money::toMajor((int) $rule->amount_minor) : null,
-                    GrantEligibilityRule::DOCUMENT_OVER => $line->debit_minor > (int) $rule->amount_minor && isset($unsupported[$line->journal_id]) ? 'Needs a document above '.Money::toMajor((int) $rule->amount_minor) : null,
-                    default => null,
-                };
-                if ($reason !== null) {
-                    $reasons[] = $reason.($rule->note ? " ({$rule->note})" : '');
+            $reasons = $this->breaches($grant, $line->account, $line->debit_minor, $date, $rules);
+            foreach ($rules->where('kind', GrantEligibilityRule::DOCUMENT_OVER) as $rule) {
+                if ($line->debit_minor > (int) $rule->amount_minor && isset($unsupported[$line->journal_id])) {
+                    $reasons[] = 'Needs a document above '.Money::toMajor((int) $rule->amount_minor).($rule->note ? " ({$rule->note})" : '');
                 }
             }
             if ($reasons !== []) {

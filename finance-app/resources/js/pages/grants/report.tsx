@@ -20,14 +20,16 @@ import { Amount } from '@/components/amount';
 import { PeriodFilter } from '@/components/period-filter';
 import { ReportActions } from '@/components/report-actions';
 import { Field, Select } from '@/components/field';
-import { destroy, store } from '@/routes/grants/eligibility';
+import { blocking, destroy, store } from '@/routes/grants/eligibility';
 import { report, show } from '@/routes/grants';
 import { Button } from '@miles/ui/components/ui/button';
 import { Input } from '@miles/ui/components/ui/input';
 import type { GrantRow } from './index';
 
 type Props = {
-    grant: Pick<GrantRow, 'id' | 'code' | 'title' | 'donor'>;
+    grant: Pick<GrantRow, 'id' | 'code' | 'title' | 'donor'> & {
+        blockIneligible: boolean;
+    };
     from: string;
     to: string;
     books: string;
@@ -337,9 +339,42 @@ export default function GrantReport({
             <Panel className="mt-3">
                 <PanelHeader
                     title="Donor eligibility"
-                    description="Rules the donor sets on this grant's spending, and the lines in the period that break them. Spending dated outside the grant period is always flagged."
+                    description="Rules the donor sets on this grant's spending, and the lines in the period that break them. Spending dated outside the grant period is always flagged. Entries made by hand that break a rule can also be refused (not the document rule, and not entries coming from other apps)."
                 />
                 <PanelBody className="grid gap-2 text-sm">
+                    {canManage && (
+                        <Form
+                            {...blocking.form(grant.id)}
+                            className="flex items-center gap-2"
+                        >
+                            {({ processing }) => (
+                                <>
+                                    <input
+                                        type="hidden"
+                                        name="block"
+                                        value={
+                                            grant.blockIneligible ? '0' : '1'
+                                        }
+                                    />
+                                    <span>
+                                        {grant.blockIneligible
+                                            ? 'Spending that breaks a rule is refused.'
+                                            : 'Spending that breaks a rule is flagged only.'}
+                                    </span>
+                                    <Button
+                                        type="submit"
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={processing}
+                                    >
+                                        {grant.blockIneligible
+                                            ? 'Flag only'
+                                            : 'Refuse'}
+                                    </Button>
+                                </>
+                            )}
+                        </Form>
+                    )}
                     {rules.length === 0 && (
                         <p className="text-muted-foreground">No rules yet.</p>
                     )}

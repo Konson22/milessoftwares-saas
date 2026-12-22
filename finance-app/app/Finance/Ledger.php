@@ -2,9 +2,11 @@
 
 namespace App\Finance;
 
+use App\Enums\AccountType;
 use App\Models\Account;
 use App\Models\BankStatementLine;
 use App\Models\DimensionValue;
+use App\Models\Grant;
 use App\Models\Journal;
 use App\Models\JournalLine;
 use App\Models\TaxCode;
@@ -206,6 +208,15 @@ class Ledger
                 }
                 if ($value !== null && $date !== null && ! $value->validOn($date)) {
                     throw ValidationException::withMessages(["lines.{$index}" => "{$value->label()} is not open for entries on {$date->format('j M Y')}."]);
+                }
+            }
+
+            // A grant that blocks ineligible spending refuses it on entries made by hand (RFQ 5.3.12).
+            $grantValue = $line['grant'] ?? null;
+            if ($requireDimensions && $date !== null && $debit > 0 && $grantValue !== null && $line['account']->type === AccountType::Expense) {
+                $grant = Grant::query()->where('dimension_value_id', $grantValue->id)->where('block_ineligible', true)->first();
+                if ($grant !== null) {
+                    app(GrantEligibility::class)->enforce($grant, $line['account'], $debit, $date, "lines.{$index}");
                 }
             }
 

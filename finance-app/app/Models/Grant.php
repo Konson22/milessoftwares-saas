@@ -23,6 +23,7 @@ use Miles\PlatformClient\Tenancy\BelongsToTenant;
  * @property CarbonImmutable|null $ends_on
  * @property string $recognition on_spending or on_receipt
  * @property CarbonImmutable|null $closed_at
+ * @property bool $block_ineligible refuse hand-made spending that breaks the eligibility rules
  * @property string|null $closed_by
  * @property string|null $close_note
  * @property string|null $created_by
@@ -50,6 +51,7 @@ class Grant extends Model
     {
         return [
             'agreement_minor' => 'integer',
+            'block_ineligible' => 'boolean',
             'starts_on' => 'immutable_date',
             'ends_on' => 'immutable_date',
             'closed_at' => 'immutable_datetime',

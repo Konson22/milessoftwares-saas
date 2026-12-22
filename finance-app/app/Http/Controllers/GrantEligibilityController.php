@@ -28,6 +28,14 @@ class GrantEligibilityController extends Controller
         return back()->with('success', 'Rule added.');
     }
 
+    /** Whether the grant refuses hand-made spending that breaks its rules (RFQ 5.3.12). */
+    public function blocking(Request $request, Grant $grant, GrantEligibility $eligibility): RedirectResponse
+    {
+        $eligibility->setBlocking($grant, $request->boolean('block'), $this->user($request));
+
+        return back()->with('success', $grant->block_ineligible ? 'Ineligible spending is now refused.' : 'Ineligible spending is flagged only.');
+    }
+
     public function destroy(Request $request, GrantEligibilityRule $rule, GrantEligibility $eligibility): RedirectResponse
     {
         $eligibility->remove($rule, $this->user($request));

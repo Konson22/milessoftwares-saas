@@ -501,6 +501,7 @@ Route::prefix(app(PlatformConfig::class)->path())
             Route::post('grants/{grant}/layouts', [DonorLayoutController::class, 'storeTemplate'])->whereUuid('grant')->name('grants.layouts.store');
             Route::put('grant-layouts/{layout}', [DonorLayoutController::class, 'update'])->whereUuid('layout')->name('grants.layouts.update');
             Route::post('grants/{grant}/eligibility-rules', [GrantEligibilityController::class, 'store'])->whereUuid('grant')->name('grants.eligibility.store');
+            Route::put('grants/{grant}/eligibility-blocking', [GrantEligibilityController::class, 'blocking'])->whereUuid('grant')->name('grants.eligibility.blocking');
             Route::delete('grant-eligibility-rules/{rule}', [GrantEligibilityController::class, 'destroy'])->whereUuid('rule')->name('grants.eligibility.destroy');
             Route::delete('grant-layouts/{layout}', [DonorLayoutController::class, 'destroy'])->whereUuid('layout')->name('grants.layouts.destroy');
             Route::post('grants/recognise', [GrantController::class, 'recognise'])->name('grants.recognise');
