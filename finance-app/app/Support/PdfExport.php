@@ -126,7 +126,7 @@ final class PdfExport
      * The business logo the owner set on the platform, as a data URI, kept a month by its URL
      * (a new logo has a new URL). None if there is no logo or it cannot be fetched.
      */
-    private static function logo(): ?string
+    public static function logo(): ?string
     {
         $url = app(CurrentTenant::class)->get()?->logoUrl;
         if ($url === null) {

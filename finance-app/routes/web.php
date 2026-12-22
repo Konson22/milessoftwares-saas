@@ -337,6 +337,7 @@ Route::prefix(app(PlatformConfig::class)->path())
             Route::get('suppliers/{supplier}/statement', [SupplierController::class, 'statement'])->whereUuid('supplier')->name('suppliers.statement');
             Route::get('purchase-orders', [PurchaseOrderController::class, 'index'])->name('purchase-orders.index');
             Route::get('purchase-orders/raised', [RaisedOrderController::class, 'index'])->name('purchase-orders.raised');
+            Route::get('purchase-orders/raised/{order}/print', [RaisedOrderController::class, 'print'])->whereUuid('order')->name('purchase-orders.print');
         });
         // Orders raised in Finance (App\Finance\PurchaseOrders): one person prepares, another approves.
         Route::middleware('can:finance.purchase_orders.manage')->group(function () {

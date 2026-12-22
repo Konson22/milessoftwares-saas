@@ -7,12 +7,19 @@ use App\Finance\PurchaseOrders;
 use App\Models\Account;
 use App\Models\Bill;
 use App\Models\PurchaseOrder;
+use App\Models\PurchaseOrderLine;
 use App\Models\Supplier;
+use App\Models\User;
+use App\Models\Workspace;
+use App\Support\PdfExport;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /**
  * Purchase orders raised in Finance: prepared, approved by someone else, received and matched to
@@ -23,7 +30,7 @@ class RaisedOrderController extends Controller
     public function index(Request $request): Response
     {
         $user = $this->user($request);
-        $orders = PurchaseOrder::query()->with(['supplier', 'account', 'commitment'])->orderByDesc('created_at')->limit(200)->get();
+        $orders = PurchaseOrder::query()->with(['supplier', 'account', 'commitment', 'lines'])->orderByDesc('created_at')->limit(200)->get();
         $open = Bill::query()->whereNull('purchase_order_commitment_id')->whereNull('currency')->where('source_app', 'finance')->orderBy('bill_date')->get(['id', 'number', 'supplier_id', 'total_minor']);
 
         return Inertia::render('purchase-orders/raised', [
@@ -37,6 +44,7 @@ class RaisedOrderController extends Controller
                 'totalMinor' => $order->total_minor,
                 'receivedMinor' => $order->received_minor,
                 'billedMinor' => $order->commitment?->billed_minor ?? 0,
+                'lines' => $order->lines->map(fn (PurchaseOrderLine $line) => ['id' => $line->id, 'description' => $line->description, 'quantityMilli' => $line->quantity_milli, 'unitMinor' => $line->unit_minor, 'amountMinor' => $line->amount_minor, 'receivedMilli' => $line->received_milli])->values(),
                 'threeWay' => $order->three_way,
                 'status' => $order->status,
                 'cancelledReason' => $order->cancelled_reason,
@@ -58,18 +66,31 @@ class RaisedOrderController extends Controller
             'account_id' => ['required', 'uuid'],
             'order_date' => ['required', 'date_format:Y-m-d'],
             'description' => ['required', 'string', 'max:1000'],
-            'total' => ['required', 'string', Money::rule()],
+            'total' => ['required_without:lines', 'nullable', 'string', Money::rule()],
             'three_way' => ['nullable', 'boolean'],
+            'lines' => ['nullable', 'array', 'max:100'],
+            'lines.*.description' => ['required', 'string', 'max:255'],
+            'lines.*.quantity' => ['required', 'string'],
+            'lines.*.unit_price' => ['required', 'string', Money::rule()],
         ]);
+        $lines = [];
+        foreach ($data['lines'] ?? [] as $index => $line) {
+            $quantity = PurchaseOrders::quantityMilli((string) $line['quantity']);
+            if ($quantity === null) {
+                throw ValidationException::withMessages(["lines.{$index}.quantity" => 'A quantity with up to three decimals.']);
+            }
+            $lines[] = ['description' => (string) $line['description'], 'quantity_milli' => $quantity, 'unit_minor' => Money::toMinor((string) $line['unit_price'])];
+        }
 
         $order = $orders->create(
             Supplier::query()->findOrFail((string) $data['supplier_id']),
             Account::query()->where('active', true)->findOrFail((string) $data['account_id']),
             CarbonImmutable::parse($data['order_date']),
-            Money::toMinor((string) $data['total']),
+            $lines === [] ? Money::toMinor((string) $data['total']) : 0,
             (string) $data['description'],
             (bool) ($data['three_way'] ?? false),
             $this->user($request),
+            $lines,
         );
 
         return back()->with('success', "Order {$order->number} is waiting for approval.");
@@ -92,10 +113,46 @@ class RaisedOrderController extends Controller
 
     public function receive(Request $request, PurchaseOrder $order, PurchaseOrders $orders): RedirectResponse
     {
-        $data = $request->validate(['amount' => ['required', 'string', Money::rule()]]);
-        $orders->receive($order, Money::toMinor((string) $data['amount']), $this->user($request));
+        if ($order->lines()->exists()) {
+            $data = $request->validate(['quantities' => ['required', 'array'], 'quantities.*' => ['nullable', 'string']]);
+            $received = [];
+            foreach ($data['quantities'] as $lineId => $quantity) {
+                if (($quantity ?? '') === '') {
+                    continue;
+                }
+                $received[(string) $lineId] = PurchaseOrders::quantityMilli((string) $quantity) ?? throw ValidationException::withMessages(['quantities' => 'Quantities have up to three decimals.']);
+            }
+            $orders->receiveLines($order, $received, $this->user($request));
+        } else {
+            $data = $request->validate(['amount' => ['required', 'string', Money::rule()]]);
+            $orders->receive($order, Money::toMinor((string) $data['amount']), $this->user($request));
+        }
 
         return back()->with('success', "Receipt recorded on {$order->number}.");
+    }
+
+    /** The order as a PDF to send to the supplier (RFQ 5.13.05). */
+    public function print(Request $request, PurchaseOrder $order): SymfonyResponse
+    {
+        $order->load(['supplier', 'lines']);
+        $name = fn (?string $id) => $id === null ? '' : (string) User::query()->whereKey($id)->value('name');
+        $format = fn (int $minor) => number_format($minor / (10 ** Money::decimals()), Money::decimals());
+
+        return Pdf::loadView('pdf.purchase-order', [
+            'order' => $order,
+            'organization' => (string) Workspace::query()->value('display_name'),
+            'currency' => Money::currency(),
+            'logo' => PdfExport::logo(),
+            'lines' => $order->lines->map(fn (PurchaseOrderLine $line) => [
+                'description' => $line->description,
+                'quantity' => rtrim(rtrim(number_format($line->quantity_milli / 1000, 3, '.', ''), '0'), '.'),
+                'unit' => $format($line->unit_minor),
+                'amount' => $format($line->amount_minor),
+            ])->all(),
+            'total' => $format($order->total_minor),
+            'preparedBy' => $name($order->prepared_by),
+            'approvedBy' => $name($order->approved_by),
+        ])->setPaper('a4')->download("{$order->number}.pdf");
     }
 
     public function match(Request $request, PurchaseOrder $order, PurchaseOrders $orders): RedirectResponse

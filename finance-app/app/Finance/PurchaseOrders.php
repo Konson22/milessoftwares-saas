@@ -19,8 +19,8 @@ use Illuminate\Validation\ValidationException;
  * left on the order, and for a three-way order only what has been confirmed received. Matching
  * changes no journal: the bill was already posted and approved on its own.
  *
- * shortcut: one total and one expense account per order, books currency only; no order lines,
- * partial deliveries by line, or foreign-currency orders. Orders from Procurement stay read-only.
+ * shortcut: one expense account per order, books currency only; no foreign-currency orders or account per line.
+ * An order has lines (quantity x unit price) or only a total. Orders from Procurement stay read-only.
  */
 class PurchaseOrders
 {
@@ -28,13 +28,29 @@ class PurchaseOrders
 
     public function __construct(private readonly DocumentNumbers $numbers, private readonly Audit $audit) {}
 
-    public function create(Supplier $supplier, Account $account, CarbonImmutable $date, int $totalMinor, string $description, bool $threeWay, User $by): PurchaseOrder
+    /**
+     * With $lines (description, quantity_milli, unit_minor) the total is their sum and $totalMinor is ignored.
+     *
+     * @param  list<array{description: string, quantity_milli: int, unit_minor: int}>  $lines
+     */
+    public function create(Supplier $supplier, Account $account, CarbonImmutable $date, int $totalMinor, string $description, bool $threeWay, User $by, array $lines = []): PurchaseOrder
     {
+        $priced = [];
+        foreach ($lines as $index => $line) {
+            $amount = $line['quantity_milli'] * $line['unit_minor'];
+            if ($line['quantity_milli'] <= 0 || $line['unit_minor'] <= 0 || ! is_int($amount) || trim($line['description']) === '') {
+                throw ValidationException::withMessages(["lines.{$index}" => 'Each line needs a description, a quantity and a price above nothing.']);
+            }
+            $priced[] = $line + ['amount_minor' => intdiv($amount + 500, 1000)];
+        }
+        if ($priced !== []) {
+            $totalMinor = array_sum(array_column($priced, 'amount_minor'));
+        }
         if ($totalMinor <= 0) {
             throw ValidationException::withMessages(['total' => 'An order is for more than nothing.']);
         }
 
-        return DB::transaction(function () use ($supplier, $account, $date, $totalMinor, $description, $threeWay, $by) {
+        return DB::transaction(function () use ($supplier, $account, $date, $totalMinor, $description, $threeWay, $by, $priced) {
             $order = PurchaseOrder::query()->create([
                 'number' => $this->numbers->next('purchase_order', 'PO'),
                 'supplier_id' => $supplier->id,
@@ -46,7 +62,10 @@ class PurchaseOrders
                 'status' => PurchaseOrder::PENDING,
                 'prepared_by' => $by->id,
             ]);
-            $this->audit->record('purchase_order.created', $order, null, ['number' => $order->number, 'supplier' => $supplier->name, 'total_minor' => $totalMinor, 'three_way' => $threeWay], $by);
+            foreach ($priced as $position => $line) {
+                $order->lines()->create($line + ['position' => $position + 1]);
+            }
+            $this->audit->record('purchase_order.created', $order, null, ['number' => $order->number, 'supplier' => $supplier->name, 'total_minor' => $totalMinor, 'three_way' => $threeWay, 'lines' => count($priced)], $by);
 
             return $order;
         });
@@ -121,6 +140,9 @@ class PurchaseOrders
             if ($locked->status !== PurchaseOrder::APPROVED) {
                 throw ValidationException::withMessages(['amount' => "{$locked->number} is not an approved order."]);
             }
+            if ($locked->lines()->exists()) {
+                throw ValidationException::withMessages(['amount' => "{$locked->number} has lines: record what was received on each line."]);
+            }
             if ($amountMinor <= 0 || $locked->received_minor + $amountMinor > $locked->total_minor) {
                 throw ValidationException::withMessages(['amount' => 'Received must be more than nothing and not more than the order.']);
             }
@@ -129,6 +151,46 @@ class PurchaseOrders
 
             return $locked;
         });
+    }
+
+    /**
+     * Confirms quantities received on lines (thousandths, by line id); the order's received amount is
+     * what the lines received are worth.
+     *
+     * @param  array<string, int>  $received
+     *
+     * @throws ValidationException
+     */
+    public function receiveLines(PurchaseOrder $order, array $received, User $by): PurchaseOrder
+    {
+        return DB::transaction(function () use ($order, $received, $by) {
+            $locked = $this->lock($order);
+            if ($locked->status !== PurchaseOrder::APPROVED) {
+                throw ValidationException::withMessages(['quantities' => "{$locked->number} is not an approved order."]);
+            }
+            $lines = $locked->lines()->lockForUpdate()->get()->keyBy('id');
+            $received = array_filter($received, fn (int $milli) => $milli !== 0);
+            if ($received === []) {
+                throw ValidationException::withMessages(['quantities' => 'Enter a quantity received on at least one line.']);
+            }
+            foreach ($received as $lineId => $milli) {
+                $line = $lines[$lineId] ?? throw ValidationException::withMessages(['quantities' => 'That line is not on this order.']);
+                if ($milli < 0 || $line->received_milli + $milli > $line->quantity_milli) {
+                    throw ValidationException::withMessages(['quantities' => "More than is left to receive on \"{$line->description}\"."]);
+                }
+                $line->forceFill(['received_milli' => $line->received_milli + $milli])->save();
+            }
+            $locked->forceFill(['received_minor' => $lines->sum(fn ($line) => $line->valueOf($line->received_milli))])->save();
+            $this->audit->record('purchase_order.received', $locked, null, ['number' => $locked->number, 'lines' => $received, 'received_minor' => $locked->received_minor], $by);
+
+            return $locked;
+        });
+    }
+
+    /** "2.5" as thousandths; null when it is not a quantity. */
+    public static function quantityMilli(string $quantity): ?int
+    {
+        return preg_match('/^\d{1,9}(\.\d{1,3})?$/', $quantity) === 1 ? (int) round((float) $quantity * 1000) : null;
     }
 
     /**

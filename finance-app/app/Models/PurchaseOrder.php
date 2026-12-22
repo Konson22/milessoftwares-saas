@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Miles\PlatformClient\Tenancy\BelongsToTenant;
 
 /**
@@ -78,5 +79,13 @@ class PurchaseOrder extends Model
     public function commitment(): BelongsTo
     {
         return $this->belongsTo(PurchaseOrderCommitment::class, 'commitment_id');
+    }
+
+    /**
+     * @return HasMany<PurchaseOrderLine, $this>
+     */
+    public function lines(): HasMany
+    {
+        return $this->hasMany(PurchaseOrderLine::class)->orderBy('position');
     }
 }

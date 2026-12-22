@@ -1,4 +1,5 @@
 import { Form, Head, Link } from '@inertiajs/react';
+import { useState } from 'react';
 import { Amount } from '@/components/amount';
 import { Field, Select } from '@/components/field';
 import { PageHeader } from '@miles/ui/components/page-header';
@@ -13,6 +14,7 @@ import {
     cancel,
     index,
     match,
+    print,
     receive,
     store,
 } from '@/routes/purchase-orders';
@@ -28,11 +30,98 @@ type Order = {
     receivedMinor: number;
     billedMinor: number;
     threeWay: boolean;
+    lines: {
+        id: string;
+        description: string;
+        quantityMilli: number;
+        unitMinor: number;
+        amountMinor: number;
+        receivedMilli: number;
+    }[];
     status: 'pending' | 'approved' | 'cancelled';
     cancelledReason: string | null;
     mine: boolean;
     bills: { id: string; number: string; totalMinor: number }[];
 };
+
+const quantity = (milli: number) => String(milli / 1000);
+
+/** The lines of a new order: description, quantity and unit price on each. */
+function LinesEditor({ errors }: { errors: Record<string, string> }) {
+    const [keys, setKeys] = useState([0]);
+    const [next, setNext] = useState(1);
+
+    return (
+        <div className="grid gap-2">
+            {keys.map((key, index) => (
+                <div
+                    key={key}
+                    className="grid grid-cols-[1fr_6rem_8rem_auto] items-end gap-2"
+                >
+                    <Field
+                        id={`line-d-${key}`}
+                        label={index === 0 ? 'Item' : ''}
+                        error={errors[`lines.${index}.description`]}
+                    >
+                        <Input
+                            id={`line-d-${key}`}
+                            name={`lines[${index}][description]`}
+                            required
+                        />
+                    </Field>
+                    <Field
+                        id={`line-q-${key}`}
+                        label={index === 0 ? 'Quantity' : ''}
+                        error={errors[`lines.${index}.quantity`]}
+                    >
+                        <Input
+                            id={`line-q-${key}`}
+                            name={`lines[${index}][quantity]`}
+                            inputMode="decimal"
+                            className="text-right tabular-nums"
+                            required
+                        />
+                    </Field>
+                    <Field
+                        id={`line-p-${key}`}
+                        label={index === 0 ? 'Unit price' : ''}
+                        error={errors[`lines.${index}.unit_price`]}
+                    >
+                        <Input
+                            id={`line-p-${key}`}
+                            name={`lines[${index}][unit_price]`}
+                            inputMode="decimal"
+                            className="text-right tabular-nums"
+                            required
+                        />
+                    </Field>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={keys.length === 1}
+                        onClick={() => setKeys(keys.filter((k) => k !== key))}
+                    >
+                        Remove
+                    </Button>
+                </div>
+            ))}
+            <div>
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                        setKeys([...keys, next]);
+                        setNext(next + 1);
+                    }}
+                >
+                    Add a line
+                </Button>
+            </div>
+        </div>
+    );
+}
 
 const STATUS: Record<Order['status'], { label: string; tone: Tone }> = {
     pending: { label: 'Waiting for approval', tone: 'warning' },
@@ -58,6 +147,7 @@ export default function RaisedOrders({
     const can = useCan();
     const manage = can('finance.purchase_orders.manage');
     const approver = can('finance.purchase_orders.approve');
+    const [byLines, setByLines] = useState(true);
 
     return (
         <>
@@ -140,20 +230,33 @@ export default function RaisedOrders({
                                                 required
                                             />
                                         </Field>
-                                        <Field
-                                            id="po_total"
-                                            label="Total"
-                                            error={errors.total}
-                                        >
-                                            <Input
+                                        {!byLines && (
+                                            <Field
                                                 id="po_total"
-                                                name="total"
-                                                inputMode="decimal"
-                                                className="text-right tabular-nums"
-                                                required
-                                            />
-                                        </Field>
+                                                label="Total"
+                                                error={errors.total}
+                                            >
+                                                <Input
+                                                    id="po_total"
+                                                    name="total"
+                                                    inputMode="decimal"
+                                                    className="text-right tabular-nums"
+                                                    required
+                                                />
+                                            </Field>
+                                        )}
                                     </div>
+                                    <label className="flex items-center gap-2 text-sm">
+                                        <input
+                                            type="checkbox"
+                                            checked={byLines}
+                                            onChange={(event) =>
+                                                setByLines(event.target.checked)
+                                            }
+                                        />
+                                        Price by lines (quantity and unit price)
+                                    </label>
+                                    {byLines && <LinesEditor errors={errors} />}
                                     <Field
                                         id="po_description"
                                         label="What is ordered"
@@ -224,6 +327,51 @@ export default function RaisedOrders({
                                 </span>
                             )}
                         </div>
+                        {order.lines.length > 0 && (
+                            <table className="w-full text-sm">
+                                <thead>
+                                    <tr className="text-left text-xs text-muted-foreground">
+                                        <th>Item</th>
+                                        <th className="text-right">Quantity</th>
+                                        <th className="text-right">
+                                            Unit price
+                                        </th>
+                                        <th className="text-right">Amount</th>
+                                        <th className="text-right">Received</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {order.lines.map((line) => (
+                                        <tr key={line.id}>
+                                            <td>{line.description}</td>
+                                            <td className="text-right tabular-nums">
+                                                {quantity(line.quantityMilli)}
+                                            </td>
+                                            <td className="text-right">
+                                                <Amount
+                                                    minor={line.unitMinor}
+                                                />
+                                            </td>
+                                            <td className="text-right">
+                                                <Amount
+                                                    minor={line.amountMinor}
+                                                />
+                                            </td>
+                                            <td className="text-right tabular-nums">
+                                                {quantity(line.receivedMilli)}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        )}
+                        <div>
+                            <Button asChild variant="outline" size="sm">
+                                <a href={print.url(order.id)}>
+                                    Print order (PDF)
+                                </a>
+                            </Button>
+                        </div>
                         {order.status === 'pending' &&
                             approver &&
                             !order.mine && (
@@ -244,29 +392,59 @@ export default function RaisedOrders({
                                     resetOnSuccess
                                     className="flex items-end gap-2"
                                 >
-                                    {({ errors }) => (
-                                        <>
-                                            <Field
-                                                id={`recv-${order.id}`}
-                                                label="Received now"
-                                                error={errors.amount}
-                                            >
-                                                <Input
+                                    {({ errors }) =>
+                                        order.lines.length > 0 ? (
+                                            <>
+                                                <div className="grid gap-1">
+                                                    {order.lines.map((line) => (
+                                                        <Field
+                                                            key={line.id}
+                                                            id={`recv-${line.id}`}
+                                                            label={`Received now: ${line.description}`}
+                                                            error={
+                                                                errors.quantities
+                                                            }
+                                                        >
+                                                            <Input
+                                                                id={`recv-${line.id}`}
+                                                                name={`quantities[${line.id}]`}
+                                                                inputMode="decimal"
+                                                                className="text-right tabular-nums"
+                                                            />
+                                                        </Field>
+                                                    ))}
+                                                </div>
+                                                <Button
+                                                    type="submit"
+                                                    variant="outline"
+                                                >
+                                                    Record receipt
+                                                </Button>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <Field
                                                     id={`recv-${order.id}`}
-                                                    name="amount"
-                                                    inputMode="decimal"
-                                                    className="text-right tabular-nums"
-                                                    required
-                                                />
-                                            </Field>
-                                            <Button
-                                                type="submit"
-                                                variant="outline"
-                                            >
-                                                Record receipt
-                                            </Button>
-                                        </>
-                                    )}
+                                                    label="Received now"
+                                                    error={errors.amount}
+                                                >
+                                                    <Input
+                                                        id={`recv-${order.id}`}
+                                                        name="amount"
+                                                        inputMode="decimal"
+                                                        className="text-right tabular-nums"
+                                                        required
+                                                    />
+                                                </Field>
+                                                <Button
+                                                    type="submit"
+                                                    variant="outline"
+                                                >
+                                                    Record receipt
+                                                </Button>
+                                            </>
+                                        )
+                                    }
                                 </Form>
                                 <Form
                                     {...match.form(order.id)}

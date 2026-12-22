@@ -145,3 +145,37 @@ it('needs the right permission for every step', function () {
     $this->actingAsMember('acme', ['finance.journals.view'], user: $this->platformUser(['name' => 'Nobody']));
     $this->get(roUrl())->assertForbidden();
 });
+
+it('prices an order by its lines, takes receipts line by line and prints it', function () {
+    $lines = [
+        ['description' => 'Printer paper', 'quantity' => '10', 'unit_price' => '12.50'],
+        ['description' => 'Toner', 'quantity' => '2.5', 'unit_price' => '40'],
+    ];
+    $this->post(roUrl(), ['supplier_id' => $this->roSupplier->id, 'account_id' => roAccount(), 'order_date' => '2026-10-05', 'description' => 'Office', 'three_way' => '1', 'lines' => $lines])->assertSessionHasNoErrors();
+    $order = $this->asTenant('acme', fn () => PurchaseOrder::query()->sole());
+    $paper = $this->asTenant('acme', fn () => $order->lines()->where('description', 'Printer paper')->sole());
+    $toner = $this->asTenant('acme', fn () => $order->lines()->where('description', 'Toner')->sole());
+    expect($order->total_minor)->toBe(225_00)->and($paper->amount_minor)->toBe(125_00)->and($toner->quantity_milli)->toBe(2500)->and($toner->amount_minor)->toBe(100_00);
+
+    // Bad quantities and lines are refused; a total alone still works.
+    $this->post(roUrl(), ['supplier_id' => $this->roSupplier->id, 'account_id' => roAccount(), 'order_date' => '2026-10-05', 'description' => 'x', 'lines' => [['description' => 'A', 'quantity' => '1.2345', 'unit_price' => '5']]])->assertSessionHasErrors('lines.0.quantity');
+    $this->post(roUrl(), ['supplier_id' => $this->roSupplier->id, 'account_id' => roAccount(), 'order_date' => '2026-10-05', 'description' => 'x'])->assertSessionHasErrors('total');
+
+    $this->actingAsMember('acme', ['finance.payables.view', 'finance.purchase_orders.approve'], user: $this->roApprover);
+    $this->post(roUrl("/{$order->id}/approve"))->assertSessionHasNoErrors();
+    $this->actingAsMember('acme', ['finance.payables.view', 'finance.bills.manage', 'finance.purchase_orders.manage'], user: $this->roPreparer);
+
+    // Partial delivery by line: half the paper and one of the toner's 2.5 units.
+    $this->post(roUrl("/{$order->id}/receive"), ['amount' => '10'])->assertSessionHasErrors('quantities');
+    $this->post(roUrl("/{$order->id}/receive"), ['quantities' => [$paper->id => '5', $toner->id => '1']])->assertSessionHasNoErrors();
+    expect($this->asTenant('acme', fn () => $order->fresh()->received_minor))->toBe(62_50 + 40_00);
+    $this->post(roUrl("/{$order->id}/receive"), ['quantities' => [$paper->id => '6']])->assertSessionHasErrors('quantities');
+    $this->post(roUrl("/{$order->id}/receive"), ['quantities' => [$paper->id => '5', $toner->id => '1.5']])->assertSessionHasNoErrors();
+    expect($this->asTenant('acme', fn () => $order->fresh()->received_minor))->toBe(225_00);
+
+    // Three-way: a bill above what was received is refused until it was.
+    $this->post(roUrl("/{$order->id}/match"), ['bill_id' => roBill($this->roSupplier, '225')->id])->assertSessionHasNoErrors();
+
+    $this->get(roUrl("/{$order->id}/print"))->assertOk()->assertDownload("{$order->number}.pdf");
+    expect($this->asTenant('acme', fn () => AuditEvent::query()->where('action', 'purchase_order.received')->count()))->toBe(2);
+});
