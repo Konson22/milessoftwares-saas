@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Finance\Advances;
+use App\Finance\Attachments;
 use App\Finance\Money;
 use App\Models\Account;
 use App\Models\AdvanceSettlement;
@@ -66,6 +67,8 @@ class AdvanceController extends Controller
         $advance->load(['staffMember', 'paymentRequest', 'settlements' => fn ($query) => $query->with(['submitter', 'decider', 'refundAccount'])->orderBy('created_at')]);
 
         return Inertia::render('advances/show', [
+            'attachments' => app(Attachments::class)->listFor($advance),
+            'canAttach' => Attachments::canAdd($request->user(), 'advances'),
             'advance' => [
                 'id' => $advance->id,
                 'number' => $advance->number,

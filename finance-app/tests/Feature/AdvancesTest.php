@@ -14,7 +14,9 @@ use App\Models\PayrollRun;
 use App\Models\StaffAdvance;
 use App\Models\StaffMember;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
 /*
@@ -254,4 +256,18 @@ it('reports outstanding advances by the field office and project they were reque
         ->where('byCostCentre', ['JUB · Juba office' => 100_00, 'None' => 40_00])
         ->where('byProject', ['P1 · Water' => 100_00, 'None' => 40_00])
         ->where('rows.0.costCentre', 'JUB · Juba office'));
+});
+
+it('carries documents on an advance, for those who prepare payments and see them', function () {
+    Storage::fake('local');
+    $amina = advStaff('Amina');
+    advPay($amina, '100', '2026-10-01', '2026-11-15')->assertSessionHasNoErrors();
+    $advance = $this->asTenant('acme', fn () => StaffAdvance::query()->sole());
+
+    advAs(ADV_PREPARER, 'Preparer');
+    $this->post(advUrl("advances/{$advance->id}/attachments"), ['file' => UploadedFile::fake()->create('trip-approval.pdf', 20, 'application/pdf'), 'document_type' => 'approval'])->assertSessionHasNoErrors();
+    $this->get(advUrl("advances/{$advance->id}"))->assertInertia(fn (Assert $page) => $page->where('canAttach', true)->has('attachments', 1)->where('attachments.0.type', 'Approval'));
+
+    advAs(ADV_APPROVER, 'Approver');
+    $this->post(advUrl("advances/{$advance->id}/attachments"), ['file' => UploadedFile::fake()->create('x.pdf', 20, 'application/pdf')])->assertForbidden();
 });

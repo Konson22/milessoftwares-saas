@@ -280,6 +280,17 @@ describe('paying from a fund', function () {
 
         expect($this->asTenant('acme', fn () => Account::query()->where('code', '1250')->sole()->heldMinor()))->toBe(50_00);
     });
+
+    it('carries documents on a petty cash voucher', function () {
+        pcAs('cashier');
+        pcPay('40')->assertSessionHasNoErrors();
+        $voucher = pcVoucher();
+
+        $this->post(pcUrl("vouchers/{$voucher->id}/attachments"), [])->assertNotFound();
+        $this->post(pcUrl("petty-cash-vouchers/{$voucher->id}/attachments"), ['file' => UploadedFile::fake()->create('quote.pdf', 20, 'application/pdf'), 'document_type' => 'other'])->assertSessionHasNoErrors();
+        $this->get(pcUrl("petty-cash/{$voucher->fund_id}"))->assertInertia(fn (Assert $page) => $page
+            ->where('canAttach', true)->where('vouchers.0.attachments.0.name', 'quote.pdf'));
+    });
 });
 
 describe('checking vouchers', function () {

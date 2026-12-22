@@ -2,7 +2,7 @@ import { Form, Head, Link } from '@inertiajs/react';
 import { Ban } from 'lucide-react';
 import { useState } from 'react';
 import { Amount } from '@/components/amount';
-import { AttachmentsPanel } from '@/components/attachments';
+import { AttachmentList, AttachmentsPanel } from '@/components/attachments';
 import type { Attachment } from '@/components/attachments';
 import { Field, Select } from '@/components/field';
 import { PageHeader } from '@miles/ui/components/page-header';
@@ -68,7 +68,9 @@ type Props = {
         receivedOn: string;
         account: string | null;
         journalId: string;
+        attachments: Attachment[];
     }[];
+    canAttachReceipt: boolean;
     banks: { id: string; label: string; currency: string | null }[];
     methods: { value: string; label: string }[];
     today: string;
@@ -80,6 +82,7 @@ type Props = {
 export default function ShowInvoice({
     invoice,
     payments,
+    canAttachReceipt,
     banks,
     methods,
     today,
@@ -514,6 +517,19 @@ export default function ShowInvoice({
                                         <span className="text-right text-xs text-muted-foreground">
                                             {payment.account}
                                         </span>
+                                        {(payment.attachments.length > 0 ||
+                                            canAttachReceipt) && (
+                                            <div className="col-span-2 mt-1">
+                                                <AttachmentList
+                                                    subjects="customer-payments"
+                                                    id={payment.id}
+                                                    attachments={
+                                                        payment.attachments
+                                                    }
+                                                    canAttach={canAttachReceipt}
+                                                />
+                                            </div>
+                                        )}
                                         {payment.currencyAmountMinor !==
                                             null && (
                                             <span className="col-span-2 text-xs text-muted-foreground">

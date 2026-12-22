@@ -1,6 +1,8 @@
 import { Form, Head, Link } from '@inertiajs/react';
 import { Check, Paperclip, X } from 'lucide-react';
 import { useState } from 'react';
+import { AttachmentList } from '@/components/attachments';
+import type { Attachment } from '@/components/attachments';
 import { Amount } from '@/components/amount';
 import { Field, Select } from '@/components/field';
 import { PageHeader } from '@miles/ui/components/page-header';
@@ -56,12 +58,14 @@ type Voucher = {
     journalId: string;
     journal: string;
     receiptName: string;
+    attachments: Attachment[];
     canCheck: boolean;
 };
 
 type Props = {
     fund: FundSummary;
     vouchers: Voucher[];
+    canAttach: boolean;
     counts: {
         id: string;
         countedOn: string;
@@ -100,6 +104,7 @@ const VOUCHER_STATUS = {
 export default function PettyCashFund({
     fund,
     vouchers,
+    canAttach,
     counts,
     banks,
     accounts,
@@ -184,6 +189,7 @@ export default function PettyCashFund({
                                 key={voucher.id}
                                 fundId={fund.id}
                                 voucher={voucher}
+                                canAttach={canAttach}
                                 currency={fund.currency}
                             />
                         ))}
@@ -378,11 +384,13 @@ function PayPanel({
 }
 
 function VoucherRow({
+    canAttach,
     fundId,
     voucher,
     currency,
 }: {
     fundId: string;
+    canAttach: boolean;
     voucher: Voucher;
     currency: string | null;
 }) {
@@ -423,6 +431,16 @@ function VoucherRow({
                         .filter(Boolean)
                         .join(' · ')}
                 </div>
+                {(voucher.attachments.length > 0 || canAttach) && (
+                    <div className="mt-1.5">
+                        <AttachmentList
+                            subjects="petty-cash-vouchers"
+                            id={voucher.id}
+                            attachments={voucher.attachments}
+                            canAttach={canAttach}
+                        />
+                    </div>
+                )}
             </TableCell>
             <TableCell className="text-right">
                 <Amount minor={voucher.amountMinor} currency={currency} />

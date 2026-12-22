@@ -6,11 +6,14 @@ use App\Models\Attachment;
 use App\Models\BankStatement;
 use App\Models\Bill;
 use App\Models\Budget;
+use App\Models\CustomerPayment;
 use App\Models\Grant;
 use App\Models\Invoice;
 use App\Models\Journal;
 use App\Models\PaymentRequest;
 use App\Models\PayrollRun;
+use App\Models\PettyCashVoucher;
+use App\Models\StaffAdvance;
 use App\Models\SupplierPayment;
 use App\Models\User;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -90,13 +93,29 @@ class Attachments
             'view' => ['finance.budgets.manage', 'finance.reports.view'],
             'add' => ['finance.budgets.manage'],
         ],
+        // Evidence on petty cash, advances and customer receipts (RFQ 5.13.01).
+        'petty-cash-vouchers' => [
+            'type' => 'petty_cash_voucher', 'model' => PettyCashVoucher::class,
+            'view' => ['finance.banking.view'],
+            'add' => ['finance.pettycash.record'],
+        ],
+        'advances' => [
+            'type' => 'staff_advance', 'model' => StaffAdvance::class,
+            'view' => ['finance.payments.view', 'finance.payments.prepare'],
+            'add' => ['finance.payments.prepare'],
+        ],
+        'customer-payments' => [
+            'type' => 'customer_payment', 'model' => CustomerPayment::class,
+            'view' => ['finance.receivables.view', 'finance.receipts.record'],
+            'add' => ['finance.receivables.manage', 'finance.receipts.record'],
+        ],
     ];
 
     /** What a document is, for the documents register. */
     public const TYPES = ['contract' => 'Contract', 'delivery_note' => 'Delivery note', 'receipt' => 'Receipt', 'approval' => 'Approval', 'other' => 'Other'];
 
     /** Kinds of record with a page of their own, so the register can link to them. */
-    public const LINKED = ['journals', 'bills', 'invoices', 'grants', 'budgets'];
+    public const LINKED = ['journals', 'bills', 'invoices', 'grants', 'budgets', 'advances'];
 
     public function __construct(private readonly Audit $audit) {}
 

@@ -7,6 +7,8 @@ import type {
     AccountOption,
     DimensionOptions,
 } from '@/components/lines-editor';
+import { AttachmentsPanel } from '@/components/attachments';
+import type { Attachment } from '@/components/attachments';
 import { PageHeader } from '@miles/ui/components/page-header';
 import { Panel, PanelBody, PanelHeader } from '@miles/ui/components/panel';
 import { StatusBadge } from '@miles/ui/components/status-badge';
@@ -58,6 +60,8 @@ type Props = {
     dimensions: DimensionOptions;
     today: string;
     userId: string;
+    attachments: Attachment[];
+    canAttach: boolean;
 };
 
 const STATUS: Record<Settlement['status'], [Tone, string]> = {
@@ -78,6 +82,8 @@ export default function AdvanceShow({
     dimensions,
     today,
     userId,
+    attachments,
+    canAttach,
 }: Props) {
     const can = useCan();
     const prepare = can('finance.payments.prepare');
@@ -146,6 +152,15 @@ export default function AdvanceShow({
                     </PanelBody>
                 </Panel>
             )}
+
+            <div className="mt-3">
+                <AttachmentsPanel
+                    subjects="advances"
+                    id={advance.id}
+                    attachments={attachments}
+                    canAttach={canAttach}
+                />
+            </div>
 
             {open && prepare && (
                 <SettleForms

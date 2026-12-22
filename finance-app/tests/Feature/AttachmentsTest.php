@@ -5,9 +5,11 @@ use App\Models\Account;
 use App\Models\Attachment;
 use App\Models\AuditEvent;
 use App\Models\Bill;
+use App\Models\CustomerPayment;
 use App\Models\DimensionValue;
 use App\Models\Donor;
 use App\Models\Grant;
+use App\Models\Invoice;
 use App\Models\PaymentRequest;
 use App\Models\Supplier;
 use App\Models\SupplierPayment;
@@ -181,4 +183,24 @@ it('records what kind of document it is, and lists contracts across records the 
     $this->get($url('documents'))->assertOk()->assertInertia(fn (Assert $page) => $page
         ->component('documents/index')->where('type', 'contract')->has('documents', 1)->where('documents.0.name', 'supply.pdf'));
     $this->get($url('documents?type=delivery_note'))->assertInertia(fn (Assert $page) => $page->has('documents', 1)->where('documents.0.name', 'note.pdf'));
+});
+
+it('carries documents on a customer receipt, for those who record receipts', function () {
+    $this->publishEventKeys();
+    $this->actingAsMember('acme', ['finance.receivables.view', 'finance.receivables.manage', 'finance.receipts.record']);
+    $this->sendEvent('finance.invoice.issued', 'sale:INV-9:invoice', [
+        'invoice_number' => 'INV-9', 'branch_id' => null, 'customer_reference' => 'Akol Stores', 'currency' => 'SSP',
+        'total_minor' => 50000, 'tax_minor' => 0, 'due_on' => null,
+        'lines' => [['description' => 'Goods', 'quantity' => 1, 'amount_minor' => 50000, 'revenue_account' => null]],
+    ], occurredAt: '2026-10-01T09:00:00+00:00')->assertCreated();
+    $invoice = $this->asTenant('acme', fn () => Invoice::query()->sole());
+    $this->post($this->workspaceUrl('acme', "invoices/{$invoice->id}/payments"), ['account_id' => $this->asTenant('acme', fn () => Account::query()->where('code', '1010')->sole()->id), 'method' => 'bank_transfer', 'amount' => '100', 'received_on' => '2026-10-02'])->assertSessionHasNoErrors();
+    $payment = $this->asTenant('acme', fn () => CustomerPayment::query()->sole());
+
+    $this->post($this->workspaceUrl('acme', "customer-payments/{$payment->id}/attachments"), ['file' => UploadedFile::fake()->create('deposit-slip.pdf', 20, 'application/pdf'), 'document_type' => 'receipt'])->assertSessionHasNoErrors();
+    $this->get($this->workspaceUrl('acme', "invoices/{$invoice->id}"))->assertInertia(fn (Assert $page) => $page
+        ->where('canAttachReceipt', true)->where('payments.0.attachments.0.name', 'deposit-slip.pdf'));
+
+    $this->actingAsMember('acme', ['finance.receivables.view'], user: $this->platformUser(['name' => 'Viewer']));
+    $this->post($this->workspaceUrl('acme', "customer-payments/{$payment->id}/attachments"), ['file' => UploadedFile::fake()->create('y.pdf', 20, 'application/pdf')])->assertForbidden();
 });

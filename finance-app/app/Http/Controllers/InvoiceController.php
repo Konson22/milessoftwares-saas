@@ -117,6 +117,7 @@ class InvoiceController extends Controller
     public function show(Invoice $invoice): Response
     {
         $payments = $invoice->payments()->with('account')->orderBy('received_on')->orderBy('created_at')->get();
+        $documents = app(Attachments::class)->listForMany('customer_payment', $payments->pluck('id')->all());
 
         return Inertia::render('invoices/show', [
             'attachments' => app(Attachments::class)->listFor($invoice),
@@ -129,7 +130,8 @@ class InvoiceController extends Controller
                 'voidable' => $invoice->source_app === 'finance' && $invoice->voided_at === null && $invoice->paid_minor === 0,
                 'lines' => $invoice->lines,
             ],
-            'payments' => $payments->map(fn (CustomerPayment $payment) => CustomerPaymentController::row($payment)),
+            'payments' => $payments->map(fn (CustomerPayment $payment) => CustomerPaymentController::row($payment) + ['attachments' => $documents[$payment->id] ?? []]),
+            'canAttachReceipt' => Attachments::canAdd(request()->user(), 'customer-payments'),
             'banks' => $this->accountOptions(bank: true),
             'methods' => array_map(fn (PaymentMethod $method) => ['value' => $method->value, 'label' => $method->label()], PaymentMethod::cases()),
             'today' => CarbonImmutable::today()->toDateString(),

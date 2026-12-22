@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\AccountType;
 use App\Enums\BankKind;
+use App\Finance\Attachments;
 use App\Finance\Money;
 use App\Finance\PettyCash;
 use App\Models\Account;
@@ -86,8 +87,10 @@ class PettyCashController extends Controller
         $vouchers = $fund->vouchers()->with(['account', 'costCentre', 'project', 'recorder', 'checker', 'replenishment', 'journal'])
             ->orderByDesc('created_at')->limit(200)->get();
         $currency = $fund->account->currency;
+        $documents = app(Attachments::class)->listForMany('petty_cash_voucher', $vouchers->pluck('id')->all());
 
         return Inertia::render('petty-cash/show', [
+            'canAttach' => Attachments::canAdd($request->user(), 'petty-cash-vouchers'),
             'fund' => $this->summary($fund, $this->openReplenishments(), $vouchers->where('status', PettyCashVoucher::RECORDED)->count()),
             'vouchers' => $vouchers->map(fn (PettyCashVoucher $voucher) => [
                 'id' => $voucher->id,
@@ -107,6 +110,7 @@ class PettyCashController extends Controller
                 'journalId' => $voucher->journal_id,
                 'journal' => $voucher->journal->number,
                 'receiptName' => $voucher->receipt_name,
+                'attachments' => $documents[$voucher->id] ?? [],
                 'canCheck' => $voucher->status === PettyCashVoucher::RECORDED && ! $isCustodian && $voucher->recorded_by !== $user->id && $user->can('finance.payments.review'),
             ])->values(),
             'counts' => $fund->counts()->with('counter')->orderByDesc('created_at')->limit(50)->get()->map(fn (PettyCashCount $count) => [
