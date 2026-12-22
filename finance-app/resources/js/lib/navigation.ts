@@ -40,6 +40,7 @@ import {
     Settings,
     Wallet,
     Waves,
+    ClipboardCheck,
     Paperclip,
 } from 'lucide-react';
 import type { ShellNavItem } from '@miles/ui/shell/navigation';
@@ -58,7 +59,10 @@ import { index as currencies } from '@/routes/currencies';
 import { index as customerPayments } from '@/routes/customer-payments';
 import { index as depreciation } from '@/routes/depreciation';
 import { index as dimensions } from '@/routes/dimensions';
-import { index as fixedAssets } from '@/routes/fixed-assets';
+import {
+    followUp as assetFollowUp,
+    index as fixedAssets,
+} from '@/routes/fixed-assets';
 import { index as grants } from '@/routes/grants';
 import { index as invoices } from '@/routes/invoices';
 import { index as approvalRules } from '@/routes/approval-rules';
@@ -367,6 +371,13 @@ export const navigation: NavGroup[] = [
                 title: 'Asset register',
                 href: fixedAssets(),
                 icon: Building2,
+                permission: 'finance.accounts.view',
+                feature: 'fixedAssets',
+            },
+            {
+                title: 'Service and verification',
+                href: assetFollowUp(),
+                icon: ClipboardCheck,
                 permission: 'finance.accounts.view',
                 feature: 'fixedAssets',
             },

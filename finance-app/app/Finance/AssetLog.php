@@ -57,4 +57,38 @@ class AssetLog
             return $event;
         });
     }
+
+    /**
+     * What needs attention (RFQ 5.10.14, 5.10.15): services due within $soonDays days or overdue, going by
+     * each asset's latest maintenance entry, and assets not verified in $months months, never verified, or
+     * whose latest verification found them damaged, missing or elsewhere. Disposed assets are left out.
+     *
+     * @return array{service: list<array<string, mixed>>, verification: list<array<string, mixed>>}
+     */
+    public function followUp(CarbonImmutable $today, int $months = 12, int $soonDays = 30): array
+    {
+        $service = $verification = [];
+        $assets = FixedAsset::query()->whereNull('disposed_on')->with('events')->orderBy('number')->get();
+        foreach ($assets as $asset) {
+            $label = ['id' => $asset->id, 'number' => $asset->number, 'name' => $asset->name];
+            $events = $asset->events->sortBy(fn (AssetEvent $event) => $event->event_on->toDateString().$event->created_at?->format('His.u'));
+            $job = $events->where('kind', AssetEvent::MAINTENANCE)->last();
+            if ($job?->next_due_on !== null && $job->next_due_on->lte($today->addDays($soonDays))) {
+                $service[] = $label + ['dueOn' => $job->next_due_on->toDateString(), 'daysOverdue' => max(0, (int) $job->next_due_on->diffInDays($today, false)), 'lastJob' => $job->summary];
+            }
+            $check = $events->where('kind', AssetEvent::VERIFICATION)->last();
+            $reason = match (true) {
+                $check === null => 'Never verified',
+                $check->outcome !== AssetEvent::FOUND => 'Last found '.$check->outcome,
+                $check->event_on->lt($today->subMonthsNoOverflow($months)) => "Not verified since {$check->event_on->toDateString()}",
+                default => null,
+            };
+            if ($reason !== null) {
+                $verification[] = $label + ['reason' => $reason, 'lastOn' => $check?->event_on->toDateString()];
+            }
+        }
+        usort($service, fn (array $a, array $b) => $a['dueOn'] <=> $b['dueOn']);
+
+        return ['service' => $service, 'verification' => $verification];
+    }
 }

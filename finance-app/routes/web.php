@@ -542,6 +542,7 @@ Route::prefix(app(PlatformConfig::class)->path())
         // Fixed assets: categories, the register and depreciation (plan feature).
         Route::middleware([RequireFeature::class.':'.FixedAssets::FEATURE, 'can:finance.accounts.view'])->group(function () {
             Route::get('fixed-assets', [FixedAssetController::class, 'index'])->name('fixed-assets.index');
+            Route::get('fixed-assets/follow-up', [FixedAssetController::class, 'followUp'])->name('fixed-assets.follow-up');
             Route::get('fixed-assets/{asset}', [FixedAssetController::class, 'show'])->whereUuid('asset')->name('fixed-assets.show');
             Route::get('asset-categories', [AssetCategoryController::class, 'index'])->name('asset-categories.index');
             Route::get('depreciation', [DepreciationController::class, 'index'])->name('depreciation.index');

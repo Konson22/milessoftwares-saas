@@ -413,3 +413,26 @@ it('keeps a log of maintenance and physical verification, only ever added to, au
     $this->actingAsMember('acme', ['finance.accounts.view'], features: [FixedAssets::FEATURE], user: $this->platformUser(['name' => 'Viewer']));
     $this->post(faUrl("fixed-assets/{$id}/log"), ['kind' => 'maintenance', 'event_on' => '2026-03-03', 'summary' => 'Nope'])->assertForbidden();
 });
+
+it('lists services due and assets that need verifying', function () {
+    $this->travelTo('2026-10-20 09:00');
+    $tools = faCategory('Tools', 'straight_line', 60);
+    $journal = faPurchase('2026-01-05', '300.00', 'Equipment');
+    foreach (['Generator', 'Drill', 'Saw'] as $name) {
+        faRegister(['asset_category_id' => $tools->id, 'name' => $name, 'acquired_on' => '2026-01-05', 'cost' => '100', 'journal_id' => $journal->id])->assertRedirect();
+    }
+    $log = fn (string $name, array $entry) => $this->post(faUrl('fixed-assets/'.faAsset($name)->id.'/log'), $entry)->assertSessionHasNoErrors();
+    $log('Generator', ['kind' => 'maintenance', 'event_on' => '2026-04-01', 'summary' => 'Oil change', 'next_due_on' => '2026-10-10']);
+    $log('Generator', ['kind' => 'verification', 'event_on' => '2026-09-01', 'summary' => 'Count', 'outcome' => 'found']);
+    $log('Drill', ['kind' => 'verification', 'event_on' => '2025-01-01', 'summary' => 'Count', 'outcome' => 'found']);
+    $log('Saw', ['kind' => 'verification', 'event_on' => '2026-09-01', 'summary' => 'Count', 'outcome' => 'missing']);
+
+    $this->get(faUrl('fixed-assets/follow-up'))->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->component('fixed-assets/follow-up')
+        ->has('service', 1)->where('service.0.name', 'Generator')->where('service.0.daysOverdue', 10)
+        ->has('verification', 2)->where('verification.0.name', 'Drill')->where('verification.1.reason', 'Last found missing'));
+
+    // A newer service with a later due date clears it; a short window flags more.
+    $log('Generator', ['kind' => 'maintenance', 'event_on' => '2026-10-15', 'summary' => 'Serviced', 'next_due_on' => '2027-04-15']);
+    $this->get(faUrl('fixed-assets/follow-up?months=1'))->assertInertia(fn (Assert $page) => $page->has('service', 0)->has('verification', 3));
+});

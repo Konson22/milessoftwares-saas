@@ -67,6 +67,14 @@ class FixedAssetController extends Controller
         ]);
     }
 
+    /** Services due and assets to verify (RFQ 5.10.14, 5.10.15). */
+    public function followUp(Request $request, AssetLog $log): Response
+    {
+        $months = $request->validate(['months' => ['nullable', 'integer', 'min:1', 'max:60']])['months'] ?? 12;
+
+        return Inertia::render('fixed-assets/follow-up', ['months' => (int) $months] + $log->followUp(CarbonImmutable::today(), (int) $months));
+    }
+
     public function store(Request $request, FixedAssets $assets): RedirectResponse
     {
         $data = $request->validate([
