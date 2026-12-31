@@ -12,7 +12,8 @@ use Illuminate\Support\Facades\Crypt;
  *  - a honeypot field that humans never see or fill;
  *  - an encrypted "form issued at" token: submissions faster than a person
  *    can type, or older than a day, are treated as automated;
- *  - more links than a genuine enquiry would contain.
+ *  - a link in the name, company or subject, or more links in the message
+ *    than a genuine enquiry would contain.
  *
  * Failing a check never shows an error. The submission is stored as spam
  * and nobody is notified, so bots learn nothing. Rate limits sit in front.
@@ -28,6 +29,8 @@ final class SpamGuard
     private const MAX_SECONDS = 86_400;
 
     private const MAX_LINKS = 3;
+
+    private const LINK = '~(?:https?://|www\.|share\.google)~i';
 
     public static function issueToken(): string
     {
@@ -59,7 +62,13 @@ final class SpamGuard
             return 'stale_token';
         }
 
-        if ($text !== null && preg_match_all('~https?://~i', $text) > self::MAX_LINKS) {
+        foreach (['name', 'company', 'subject'] as $field) {
+            if (preg_match(self::LINK, (string) $request->input($field))) {
+                return 'link_in_'.$field;
+            }
+        }
+
+        if ($text !== null && preg_match_all(self::LINK, $text) > self::MAX_LINKS) {
             return 'too_many_links';
         }
 
