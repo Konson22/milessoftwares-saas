@@ -6,6 +6,9 @@ use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
 use App\Models\User;
 use App\Modules\Identity\Http\Controllers\GoogleSignInController;
+use App\Modules\Identity\Support\DeviceLabel;
+use App\Modules\Identity\Support\LoginLockout;
+use App\Modules\Identity\Support\OwnerSecurityAlerts;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -52,6 +55,10 @@ class FortifyServiceProvider extends ServiceProvider
             // The one sign-in field takes an email or, for accounts added
             // without one, a username (which never contains "@").
             $user = User::findForSignIn((string) $request->input(Fortify::username()));
+
+            if ($user !== null) {
+                LoginLockout::assertOpen($user, app(OwnerSecurityAlerts::class), $request->ip(), DeviceLabel::from($request->userAgent()));
+            }
 
             if ($user === null || ! Hash::check((string) $request->input('password'), $user->password)) {
                 return null;
@@ -112,6 +119,12 @@ class FortifyServiceProvider extends ServiceProvider
      */
     private function configureRateLimiting(): void
     {
+        // Mail-sending guest routes (ThrottlePublicMail): per IP, and per address so one victim can't be flooded from many IPs.
+        RateLimiter::for('public-mail', fn (Request $request) => [
+            Limit::perHour(20)->by('ip:'.$request->ip()),
+            Limit::perHour(3)->by('email:'.Str::lower((string) $request->input('email'))),
+        ]);
+
         RateLimiter::for('two-factor', function (Request $request) {
             return Limit::perMinute(5)->by($request->session()->get('login.id'));
         });

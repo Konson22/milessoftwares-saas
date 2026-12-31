@@ -15,7 +15,7 @@ use Illuminate\Notifications\Notification;
  */
 class TrialStarted extends Notification implements ShouldQueue
 {
-    use Queueable;
+    use Queueable, \App\Support\Mail\RetriesLater;
 
     /**
      * @param  array<string, mixed>  $confirmation  TrialConfirmation::data()

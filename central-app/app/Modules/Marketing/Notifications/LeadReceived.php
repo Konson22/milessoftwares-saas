@@ -7,6 +7,7 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
+use Illuminate\Support\HtmlString;
 
 /**
  * Emails a public form submission to support: who sent it, their subject
@@ -15,7 +16,7 @@ use Illuminate\Notifications\Notification;
  */
 class LeadReceived extends Notification implements ShouldQueue
 {
-    use Queueable;
+    use Queueable, \App\Support\Mail\RetriesLater;
 
     public function __construct(
         public readonly string $kind,
@@ -52,14 +53,10 @@ class LeadReceived extends Notification implements ShouldQueue
         }
 
         if ($this->message) {
-            // One mail line per line of the message: a line joins its own breaks with spaces.
-            $mail->line('Message:');
-
-            foreach (preg_split('/\R/', trim($this->message)) ?: [] as $line) {
-                if (trim($line) !== '') {
-                    $mail->line($line);
-                }
-            }
+            // Escaped and set in a <pre>: the mail renders markdown, which would turn
+            // a visitor's links into clickable ones in front of whoever reads it.
+            $mail->line('Message:')
+                ->line(new HtmlString('<pre style="white-space: pre-wrap; font-family: inherit">'.e(trim($this->message)).'</pre>'));
         }
 
         return $mail

@@ -14,7 +14,7 @@ use Illuminate\Notifications\Notification;
  */
 class SupportAccessApproved extends Notification implements ShouldQueue
 {
-    use Queueable;
+    use Queueable, \App\Support\Mail\RetriesLater;
 
     public function __construct(
         public readonly string $organizationName,

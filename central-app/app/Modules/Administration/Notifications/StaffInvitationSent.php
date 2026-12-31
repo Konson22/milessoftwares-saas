@@ -11,7 +11,7 @@ use Illuminate\Notifications\Notification;
 
 class StaffInvitationSent extends Notification implements ShouldQueue
 {
-    use Queueable;
+    use Queueable, \App\Support\Mail\RetriesLater;
 
     /**
      * The token is the only way to accept; it is never stored in plain text.

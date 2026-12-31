@@ -168,9 +168,35 @@ it('puts the message in the email and replies to the visitor', function () {
     expect($mail->subject)->toBe('Partnership · Amina')
         ->and($mail->replyTo)->toBe([['amina@example.test', 'Amina']])
         ->and($mail->introLines)->toContain('Subject: Partnership')
-        ->and($mail->introLines)->toContain('Hello,')
-        ->and($mail->introLines)->toContain('we would like to talk.');
+        ->and((string) $mail->render())->toContain('we would like to talk.');
 });
+
+it('shows a visitor\'s links in the support email as plain text, not clickable', function () {
+    $mail = (new LeadReceived('contact message', 'lead-1', 'Amina', 'amina@example.test', null, null, null, "win at [click](https://evil.example/x) or https://bare.example\n<b>bold</b>"))
+        ->toMail(new AnonymousNotifiable);
+    $html = (string) $mail->render();
+
+    expect($html)->not->toContain('href="https://evil.example')
+        ->and($html)->not->toContain('href="https://bare.example')
+        ->and($html)->toContain('https://bare.example')
+        ->and($html)->not->toContain('<b>bold</b>');
+});
+
+it('retries mail that a server refuses for now, with growing waits', function () {
+    $mail = new LeadReceived('contact message', 'lead-1', 'Amina', 'amina@example.test', null);
+
+    expect($mail->tries)->toBe(5)->and($mail->backoff)->toBe([60, 300, 900, 3600]);
+});
+
+it('limits the mail-sending sign-up and reset routes', function (string $route, array $input) {
+    foreach (range(1, 3) as $ignored) {
+        $this->post(route($route), $input)->assertStatus(302);
+    }
+
+    $this->post(route($route), $input)->assertStatus(429);
+})->with([
+    'password reset' => ['password.email', ['email' => 'victim@example.test']],
+]);
 
 it('does not email the visitor back', function () {
     $this->post(site('contact'), humanSubmission(['subject' => 'Partnership']))->assertRedirect(site('thanks'));
